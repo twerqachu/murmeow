@@ -30,18 +30,13 @@ enum AnalysisService {
         let language = languageName(options.outputLanguage ?? transcript.language)
         var material = transcript.timestampedText
 
-        if material.count > engine.maxInputChars {
-            let chunks = chunk(material, size: engine.maxInputChars / 2)
-            var notes: [String] = []
-            for (i, c) in chunks.enumerated() {
-                progress(Double(i) / Double(chunks.count + 1) * 0.7, .read, loc("Читаю часть \(i + 1) из \(chunks.count)"))
-                let note = try await engine.complete(
-                    system: "You condense parts of a voice recording transcript into dense notes. Keep [m:ss] timestamps of important moments, names of people, facts, feelings, health mentions and tasks. Write in \(language). Output plain bullet points only.",
-                    user: c, json: false, maxTokens: 500, onProgress: { _ in })
-                notes.append(cleanThink(note))
-            }
-            material = notes.joined(separator: "\n")
-            if material.count > engine.maxInputChars { material = String(material.prefix(engine.maxInputChars)) }
+        material = try await condense(material, limit: engine.maxInputChars) { part, i, count, round in
+            // Later rounds are short and share what is left of the bar.
+            progress(round == 0 ? Double(i) / Double(count + 1) * 0.65 : 0.65 + Double(i) / Double(count + 1) * 0.1, .read, loc("Читаю часть \(i + 1) из \(count)"))
+            let note = try await engine.complete(
+                system: "You condense parts of a voice recording transcript into dense notes. Keep [m:ss] timestamps of important moments, names of people, facts, feelings, health mentions and tasks. Write in \(language). Output plain bullet points only.",
+                user: part, json: false, maxTokens: 500, onProgress: { _ in })
+            return cleanThink(note)
         }
 
         progress(0.75, .read, loc("Читаю запись"))
@@ -328,6 +323,28 @@ enum AnalysisService {
     }
 
     /// Parts of about the same length: a short last one got notes as long as the rest, and the summary was all about the ending.
+    /// Notes on every part of a long text, and notes on those notes, until everything fits. What still does not is
+    /// shortened evenly: the end of a recording matters as much as its beginning.
+    static func condense(_ text: String, limit: Int, note: (_ part: String, _ index: Int, _ count: Int, _ round: Int) async throws -> String) async throws -> String {
+        var text = text
+        for round in 0..<4 where text.count > limit {
+            let parts = chunk(text, size: limit / 2)
+            var notes: [String] = []
+            for (i, p) in parts.enumerated() {
+                try Task.checkCancellation()
+                notes.append(try await note(p, i, parts.count, round))
+            }
+            let next = notes.joined(separator: "\n")
+            // A model that only repeats what it reads will not get any further.
+            if next.count > limit, round == 3 || Double(next.count) > Double(text.count) * 0.9 {
+                let share = max(1, limit / notes.count - 1)
+                return notes.map { String($0.prefix(share)) }.joined(separator: "\n")
+            }
+            text = next
+        }
+        return text
+    }
+
     private static func chunk(_ text: String, size: Int) -> [String] {
         let count = max(1, Int((Double(text.count) / Double(size)).rounded(.up))), share = text.count / count
         var chunks: [String] = []
@@ -343,7 +360,7 @@ enum AnalysisService {
         return chunks
     }
 
-    private static func cleanThink(_ s: String) -> String {
+    static func cleanThink(_ s: String) -> String {
         s.replacingOccurrences(of: "<think>[\\s\\S]*?</think>", with: "", options: .regularExpression)
             // An unterminated think block means the model ran out of tokens while reasoning.
             .replacingOccurrences(of: "<think>[\\s\\S]*$", with: "", options: .regularExpression)

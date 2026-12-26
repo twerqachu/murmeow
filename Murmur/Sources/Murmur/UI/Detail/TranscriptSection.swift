@@ -13,12 +13,13 @@ struct TranscriptSection: View {
         if let transcript = recording.transcript {
             VStack(alignment: .leading, spacing: 14) {
                 header(transcript)
+                if let p = app.splitting[recording.id] { ProgressView(value: p) { Text("Различаю голоса").font(.caption) }.tint(.primary) }
                 if editing {
                     editor
                 } else {
                     LazyVStack(alignment: .leading, spacing: 6) {
                         ForEach(transcript.segments) { seg in
-                            SegmentRow(segment: seg, audio: recording.hasAudio ? recording.audioURL : nil, tint: tint)
+                            SegmentRow(segment: seg, recording: recording, audio: recording.hasAudio ? recording.audioURL : nil, tint: tint)
                         }
                     }
                 }
@@ -34,6 +35,10 @@ struct TranscriptSection: View {
                 Menu {
                     Section("Текущая") {
                         Text("\(t.engineName) · \(t.createdAt.formatted(date: .abbreviated, time: .shortened))\(t.isEdited ? loc(" · изменена") : "")")
+                    }
+                    if recording.hasAudio {
+                        Button { Task { await app.splitVoices(recording) } } label: { Label("Разделить по голосам", systemImage: "person.2") }
+                            .disabled(app.splitting[recording.id] != nil)
                     }
                     if !recording.transcriptHistory.isEmpty {
                         Section("Предыдущие версии") {
@@ -113,6 +118,7 @@ struct TranscriptSection: View {
 
 private struct SegmentRow: View {
     var segment: TranscriptSegment
+    var recording: Recording
     /// nil when the text was typed.
     var audio: URL?
     var tint: Color
@@ -129,7 +135,7 @@ private struct SegmentRow: View {
                 .frame(width: 44, alignment: .leading)
             VStack(alignment: .leading, spacing: 4) {
                 if let speaker = segment.speaker {
-                    Text(speaker).font(.caption.weight(.bold)).foregroundStyle(tint)
+                    VoiceName(name: speaker, recording: recording, tint: tint)
                 }
                 LinkedText(active ? highlighted(now) : AttributedString(segment.text))
                     .font(.reading)
@@ -170,5 +176,32 @@ private struct SegmentRow: View {
             out += piece
         }
         return out
+    }
+}
+
+/// Who says the line. One answer names the voice in the whole recording.
+private struct VoiceName: View {
+    var name: String
+    var recording: Recording
+    var tint: Color
+    @Environment(AppModel.self) private var app
+    @State private var typing = false
+    @State private var new = ""
+
+    var body: some View {
+        Menu {
+            Button(VoiceTurns.me) { app.nameVoice(name, VoiceTurns.me, in: recording) }
+            ForEach(app.people.prefix(12), id: \.self) { p in Button(p) { app.nameVoice(name, p, in: recording) } }
+            Button("Другое имя…") { new = ""; typing = true }
+        } label: {
+            Text(name).font(.caption.weight(.bold)).foregroundStyle(tint)
+        }
+        .menuStyle(.button).buttonStyle(.plain).fixedSize()
+        .accessibilityLabel("Говорит \(name). Изменить имя")
+        .alert("Чей это голос?", isPresented: $typing) {
+            TextField("Имя", text: $new)
+            Button("Сохранить") { app.nameVoice(name, new, in: recording) }
+            Button("Отмена", role: .cancel) {}
+        }
     }
 }

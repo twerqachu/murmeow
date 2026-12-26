@@ -4,6 +4,9 @@ import Foundation
 ///
 ///     Recordings/<uuid>/audio.m4a
 ///     Recordings/<uuid>/picture.png
+///     Unfinished/<uuid>.aac + .json, a recording under way
+///     Not imported/…
+///     Backups/<day>/…, Damaged/…, see `Backups`
 ///     Models/whisperkit/<model-id>/…
 ///     Models/gigaam/<model-id>/…
 ///     Models/diffusion/<model-id>/…
@@ -12,10 +15,29 @@ import Foundation
 enum FileStore {
     static let appGroupID = "group.app.murmur.voice"
 
+    /// Unit tests run inside the app: they must never see the real library.
+    static let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+
+    private static let testRoot = FileManager.default.temporaryDirectory.appending(path: "MurmurTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+
     static var root: URL {
-        let url = URL.applicationSupportDirectory.appending(path: "Murmur", directoryHint: .isDirectory)
+        let url = isTesting ? testRoot : URL.applicationSupportDirectory.appending(path: "Murmur", directoryHint: .isDirectory)
         ensure(url)
         return url
+    }
+
+    /// Recordings under way, see `Draft`.
+    static var draftsDir: URL { sub("Unfinished") }
+    /// Shared files that could not be read, kept until the user decides.
+    static var failedDir: URL { sub("Not imported") }
+
+    /// Models can be downloaded again; in a copy in iCloud they would only take gigabytes.
+    static func keepModelsOutOfBackup() {
+        #if os(iOS)
+        var url = modelsDir, v = URLResourceValues()
+        v.isExcludedFromBackup = true
+        do { try url.setResourceValues(v) } catch { print("[Murmur] models stay in the backup:", error) }
+        #endif
     }
 
     static var recordingsDir: URL { sub("Recordings") }

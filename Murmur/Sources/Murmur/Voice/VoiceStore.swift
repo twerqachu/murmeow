@@ -14,10 +14,10 @@ final class VoiceStore {
     static let shared = VoiceStore()
     private(set) var entries: [UUID: Entry] = [:]
 
-    @ObservationIgnored private let url = FileStore.root.appending(path: "voices.json")
+    @ObservationIgnored private let file = JSONFile<[UUID: Entry]>("voices.json")
 
     private init() {
-        if let data = try? Data(contentsOf: url), let saved = try? JSONDecoder().decode([UUID: Entry].self, from: data) { entries = saved }
+        if let saved = file.load() { entries = saved }
     }
 
     subscript(id: UUID) -> Entry? { entries[id] }
@@ -34,7 +34,7 @@ final class VoiceStore {
 
     func forget(_ id: UUID) { if entries.removeValue(forKey: id) != nil { save() } }
 
-    private func save() { try? JSONEncoder().encode(entries).write(to: url, options: .atomic) }
+    private func save() { file.save(entries) }
 }
 
 /// Whose voice it is, judged by the recordings whose speaker is certain.

@@ -52,6 +52,8 @@
 	<string>Murmeow records voice notes.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Murmeow turns speech into text.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

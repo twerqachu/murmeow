@@ -8,10 +8,10 @@ final class GraphStore {
     static let shared = GraphStore()
     private(set) var answers: [String: GraphAnswer] = [:]
 
-    @ObservationIgnored private let url = FileStore.root.appending(path: "graph-answers.json")
+    @ObservationIgnored private let file = JSONFile<[GraphAnswer]>("graph-answers.json")
 
     private init() {
-        if let data = try? Data(contentsOf: url), let saved = try? JSONDecoder().decode([GraphAnswer].self, from: data) {
+        if let saved = file.load() {
             answers = Dictionary(saved.map { ($0.id, $0) }) { $1 }
         }
     }
@@ -28,6 +28,6 @@ final class GraphStore {
     }
 
     private func write() {
-        try? JSONEncoder().encode(answers.values.sorted { $0.date < $1.date }).write(to: url, options: .atomic)
+        file.save(answers.values.sorted { $0.date < $1.date })
     }
 }

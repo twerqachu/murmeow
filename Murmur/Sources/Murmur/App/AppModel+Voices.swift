@@ -70,4 +70,55 @@ extension AppModel {
         if justImported == rec.id, selectedRecordingID == rec.id, unknownVoices.contains(rec.id), Blocks.shared.questions, askingSpeaker == nil { askingSpeaker = rec }
         if justImported == rec.id { justImported = nil }
     }
+
+    // MARK: Who says what
+
+    /// Only when more than one person was heard: for a note to oneself there is nothing to tell apart.
+    func tellApart(_ rec: Recording, _ t: Transcript) async -> Transcript {
+        guard let p = VoiceStore.shared[rec.id]?.print, p.voices.count > 1, p.voices[1].seconds >= 8 || p.share < 0.75 else { return t }
+        defer { Task { await VoiceReader.shared?.unload() } }
+        return (try? await labelled(t, rec) { _ in }) ?? t
+    }
+
+    /// Asked for by hand, whatever the first impression was.
+    func splitVoices(_ rec: Recording) async {
+        guard splitting[rec.id] == nil, let t = rec.transcript else { return }
+        let id = rec.id
+        splitting[id] = 0
+        defer { splitting[id] = nil }
+        do {
+            let new = try await labelled(t, rec) { p in Task { @MainActor in if self.splitting[id] != nil { self.splitting[id] = p } } }
+            await VoiceReader.shared?.unload()
+            // It may have been edited or deleted meanwhile.
+            guard let rec = recording(id), rec.transcript == t else { return }
+            guard new.voices.count > 1 else { toast = loc("Слышу только один голос"); return }
+            rec.transcript = new
+            try? context.save()
+        } catch {
+            print("[Murmur] voices not told apart:", error)
+            toast = loc("Не удалось различить голоса")
+        }
+    }
+
+    private func labelled(_ t: Transcript, _ rec: Recording, _ progress: @escaping @Sendable (Double) -> Void) async throws -> Transcript {
+        guard let turns = try await VoiceReader.shared?.turns(rec.audioURL, progress: progress), turns.voices.count > 1 else { return t }
+        let book = voiceBook(all.filter { $0.id != rec.id })
+        var used = Set<String>(), n = 0
+        let names = turns.voices.map { v -> String in
+            let known: String? = switch book.whose(v) { case .me?: VoiceTurns.me; case .person(let p)?: p; default: nil }
+            if let known, used.insert(known).inserted { return known }
+            n += 1
+            return loc("Голос \(n)")
+        }
+        return turns.label(t, names)
+    }
+
+    func nameVoice(_ old: String, _ new: String, in rec: Recording) {
+        let new = new.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !new.isEmpty, new != old, var t = rec.transcript else { return }
+        for i in t.segments.indices where t.segments[i].speaker == old { t.segments[i].speaker = new }
+        rec.transcript = t
+        if new != VoiceTurns.me { CorrectionStore.shared.change { $0.welcome(.entity, new) } }
+        try? context.save()
+    }
 }

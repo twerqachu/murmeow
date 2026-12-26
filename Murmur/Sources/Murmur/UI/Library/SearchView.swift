@@ -40,6 +40,7 @@ struct SearchView: View {
                                                description: Text("Здесь появятся люди, метки и даты из ваших записей"))
                             .padding(.top, 60)
                     } else {
+                        AskInvitation(query: query)
                         quick(index)
                         if !facets.isEmpty { activeFacets }
                         if narrowed { results(index) }

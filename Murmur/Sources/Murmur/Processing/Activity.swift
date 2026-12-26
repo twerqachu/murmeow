@@ -28,10 +28,10 @@ extension AppModel {
             switch stage {
             case .queued: break
             case .downloading(let p, let model):
-                let offline = models.downloads.values.contains { $0.phase == .waiting }
+                let held = models.downloads.values.contains { $0.phase == .held }, offline = held || models.downloads.values.contains { $0.phase == .waiting }
                 a.kind = offline ? .offline : .download
                 a.progress = p
-                a.title = offline ? loc("Жду интернет") : loc("Скачиваю модель · \(Int(p * 100))%")
+                a.title = held ? loc("Жду Wi‑Fi") : offline ? loc("Жду интернет") : loc("Скачиваю модель · \(Int(p * 100))%")
                 a.subject = model
             case .transcribing(let p):
                 a.kind = p < 0.05 ? .load : .listen
@@ -45,12 +45,12 @@ extension AppModel {
         }
         if importing > 0 { return Activity(kind: .importing, title: loc("Импортирую аудио"), more: importing - 1) }
         if let (id, d) = downloads.first {
-            let offline = d.phase == .waiting
+            let offline = d.phase == .waiting || d.phase == .held
             return Activity(kind: offline ? .offline : d.phase == .verifying ? .load : .download, progress: d.fraction,
-                            title: offline ? loc("Жду интернет") : d.phase == .verifying ? loc("Проверяю модель") : loc("Скачиваю модель · \(Int(d.fraction * 100))%"),
+                            title: d.phase == .held ? loc("Жду Wi‑Fi") : offline ? loc("Жду интернет") : d.phase == .verifying ? loc("Проверяю модель") : loc("Скачиваю модель · \(Int(d.fraction * 100))%"),
                             subject: models.descriptor(id)?.name ?? "", more: downloads.count - 1)
         }
-        // TODO: cloud sync reports here as `.sync` once a provider is implemented.
+        if FolderSync.shared.isRunning { return Activity(kind: .sync, title: loc("Синхронизирую с папкой")) }
         return stages.isEmpty ? nil : Activity(kind: .load, title: loc("В очереди"))
     }
 }

@@ -13,7 +13,15 @@ struct MurmurApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            Group {
+                if FileStore.isTesting {
+                    Color.clear
+                } else if let error = app.libraryError {
+                    RescueView(error: error) { app = AppModel() }
+                } else {
+                    RootView()
+                }
+            }
                 #if os(iOS)
                 .keepsScreenAwakeWhileWorking()
                 #endif
@@ -28,7 +36,9 @@ struct MurmurApp: App {
                     guard url.isFileURL else { app.open(url); return }
                     Task { await app.importFiles([url]) }
                 }
-                .task {
+                // Once more after the library has been rescued.
+                .task(id: ObjectIdentifier(app)) {
+                    guard app.libraryError == nil, !FileStore.isTesting else { return }
                     #if DEBUG
                     await SpeechBench.runIfAsked()
                     await EntityBench.runIfAsked()
@@ -41,7 +51,13 @@ struct MurmurApp: App {
                     await BranchBench.runIfAsked(app)
                     #endif
                     #endif
+                    app.adoptSound()
+                    await app.recoverDrafts()
                     app.models.resumeInterrupted()
+                    app.processing.resumeAfterLaunch()
+                    app.offerWelcome()
+                    Task.detached(priority: .background) { do { try Backups.make(in: FileStore.root) } catch { print("[Murmur] no backup:", error) } }
+                    app.syncFolder()
                     app.findMissingPromises()
                     if !EntityLearner.shared.hasRead { await app.rereadEntities() }
                     await app.drainShareInbox()
@@ -68,6 +84,10 @@ struct MurmurApp: App {
                             if step == "page", let id = app.lastImportedID { app.openRecording(id) }
                             if step == "play", let rec = app.lastImportedID.flatMap(app.recording) { app.player.toggle(rec.audioURL) }
                             if step == "close" { app.openedRecording = nil }
+                            if step == "wait" { repeat { try? await Task.sleep(for: .seconds(1)) } while app.processing.isBusy }
+                            #if os(macOS)
+                            await ViewBench.step(String(step), app)
+                            #endif
                             if step == "delete", let id = app.lastImportedID,
                                let rec = try? app.context.fetch(FetchDescriptor<Recording>(predicate: #Predicate { $0.id == id })).first {
                                 app.delete(rec)
@@ -78,8 +98,11 @@ struct MurmurApp: App {
                     #endif
                 }
                 .onChange(of: scenePhase) { _, phase in
+                    guard app.libraryError == nil, !FileStore.isTesting else { return }
                     // Covers what no list of recordings sees: reminders, switched-off blocks.
                     app.refreshWidgets()
+                    // What was changed by hand goes into the folder before the app sleeps.
+                    if phase != .inactive { app.syncFolder() }
                     if phase == .active {
                         app.models.resumeInterrupted()
                         app.reminders.sync()

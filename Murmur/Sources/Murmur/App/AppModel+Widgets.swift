@@ -18,6 +18,13 @@ extension AppModel {
         #if os(iOS)
         WidgetActions.togglePlayback = { [weak self] in self?.togglePlayback($0) }
         WidgetActions.record = { [weak self] in self?.openRecorder() }
+        WidgetActions.toggleRecording = { [weak self] in
+            guard let r = self?.recorder else { return }
+            switch r.state { case .recording: r.pause(); case .paused: r.resume(); case .idle: break }
+        }
+        LiveRecording.clear()
+        let live = LiveRecording()
+        recorder.onState = { live.show($0, elapsed: $1) }
         // Swiped away while playing: the sound ends with the app, the place is kept for the widget.
         NotificationCenter.default.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { if self?.player.isPlaying == true { self?.player.pause() } }

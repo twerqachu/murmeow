@@ -12,13 +12,13 @@ final class EntityLearner {
     /// nil while the model is as it came.
     private(set) var head: EntityModel.Head?
 
-    @ObservationIgnored private let answersURL = FileStore.root.appending(path: "entity-answers.json")
+    @ObservationIgnored private let answersFile = JSONFile<[EntityAnswer]>("entity-answers.json")
     @ObservationIgnored private let headURL = FileStore.root.appending(path: "entity-head.json")
 
     private struct Saved: Codable { var head: EntityModel.Head?; var report: EntityTrainer.Report; var base: Int }
 
     private init() {
-        if let d = try? Data(contentsOf: answersURL), let a = try? JSONDecoder().decode([EntityAnswer].self, from: d) { answers = a }
+        if let a = answersFile.load() { answers = a }
         if let d = try? Data(contentsOf: headURL), let s = try? JSONDecoder().decode(Saved.self, from: d) {
             // A layer trained for another version of the model means nothing to this one.
             if s.base == Self.version { head = s.head; report = s.report }
@@ -62,7 +62,7 @@ final class EntityLearner {
         write()
     }
 
-    private func write() { try? JSONEncoder().encode(answers).write(to: answersURL, options: .atomic) }
+    private func write() { answersFile.save(answers) }
 
     /// Back to the model as it came; the answers stay.
     func reset() {

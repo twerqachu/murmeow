@@ -102,7 +102,7 @@ final class WhisperKitEngine: TranscriptionEngine {
     }
 
     private static func clean(_ s: String) -> String {
-        s.replacingOccurrences(of: "<\\|[^|]*\\|>", with: "", options: .regularExpression)
+        s.replacingOccurrences(of: "<\\|[^|]*\\|>|\\s*\\[BLANK_AUDIO\\]", with: "", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

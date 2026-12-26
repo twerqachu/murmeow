@@ -145,14 +145,11 @@ struct SettingsView: View {
             }
 
             Section {
-                NavigationLink {
-                    SyncView()
-                } label: {
-                    Label("Облачные хранилища", systemImage: "icloud.and.arrow.up")
-                        .badge("Скоро")
-                }
+                NavigationLink { StorageView() } label: { Label("Хранение", systemImage: "externaldrive") }
             } header: {
-                Text("Синхронизация")
+                Text("Записи")
+            } footer: {
+                Text(FolderSync.shared.folderName.map { loc("Синхронизация с папкой «\($0)»") } ?? loc("Общая папка для iPhone, iPad и Mac, копии библиотеки, файлы, которые не прочитались."))
             }
 
             Section {
@@ -170,6 +167,7 @@ struct SettingsView: View {
                 Link(destination: URL(string: "https://huggingface.co/models?library=gguf")!) {
                     Label("Каталог моделей GGUF", systemImage: "arrow.up.right.square")
                 }
+                NavigationLink { LicensesView() } label: { Label("Лицензии", systemImage: "doc.text") }
             } header: {
                 Text("О приложении")
             }
@@ -178,56 +176,5 @@ struct SettingsView: View {
         .scrollContentBackground(.hidden)
         .background { AuroraBackground(tint: Theme.indigo) }
         .navigationTitle("Настройки")
-    }
-}
-
-struct SyncView: View {
-    @State private var alert: String?
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Скоро").eyebrow()
-                    Text("Синхронизация").font(.system(size: 30, weight: .semibold))
-                    Text("Скоро записи, тексты и сводки в Markdown можно будет автоматически складывать в облако. Каждая запись — отдельная папка с аудио, транскриптом и сводкой.")
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 8)
-
-                ForEach(SyncCatalog.providers) { p in
-                    Button {
-                        Task {
-                            do { try await p.connect() } catch { alert = error.localizedDescription }
-                        }
-                    } label: {
-                        HStack(spacing: 14) {
-                            Image(systemName: p.symbol)
-                                .font(.body.weight(.light))
-                                .foregroundStyle(.secondary)
-                                .frame(width: 24)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(p.name).font(.headline).foregroundStyle(.primary)
-                                Text(p.detail).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text("скоро").eyebrow()
-                        }
-                        .glassCard(interactive: true, padding: 14)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(28)
-            .frame(maxWidth: 720)
-            .frame(maxWidth: .infinity)
-        }
-        .background { AuroraBackground(tint: Theme.indigo) }
-        .navigationTitle("Облака")
-        .alert("Скоро", isPresented: .init(get: { alert != nil }, set: { if !$0 { alert = nil } })) {
-            Button("OK") {}
-        } message: {
-            Text(alert ?? "")
-        }
     }
 }

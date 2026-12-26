@@ -28,7 +28,10 @@ final class ChunkedDownloader: @unchecked Sendable {
         var sha256: String?
     }
 
-    enum Phase: Hashable { case downloading, waiting, verifying }
+    enum Phase: Hashable { case downloading, waiting, verifying
+        /// Waits for a network that is not paid by the megabyte.
+        case held
+    }
 
     enum Failure: LocalizedError {
         case http(Int, retryAfter: TimeInterval?), incomplete, noRanges, changed, corrupted, noSpace(Int64)
@@ -369,6 +372,7 @@ private final class RangeStream: NSObject, URLSessionDataDelegate, @unchecked Se
         c.timeoutIntervalForRequest = stallTimeout
         c.requestCachePolicy = .reloadIgnoringLocalCacheData
         c.urlCache = nil
+        c.allowsExpensiveNetworkAccess = UserDefaults.standard.bool(forKey: Prefs.cellularDownloads)
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
         session = URLSession(configuration: c, delegate: self, delegateQueue: queue)

@@ -10,6 +10,7 @@ struct MurmurWidgets: WidgetBundle {
         RecentWidget()
         DueWidget()
         RecordControl()
+        RecordingLive()
     }
 }
 

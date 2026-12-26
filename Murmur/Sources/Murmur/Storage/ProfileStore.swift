@@ -11,10 +11,10 @@ final class ProfileStore {
     private(set) var declined = false
 
     private struct Saved: Codable { var profile: UserProfile; var declined: Bool }
-    @ObservationIgnored private let url = FileStore.root.appending(path: "profile.json")
+    @ObservationIgnored private let file = JSONFile<Saved>("profile.json")
 
     private init() {
-        if let data = try? Data(contentsOf: url), let s = try? JSONDecoder().decode(Saved.self, from: data) { (profile, declined) = (s.profile, s.declined) }
+        if let s = file.load() { (profile, declined) = (s.profile, s.declined) }
     }
 
     func save(_ p: UserProfile) { profile = p.tidy; write() }
@@ -25,5 +25,5 @@ final class ProfileStore {
         Dictionary(profile.people.map { (CorrectionBook.key($0.name), .person) }) { a, _ in a }
     }
 
-    private func write() { try? JSONEncoder().encode(Saved(profile: profile, declined: declined)).write(to: url, options: .atomic) }
+    private func write() { file.save(Saved(profile: profile, declined: declined)) }
 }

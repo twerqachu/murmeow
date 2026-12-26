@@ -44,7 +44,12 @@ open Murmur.xcodeproj
 | Лента записей: в строке только когда, сколько длится и название, за ними бледная картинка записи (пока её нет — узор, свой у каждой). Свайп вправо — «Избранное» и «Слушать», влево — «Удалить» и «Поделиться»; длинный свайп сразу выполняет крайнее действие, удаление переспрашивает | `UI/Library/LibraryView.swift`, `UI/Library/RecordingCard.swift`, `UI/Library/RecordingBackdrop.swift`, `UI/Components/SwipeActions.swift` |
 | Звук квадратиками: живая волна при записи и волна в плеере | `UI/Components/PixelWave.swift` |
 | Очередь обработки (одна тяжёлая модель в памяти) | `Processing/ProcessingCenter.swift` |
-| Облака (пока заглушки) | `Sync/SyncProviders.swift` |
+| Сохранность: запись пишется в `Unfinished/` и собирается после сбоя, очередь обработки переживает перезапуск (`queue.json`), копии библиотеки раз в день (`Backups/`, последние пять), повреждённые файлы откладываются, а не перезаписываются; если библиотека не открылась — экран спасения | `Audio/Draft.swift`, `Storage/JSONFile.swift`, `Storage/Backups.swift`, `UI/Welcome/RescueView.swift` |
+| Синхронизация через общую папку (iCloud Drive или любая другая): звук, текст, анализ и Markdown по папке на запись. При споре побеждает более новая правка, вторая лежит рядом в `conflict ….json`; больше пяти удалений сразу переспрашивает. Блокноты, напоминания и «О вас» не синхронизируются | `Sync/`, `UI/Settings/StorageView.swift` |
+| Вопрос ко всем записям: сначала поиск без модели, затем ответ только по найденным отрывкам; номера источников проверяются по словам | `LLM/LibraryAsker.swift`, `UI/Library/AskView.swift` |
+| Кто говорит: голоса по всей записи, фраза делится там, где меняется голос; имя можно поправить нажатием | `Voice/VoiceTurns.swift`, `Voice/VoiceReader.swift` |
+| Первый запуск: согласие на загрузку моделей, загрузка только по Wi‑Fi | `UI/Welcome/WelcomeView.swift` |
+| Live Activity во время записи, фразы для Siri | `App/LiveRecording.swift`, `Sources/MurmurWidgets/RecordingLive.swift`, `Resources/AppShortcuts.xcstrings` |
 | Share Extension («Поделиться → Murmur») | `Sources/MurmurShare/` |
 | Фоновое воспроизведение: звук не прерывается при выходе из записи и из приложения, управление на экране блокировки и в мини-плеере | `Audio/AudioPlayer.swift`, `UI/Components/MiniPlayer.swift` |
 | Виджеты iPhone / iPad: «Записать», «Плеер», «Последние записи», «Не забыть», кнопка в Пункте управления. Приложение пишет для них `widgets.json` в App Group | `Sources/MurmurWidgets/`, `Sources/Shared/`, `App/AppModel+Widgets.swift` |
@@ -68,9 +73,15 @@ open Murmur.xcodeproj
 
 [DreamShaper 8 LCM, 6 бит](https://huggingface.co/LocalMuseAI/coreml-dreamshaper-8-lcm-6bit-v2) (автор модели — Lykon), 1 ГБ, скачивается при первом нажатии «Нарисовать». Лицензия CreativeML OpenRAIL-M: коммерческое использование разрешено, но ограничения на содержание из лицензии нужно передать пользователям. Модель рисует квадрат, поэтому сверху и снизу ей на каждом шаге подставляются чёрные полосы: сцена целиком помещается в кадр 2:1. Для обложек блокнотов она рисует тушью один предмет на белом листе, и из рисунков (до четырёх) остаётся самый разборчивый в сетке 32×32. Стиль «Квадратики» — тоже тушь на белом листе, через `SquareArt`: 96×48, четыре яркости; клетки хранятся в записи и рисуются живыми. Стиль «Цветные пиксели» потом проходит через `PixelArt`: сетка 160×80, 28 цветов.
 
+## Тесты
+
+```bash
+xcodebuild test -project Murmur.xcodeproj -scheme Murmur -destination 'platform=macOS'
+```
+
+Идут внутри приложения для Mac, но со своей временной папкой: настоящую библиотеку они не видят (`FileStore.isTesting`). Для проверки в самом приложении есть `-MurmurScript` (`ViewBench.step`): только в копии с другим bundle id и своим `CFFIXED_USER_HOME`.
+
 ## TODO
 
-- Синхронизация: iCloud Drive → «любая папка» → Google Drive / Dropbox / OneDrive / WebDAV.
-- Диаризация (кто говорит) через SpeakerKit.
-- Live Activity. Виджеты на Mac (нужна подпись с App Group).
-- Локализация интерфейса на английский (String Catalog).
+- Синхронизация блокнотов, напоминаний и «О вас».
+- Виджеты на Mac (нужна подпись с App Group).

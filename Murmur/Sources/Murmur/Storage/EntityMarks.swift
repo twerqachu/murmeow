@@ -9,17 +9,17 @@ final class EntityMarks {
 
     static let shared = EntityMarks()
     private(set) var all: [String: Mark] = [:]
-    @ObservationIgnored private let url = FileStore.root.appending(path: "entity-marks.json")
+    @ObservationIgnored private let file = JSONFile<[String: Mark]>("entity-marks.json")
 
     private init() {
-        if let d = try? Data(contentsOf: url), let a = try? JSONDecoder().decode([String: Mark].self, from: d) { all = a }
+        if let a = file.load() { all = a }
     }
 
     subscript(name: String) -> Mark? {
         get { all[CorrectionBook.key(name)] }
         set {
             all[CorrectionBook.key(name)] = newValue
-            try? JSONEncoder().encode(all).write(to: url, options: .atomic)
+            file.save(all)
         }
     }
 

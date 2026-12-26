@@ -10839,23 +10839,6 @@
         }
       }
     },
-    "Синхронизация с %@ появится в следующей версии.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sync with %@ is coming in the next version."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Синхронизация с %@ появится в следующей версии."
-          }
-        }
-      }
-    },
     "Системные": {
       "extractionState": "manual",
       "localizations": {
@@ -11192,23 +11175,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Скоро"
-          }
-        }
-      }
-    },
-    "Скоро записи, тексты и сводки в Markdown можно будет автоматически складывать в облако. Каждая запись — отдельная папка с аудио, транскриптом и сводкой.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Soon you’ll be able to save recordings, texts and Markdown summaries to the cloud automatically. Each recording gets its own folder with audio, transcript and summary."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Скоро записи, тексты и сводки в Markdown можно будет автоматически складывать в облако. Каждая запись — отдельная папка с аудио, транскриптом и сводкой."
           }
         }
       }
@@ -14756,6 +14722,1468 @@
           "stringUnit": {
             "state": "translated",
             "value": "К записи «%@»"
+          }
+        }
+      }
+    },
+    "Жду Wi‑Fi": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for Wi‑Fi"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Жду Wi‑Fi"
+          }
+        }
+      }
+    },
+    "Синхронизирую с папкой": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syncing with the folder"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронизирую с папкой"
+          }
+        }
+      }
+    },
+    "Слышу только один голос": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I hear only one voice"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слышу только один голос"
+          }
+        }
+      }
+    },
+    "Не удалось различить голоса": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t tell the voices apart"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось различить голоса"
+          }
+        }
+      }
+    },
+    "Голос %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice %lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Голос %lld"
+          }
+        }
+      }
+    },
+    "Не удалось сохранить запись. Звук цел, попробую снова при следующем запуске": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t save the recording. The sound is safe, I’ll try again at the next launch"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось сохранить запись. Звук цел, попробую снова при следующем запуске"
+          }
+        }
+      }
+    },
+    "Нашёл незаконченную запись и сохранил её": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Found an unfinished recording and saved it"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нашёл незаконченную запись и сохранил её"
+          }
+        }
+      }
+    },
+    "Не удалось прочитать файлов: %lld. Они остались в «Настройках» → «Хранение»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files that couldn’t be read: %lld. They are kept in Settings → Storage"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось прочитать файлов: %lld. Они остались в «Настройках» → «Хранение»"
+          }
+        }
+      }
+    },
+    "Спросить обо всех записях": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask about all recordings"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спросить обо всех записях"
+          }
+        }
+      }
+    },
+    "Спросить: «%@»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask: “%@”"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спросить: «%@»"
+          }
+        }
+      }
+    },
+    "Спросить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спросить"
+          }
+        }
+      }
+    },
+    "Отвечаю только тем, что есть в записях, и показываю откуда.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I answer only with what is in your recordings and show where it comes from."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отвечаю только тем, что есть в записях, и показываю откуда."
+          }
+        }
+      }
+    },
+    "Читаю записи": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading your recordings"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Читаю записи"
+          }
+        }
+      }
+    },
+    "Что я обещал на этой неделе?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What did I promise this week?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что я обещал на этой неделе?"
+          }
+        }
+      }
+    },
+    "В записях об этом ничего нет.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is nothing about this in your recordings."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В записях об этом ничего нет."
+          }
+        }
+      }
+    },
+    "Прямого ответа в записях нет. Вот что похоже:": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recordings don’t answer this directly. This looks related:"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прямого ответа в записях нет. Вот что похоже:"
+          }
+        }
+      }
+    },
+    "Не удалось скопировать библиотеку": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t copy the library"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось скопировать библиотеку"
+          }
+        }
+      }
+    },
+    "Папка недоступна. Выберите её ещё раз": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder is not available. Choose it again"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папка недоступна. Выберите её ещё раз"
+          }
+        }
+      }
+    },
+    "Файл ещё не скачан из облака": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file has not arrived from the cloud yet"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл ещё не скачан из облака"
+          }
+        }
+      }
+    },
+    "Картинки рисует модель с лицензией CreativeML OpenRAIL-M. Пользуясь ею, вы соглашаетесь не применять её, чтобы:": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pictures are drawn by a model under the CreativeML OpenRAIL-M license. By using it you agree not to use it to:"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Картинки рисует модель с лицензией CreativeML OpenRAIL-M. Пользуясь ею, вы соглашаетесь не применять её, чтобы:"
+          }
+        }
+      }
+    },
+    "Полный текст ограничений (приложение A)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full text of the restrictions (Attachment A)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Полный текст ограничений (приложение A)"
+          }
+        }
+      }
+    },
+    "нарушать законы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "break the law"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "нарушать законы"
+          }
+        }
+      }
+    },
+    "причинять вред детям": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "harm children"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "причинять вред детям"
+          }
+        }
+      }
+    },
+    "вредить людям ложной информацией": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "harm people with false information"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "вредить людям ложной информацией"
+          }
+        }
+      }
+    },
+    "раскрывать личные данные во вред человеку": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "reveal personal data to someone’s harm"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "раскрывать личные данные во вред человеку"
+          }
+        }
+      }
+    },
+    "унижать, преследовать или травить людей": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "defame, harass or bully people"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "унижать, преследовать или травить людей"
+          }
+        }
+      }
+    },
+    "принимать автоматические решения, которые ущемляют чьи-то права": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "make automated decisions that harm someone’s rights"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "принимать автоматические решения, которые ущемляют чьи-то права"
+          }
+        }
+      }
+    },
+    "дискриминировать людей по поведению или признакам": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "discriminate against people for their behavior or characteristics"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "дискриминировать людей по поведению или признакам"
+          }
+        }
+      }
+    },
+    "пользоваться уязвимостью людей им во вред": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "exploit people’s vulnerabilities to their harm"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "пользоваться уязвимостью людей им во вред"
+          }
+        }
+      }
+    },
+    "давать медицинские советы или толковать анализы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "give medical advice or interpret medical results"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "давать медицинские советы или толковать анализы"
+          }
+        }
+      }
+    },
+    "обслуживать правосудие, полицию и миграционный контроль": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "serve the administration of justice, law enforcement or immigration control"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "обслуживать правосудие, полицию и миграционный контроль"
+          }
+        }
+      }
+    },
+    "Правила для рисования": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rules for drawing"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правила для рисования"
+          }
+        }
+      }
+    },
+    "Это краткий пересказ. Действует полный текст лицензии.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is a short summary. The full text of the license applies."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это краткий пересказ. Действует полный текст лицензии."
+          }
+        }
+      }
+    },
+    "Модели и библиотеки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Models and libraries"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модели и библиотеки"
+          }
+        }
+      }
+    },
+    "Gemma и Llama скачиваются, только если вы их выберете, и у них есть свои правила использования.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemma and Llama are downloaded only if you choose them, and they have usage rules of their own."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemma и Llama скачиваются, только если вы их выберете, и у них есть свои правила использования."
+          }
+        }
+      }
+    },
+    "Модели большие. Пока выключено, загрузка ждёт Wi‑Fi.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Models are large. While this is off, downloads wait for Wi‑Fi."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модели большие. Пока выключено, загрузка ждёт Wi‑Fi."
+          }
+        }
+      }
+    },
+    "Лицензии и правила моделей": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Licenses and model rules"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лицензии и правила моделей"
+          }
+        }
+      }
+    },
+    "Жду Wi‑Fi. Мобильную сеть можно разрешить в «Моделях»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for Wi‑Fi. You can allow mobile data in Models"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Жду Wi‑Fi. Мобильную сеть можно разрешить в «Моделях»"
+          }
+        }
+      }
+    },
+    "Обработка несколько раз прервалась. Попробуйте модель поменьше или нажмите «Повторить».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Processing was cut off several times. Try a smaller model or tap Retry."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обработка несколько раз прервалась. Попробуйте модель поменьше или нажмите «Повторить»."
+          }
+        }
+      }
+    },
+    "Нужна модель «%@», %@. Без вашего согласия она не скачивается.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This needs the model “%1$@”, %2$@. It isn’t downloaded without your consent."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужна модель «%1$@», %2$@. Без вашего согласия она не скачивается."
+          }
+        }
+      }
+    },
+    "Система остановила запись. Всё, что сказано, сохранено": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The system stopped the recording. Everything said so far is saved"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Система остановила запись. Всё, что сказано, сохранено"
+          }
+        }
+      }
+    },
+    "Запись прервана. Нажмите на микрофон, чтобы продолжить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recording was interrupted. Tap the microphone to go on"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запись прервана. Нажмите на микрофон, чтобы продолжить"
+          }
+        }
+      }
+    },
+    "Приостановить или продолжить запись": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause or resume recording"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приостановить или продолжить запись"
+          }
+        }
+      }
+    },
+    "Запись на паузе": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording paused"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запись на паузе"
+          }
+        }
+      }
+    },
+    "Идёт запись": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Идёт запись"
+          }
+        }
+      }
+    },
+    "Приостановить запись": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause recording"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приостановить запись"
+          }
+        }
+      }
+    },
+    "Собрать список заново?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rebuild the list?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Собрать список заново?"
+          }
+        }
+      }
+    },
+    "Библиотека не открылась": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The library didn’t open"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Библиотека не открылась"
+          }
+        }
+      }
+    },
+    "Записанный звук на месте. Пока библиотека не открыта, Murmeow ничего не записывает поверх неё.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your recorded sound is still there. Until the library opens, Murmeow writes nothing over it."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записанный звук на месте. Пока библиотека не открыта, Murmeow ничего не записывает поверх неё."
+          }
+        }
+      }
+    },
+    "Тексты и анализ будут как в тот день. Звук более новых записей вернётся в список без текста.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Texts and analysis will be as they were that day. Newer recordings return to the list as sound without text."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тексты и анализ будут как в тот день. Звук более новых записей вернётся в список без текста."
+          }
+        }
+      }
+    },
+    "Вернуть копию от %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore the copy from %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуть копию от %@"
+          }
+        }
+      }
+    },
+    "Собрать список заново из звука": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rebuild the list from the sound files"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Собрать список заново из звука"
+          }
+        }
+      }
+    },
+    "Собрать заново": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rebuild"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Собрать заново"
+          }
+        }
+      }
+    },
+    "Нынешняя библиотека останется в папке Damaged. Тексты и анализ придётся сделать снова.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The current library is kept in the Damaged folder. Texts and analysis will have to be made again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нынешняя библиотека останется в папке Damaged. Тексты и анализ придётся сделать снова."
+          }
+        }
+      }
+    },
+    "Хранение": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Storage"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хранение"
+          }
+        }
+      }
+    },
+    "Синхронизация с папкой «%@»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synced with the folder “%@”"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронизация с папкой «%@»"
+          }
+        }
+      }
+    },
+    "Общая папка для iPhone, iPad и Mac, копии библиотеки, файлы, которые не прочитались.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A shared folder for iPhone, iPad and Mac, copies of the library, files that couldn’t be read."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Общая папка для iPhone, iPad и Mac, копии библиотеки, файлы, которые не прочитались."
+          }
+        }
+      }
+    },
+    "Лицензии": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Licenses"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лицензии"
+          }
+        }
+      }
+    },
+    "Удалить записи и на этом устройстве?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the recordings on this device too?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить записи и на этом устройстве?"
+          }
+        }
+      }
+    },
+    "Удалить файл?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the file?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить файл?"
+          }
+        }
+      }
+    },
+    "Папка": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Папка"
+          }
+        }
+      }
+    },
+    "Последний раз": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last time"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последний раз"
+          }
+        }
+      }
+    },
+    "На другом устройстве удалено записей: %lld. Удалить и здесь…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recordings deleted on another device: %lld. Delete here too…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На другом устройстве удалено записей: %lld. Удалить и здесь…"
+          }
+        }
+      }
+    },
+    "Другая папка…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another folder…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другая папка…"
+          }
+        }
+      }
+    },
+    "Отключить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn off"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отключить"
+          }
+        }
+      }
+    },
+    "Синхронизирую…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syncing…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронизирую…"
+          }
+        }
+      }
+    },
+    "Синхронизировать сейчас": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync now"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронизировать сейчас"
+          }
+        }
+      }
+    },
+    "Выбрать папку…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a folder…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать папку…"
+          }
+        }
+      }
+    },
+    "Выберите одну и ту же папку на iPhone, iPad и Mac, например в iCloud Drive. Там будут звук, тексты и сводки в Markdown; всё, что в папке, видно тем, у кого есть к ней доступ. Блокноты, напоминания и «О вас» пока остаются на каждом устройстве свои.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the same folder on iPhone, iPad and Mac, for example in iCloud Drive. It will hold the sound, texts and summaries in Markdown; anyone with access to the folder can see them. Notebooks, reminders and “About you” stay separate on each device for now."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите одну и ту же папку на iPhone, iPad и Mac, например в iCloud Drive. Там будут звук, тексты и сводки в Markdown; всё, что в папке, видно тем, у кого есть к ней доступ. Блокноты, напоминания и «О вас» пока остаются на каждом устройстве свои."
+          }
+        }
+      }
+    },
+    "Копий ещё нет": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No copies yet"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копий ещё нет"
+          }
+        }
+      }
+    },
+    "Копии библиотеки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copies of the library"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копии библиотеки"
+          }
+        }
+      }
+    },
+    "Раз в день, последние пять. Если библиотека не откроется, Murmeow предложит вернуть копию. Звук в копии не входит.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once a day, the last five. If the library doesn’t open, Murmeow offers to restore a copy. Sound is not part of the copies."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Раз в день, последние пять. Если библиотека не откроется, Murmeow предложит вернуть копию. Звук в копии не входит."
+          }
+        }
+      }
+    },
+    "Попробовать ещё раз": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Попробовать ещё раз"
+          }
+        }
+      }
+    },
+    "Не прочитались": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t be read"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не прочитались"
+          }
+        }
+      }
+    },
+    "Различаю голоса": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telling voices apart"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Различаю голоса"
+          }
+        }
+      }
+    },
+    "Разделить по голосам": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Split by voice"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разделить по голосам"
+          }
+        }
+      }
+    },
+    "Говорит %@. Изменить имя": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is speaking. Change the name"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Говорит %@. Изменить имя"
+          }
+        }
+      }
+    },
+    "Другое имя…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another name…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другое имя…"
+          }
+        }
+      }
+    },
+    "Всё остаётся на устройстве": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything stays on your device"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё остаётся на устройстве"
+          }
+        }
+      }
+    },
+    "Murmeow записывает голос, превращает его в текст и делает сводку без интернета. Для этого один раз нужно скачать модели.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Murmeow records your voice, turns it into text and sums it up without the internet. For that it has to download models once."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Murmeow записывает голос, превращает его в текст и делает сводку без интернета. Для этого один раз нужно скачать модели."
+          }
+        }
+      }
+    },
+    "Записывать можно и до загрузки. Другие модели — в «Настройках» → «Модели».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can record before the download too. Other models are in Settings → Models."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записывать можно и до загрузки. Другие модели — в «Настройках» → «Модели»."
+          }
+        }
+      }
+    },
+    "Скачивать по мобильной сети": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download over mobile data"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачивать по мобильной сети"
+          }
+        }
+      }
+    },
+    "Голос в текст": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice to text"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Голос в текст"
+          }
+        }
+      }
+    },
+    "Сводка и анализ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Summary and analysis"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сводка и анализ"
+          }
+        }
+      }
+    },
+    "Обойтись моделями Apple, без загрузки": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Apple’s models, no download"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обойтись моделями Apple, без загрузки"
+          }
+        }
+      }
+    },
+    "Скачать": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать"
           }
         }
       }

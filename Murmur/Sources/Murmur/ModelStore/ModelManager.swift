@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Observation
 #if canImport(FoundationModels)
 import FoundationModels
@@ -50,8 +51,27 @@ final class ModelManager {
     private var lastRemembered = Date.distantPast
     private var registryURL: URL { FileStore.modelsDir.appending(path: "registry.json") }
 
+    /// The network costs money or is limited, and the user has not allowed it for models.
+    private(set) var isHeld = false
+    @ObservationIgnored private let monitor = NWPathMonitor()
+    @ObservationIgnored private var isExpensive = false
+
+    private func checkNetwork() { isHeld = isExpensive && !UserDefaults.standard.bool(forKey: Prefs.cellularDownloads) }
+
+    /// The setting has changed: connections already open still go by the old one.
+    func networkRuleChanged() {
+        checkNetwork()
+        for id in downloads.keys { if let m = descriptor(id) { pauseDownload(id); download(m) } }
+    }
+
     init() {
         load()
+        monitor.pathUpdateHandler = { [weak self] path in
+            let expensive = path.isExpensive
+            Task { @MainActor in self?.isExpensive = expensive; self?.checkNetwork() }
+        }
+        monitor.start(queue: DispatchQueue(label: "murmur.network"))
+        FileStore.keepModelsOutOfBackup()
         #if os(iOS)
         // Versions before chunked downloads left broken attempts in the app's own temp folder.
         let tmp = FileManager.default.temporaryDirectory
@@ -132,7 +152,17 @@ final class ModelManager {
             await previous?.value
             guard let self, self.runs[m.id] == run else { return }
             var failure: Error?
-            do { try await self.performDownload(m) } catch { failure = error }
+            repeat {
+                while self.isHeld, self.runs[m.id] == run {
+                    self.downloads[m.id]?.phase = .held
+                    try? await Task.sleep(for: .seconds(1))
+                }
+                guard self.runs[m.id] == run else { return }
+                self.downloads[m.id]?.phase = .downloading
+                failure = nil
+                do { try await self.performDownload(m) } catch { failure = error }
+                // Left the Wi-Fi in the middle: not an error, it goes on when there is one again.
+            } while failure.map(ChunkedDownloader.isTransient) == true && self.isHeld && self.runs[m.id] == run
             guard self.runs[m.id] == run else { return }
             if let failure {
                 self.remember(m.id)

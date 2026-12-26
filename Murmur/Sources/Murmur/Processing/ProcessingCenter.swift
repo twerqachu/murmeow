@@ -23,6 +23,10 @@ enum Prefs {
     static let knowsSwipes = "knowsSwipes"
     /// Murmeow asks about earlier recordings.
     static let followUps = "asks.followUps"
+    /// The user has seen how much there is to download and agreed.
+    static let downloadsAgreed = "downloads.agreed"
+    /// Models are large: over mobile data only when asked to.
+    static let cellularDownloads = "downloads.cellular"
     static let perspectivePrefix = "perspective."
 
     static func perspectives() -> [RecordingAnalysis.PerspectiveKind] {
@@ -54,6 +58,7 @@ enum Prefs {
             language: (SpeechLanguage(rawValue: start) ?? .auto).rawValue,
             autoTranscribe: true,
             autoAnalyze: true,
+            cellularDownloads: false,
             followUps: true,
             summaryLanguage: start == "ru" ? "ru" : "same",
         ])
@@ -95,7 +100,45 @@ final class ProcessingCenter {
     /// What a notebook wants on its cover.
     enum CoverWish: Equatable { case content, another, words(String) }
 
-    private struct Job { let id: UUID; let kind: JobKind }
+    private struct Job { let id: UUID; let kind: JobKind; var ticket = UUID() }
+
+    /// A job as it waits on disk, to go on after the app was closed in the middle.
+    struct Pending: Codable, Equatable {
+        enum Kind: String, Codable { case transcribe, analyze, full, chapter }
+        var ticket: UUID
+        var id: UUID
+        var kind: Kind
+        var model: String?
+        var language: String?
+        /// Times it was begun and never came to an end.
+        var begun = 0
+
+        init?(ticket: UUID, id: UUID, _ job: JobKind) {
+            (self.ticket, self.id) = (ticket, id)
+            switch job {
+            case .transcribe(let m, let l): (kind, model, language) = (.transcribe, m, l?.rawValue)
+            case .analyze: kind = .analyze
+            case .full: kind = .full
+            case .chapter: kind = .chapter
+            // Pictures and thoughts about the past are asked for again when they are wanted.
+            case .followUp, .picture, .cover: return nil
+            }
+        }
+
+        var job: JobKind {
+            switch kind {
+            case .transcribe: .transcribe(modelID: model, language: language.flatMap(SpeechLanguage.init))
+            case .analyze: .analyze
+            case .full: .full
+            case .chapter: .chapter
+            }
+        }
+    }
+
+    /// A job that ends the app every time must not be begun for ever.
+    static let maxBegun = 3
+    @ObservationIgnored private let pendingFile = JSONFile<[Pending]>("queue.json")
+    @ObservationIgnored private lazy var pending: [Pending] = pendingFile.load() ?? []
 
     private(set) var stages: [UUID: Stage] = [:]
     private(set) var errors: [UUID: String] = [:]
@@ -116,6 +159,8 @@ final class ProcessingCenter {
     var context: ModelContext?
     /// Called before the first step, to find out whose voice it is.
     var onStart: ((Recording) async -> Void)?
+    /// Writes next to the lines who says them, when there are several voices.
+    var onVoices: ((Recording, Transcript) async -> Transcript)?
     /// Called when the transcript or the names in it are new.
     var onText: ((Recording) -> Void)?
     /// Called when everything asked for has been done with a recording.
@@ -137,9 +182,45 @@ final class ProcessingCenter {
             needsLanguageModel.remove(recording.id)
         }
         if stages[recording.id] != nil, kind == .full { return }
-        stages[recording.id] = .queued
-        queue.append(Job(id: recording.id, kind: kind))
+        let job = Job(id: recording.id, kind: kind)
+        if let p = Pending(ticket: job.ticket, id: job.id, kind) { pending.append(p); pendingFile.save(pending) }
+        add(job)
+    }
+
+    private func add(_ job: Job) {
+        stages[job.id] = .queued
+        queue.append(job)
         pump()
+    }
+
+    /// Goes on with what was waiting or under way when the app was closed.
+    func resumeAfterLaunch() {
+        let known = Set(queue.map(\.ticket))
+        for p in pending where !known.contains(p.ticket) {
+            guard let rec = recording(p.id), !(p.kind == .full && rec.analysis != nil) else { settle(p.ticket); continue }
+            if p.begun >= Self.maxBegun {
+                settle(p.ticket)
+                errors[p.id] = loc("Обработка несколько раз прервалась. Попробуйте модель поменьше или нажмите «Повторить».")
+            } else {
+                add(Job(id: p.id, kind: p.job, ticket: p.ticket))
+            }
+        }
+    }
+
+    private func settle(_ ticket: UUID) {
+        guard pending.contains(where: { $0.ticket == ticket }) else { return }
+        pending.removeAll { $0.ticket == ticket }
+        pendingFile.save(pending)
+    }
+
+    /// Recordings that wait for the user to agree to a download.
+    private(set) var needsConsent: Set<UUID> = []
+    var onNeedsConsent: (() -> Void)?
+
+    func consentGiven() {
+        let waiting = needsConsent
+        needsConsent = []
+        for id in waiting { if let r = recording(id) { enqueue(r, r.transcript == nil ? .full : .analyze) } }
     }
 
     /// The cover of a notebook, which is no recording: it only waits in the same line.
@@ -184,6 +265,8 @@ final class ProcessingCenter {
 
     func cancel(_ id: UUID) {
         queue.removeAll { $0.id == id }
+        pending.removeAll { $0.id == id }
+        pendingFile.save(pending)
         thinking.remove(id)
         if case .queued = stages[id] { stages[id] = nil }
     }
@@ -194,7 +277,9 @@ final class ProcessingCenter {
         // What the user is waiting for goes before thinking about the past.
         let job = queue.remove(at: queue.firstIndex { $0.kind != .followUp } ?? 0)
         Task {
+            if let i = pending.firstIndex(where: { $0.ticket == job.ticket }) { pending[i].begun += 1; pendingFile.save(pending) }
             await run(job)
+            settle(job.ticket)
             running = false
             pump()
         }
@@ -286,6 +371,7 @@ final class ProcessingCenter {
         rec.requestedLanguage = lang.rawValue
         // Names the user has already corrected are misheard the same way again.
         CorrectionStore.shared.book.apply(to: &transcript)
+        if let onVoices { transcript = await onVoices(rec, transcript) }
         rec.setNewTranscript(transcript)
         onText?(rec)
         try? context?.save()
@@ -319,6 +405,12 @@ final class ProcessingCenter {
     /// Downloads a model on demand, reflecting progress in the recording's stage.
     private func ensureDownloaded(_ m: ModelDescriptor, for id: UUID) async throws {
         guard !models.isReady(m) else { return }
+        // Pictures are only drawn when asked for, next to the size of the model.
+        if m.kind != .image, models.downloads[m.id] == nil, models.partials[m.id] == nil, !UserDefaults.standard.bool(forKey: Prefs.downloadsAgreed) {
+            needsConsent.insert(id)
+            onNeedsConsent?()
+            throw LLMError.unavailable(loc("Нужна модель «\(m.name)», \(m.sizeLabel). Без вашего согласия она не скачивается."))
+        }
         if models.downloads[m.id] == nil { models.download(m) }
         stages[id] = .downloading(0, m.name)
         while let d = models.downloads[m.id] {

@@ -8,10 +8,10 @@ final class ReminderStore {
     static let shared = ReminderStore()
     private(set) var items: [Reminder] = []
 
-    @ObservationIgnored private let url = FileStore.root.appending(path: "reminders.json")
+    @ObservationIgnored private let file = JSONFile<[Reminder]>("reminders.json")
 
     private init() {
-        if let data = try? Data(contentsOf: url), let saved = try? JSONDecoder().decode([Reminder].self, from: data) { items = saved }
+        if let saved = file.load() { items = saved }
     }
 
     subscript(id: UUID) -> Reminder? { items.first { $0.id == id } }
@@ -53,5 +53,5 @@ final class ReminderStore {
         write()
     }
 
-    private func write() { try? JSONEncoder().encode(items).write(to: url, options: .atomic) }
+    private func write() { file.save(items) }
 }

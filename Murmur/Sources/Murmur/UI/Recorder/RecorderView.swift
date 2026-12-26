@@ -28,6 +28,10 @@ struct RecorderView: View {
                 .frame(width: 110)
                 .padding(.bottom, 30)
             timer
+            if recorder.isClosed || recorder.interrupted {
+                Text(recorder.isClosed ? loc("Система остановила запись. Всё, что сказано, сохранено") : loc("Запись прервана. Нажмите на микрофон, чтобы продолжить"))
+                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.top, 12)
+            }
             LiveWaveform(levels: recorder.levels, active: recorder.state == .recording)
                 .frame(height: 120)
                 .padding(.vertical, 36)
@@ -146,7 +150,7 @@ struct RecorderView: View {
                 switch recorder.state {
                 case .idle: Task { await start() }
                 case .recording: recorder.pause()
-                case .paused: recorder.resume()
+                case .paused: if recorder.isClosed { finish() } else { recorder.resume() }
                 }
             } label: {
                 Image(systemName: recorder.state == .recording ? "pause.fill" : "mic.fill")
@@ -181,7 +185,7 @@ struct RecorderView: View {
 
     private func start() async {
         do {
-            try await recorder.start()
+            try await recorder.start(Draft(language: language.rawValue, reply: app.voiceReply, notebook: app.voiceReply == nil ? NotebookStore.shared.recordingInto : nil))
         } catch {
             app.toast = error.localizedDescription
             dismiss()
@@ -189,12 +193,14 @@ struct RecorderView: View {
     }
 
     private func finish() {
-        guard let result = recorder.stop() else { dismiss(); return }
+        guard var result = recorder.stop() else { dismiss(); return }
+        // It can be changed while recording.
+        result.language = language.rawValue
         if result.duration < 0.8 {
-            try? FileManager.default.removeItem(at: result.url)
+            result.delete()
             app.toast = loc("Слишком короткая запись")
         } else {
-            app.saveRecording(tempURL: result.url, duration: result.duration, markers: result.markers, waveform: result.waveform, language: language)
+            app.saveRecording(result)
         }
         dismiss()
     }

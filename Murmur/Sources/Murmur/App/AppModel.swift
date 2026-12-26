@@ -13,6 +13,8 @@ final class AppModel {
     let recorder = AudioRecorder()
     let reminders = Reminders()
     let container: ModelContainer
+    /// The library could not be opened: nothing may be written until the user decides, see `RescueView`.
+    private(set) var libraryError: String?
 
     var showRecorder = false {
         didSet {
@@ -48,8 +50,12 @@ final class AppModel {
     private(set) var moreQuestions: [GraphQuestion] = []
     var showQuiz = false
     var showFollowUps = false
+    /// What will be downloaded, asked before the first time.
+    var showWelcome = false
     @ObservationIgnored private var graphSources: [UUID: (key: Int, source: GraphSource)] = [:]
     var showProfile = false
+    /// Recordings whose voices are being told apart at the wish of the user, 0…1.
+    var splitting: [UUID: Double] = [:]
     /// The recording whose voice is being asked about.
     var askingSpeaker: Recording?
     /// Recordings with a voice nobody has named, one for each voice.
@@ -69,12 +75,30 @@ final class AppModel {
         Prefs.registerDefaults()
         let schema = Schema([Recording.self])
         let config = ModelConfiguration(schema: schema, url: FileStore.root.appending(path: "Library.store"))
-        container = (try? ModelContainer(for: schema, configurations: config)) ?? (try! ModelContainer(for: schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true)))
+        var opened: ModelContainer?, trouble: String?
+        do {
+            let c = try ModelContainer(for: schema, configurations: config)
+            // Opens lazily: a broken file shows itself only when it is read.
+            _ = try c.mainContext.fetchCount(FetchDescriptor<Recording>())
+            opened = c
+        } catch {
+            print("[Murmur] library does not open:", error)
+            trouble = error.localizedDescription
+        }
+        container = opened ?? (try! ModelContainer(for: schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true)))
+        libraryError = trouble
         processing = ProcessingCenter(models: models)
         processing.context = container.mainContext
+        processing.onNeedsConsent = { [weak self] in self?.showWelcome = true }
+        // Those who already use Murmeow have downloaded what they wanted.
+        if UserDefaults.standard.object(forKey: Prefs.downloadsAgreed) == nil,
+           !models.installed.isEmpty || !models.partials.isEmpty || ((try? container.mainContext.fetchCount(FetchDescriptor<Recording>())) ?? 0) > 0 {
+            UserDefaults.standard.set(true, forKey: Prefs.downloadsAgreed)
+        }
         processing.onStart = { [weak self] in await self?.listen(to: $0) }
+        processing.onVoices = { [weak self] in await self?.tellApart($0, $1) ?? $1 }
         processing.onText = { [weak self] in self?.findPromises(in: $0) }
-        processing.onDone = { [weak self] in self?.settled($0) }
+        processing.onDone = { [weak self] in self?.settled($0); self?.syncFolder() }
         reminders.start(self)
         connectPlayer()
     }
@@ -83,31 +107,56 @@ final class AppModel {
 
     // MARK: Create
 
-    /// Saves a finished microphone recording and kicks off processing.
-    func saveRecording(tempURL: URL, duration: Double, markers: [Double], waveform: [Float], language: SpeechLanguage) {
-        let rec = Recording(title: Recording.defaultTitle(for: .now), duration: duration, source: .recorded,
-                            markers: markers, waveform: waveform, requestedLanguage: language.rawValue)
-        do {
-            try? FileManager.default.removeItem(at: rec.audioURL)
-            try FileManager.default.moveItem(at: tempURL, to: rec.audioURL)
-        } catch {
-            toast = loc("Не удалось сохранить запись")
-            return
+    /// Takes a finished microphone recording into the library and kicks off processing.
+    func saveRecording(_ draft: Draft) {
+        importing += 1
+        Task {
+            defer { importing -= 1 }
+            do { try await keep(draft) } catch {
+                print("[Murmur] recording not kept:", error)
+                toast = loc("Не удалось сохранить запись. Звук цел, попробую снова при следующем запуске")
+            }
         }
+    }
+
+    /// The draft goes only when the library has the recording for certain. Safe to repeat: the recording has the id of its draft.
+    private func keep(_ draft: Draft, found: Bool = false) async throws {
+        guard recording(draft.id) == nil else { draft.delete(); return }
+        let url = FileStore.audioURL(for: draft.id)
+        let duration = try await Draft.pack(Draft.audio(draft.id), to: url)
+        let date = draft.ended ?? draft.started
+        let waveform = draft.waveform.isEmpty || found ? (try? WaveformExtractor.bars(from: url, count: 96)) ?? draft.waveform : draft.waveform
+        let rec = Recording(id: draft.id, title: Recording.defaultTitle(for: date), createdAt: date, duration: duration, source: .recorded,
+                            markers: draft.markers, waveform: waveform, requestedLanguage: draft.language)
         context.insert(rec)
-        if let target = voiceReply {
+        do { try context.save() } catch {
+            context.delete(rec)
+            throw error
+        }
+        draft.delete()
+        if let target = draft.reply {
             attach(rec, to: target)
-        } else if let n = NotebookStore.shared.recordingInto {
+        } else if let n = draft.notebook {
             // Told right into a notebook, which stays on the screen.
             NotebookStore.shared.put(rec.id, into: n)
             toast = loc("Записал. Расшифровываю")
-        } else {
+        } else if !found {
             selectedRecordingID = rec.id
         }
+        if found { toast = loc("Нашёл незаконченную запись и сохранил её") }
         PixelStage.shared.show(.voice)
         try? context.save()
         // An answer about the past first has to become text: it goes to what it is about.
         if [.memory, .question].contains(rec.replyTo?.kind) { processing.enqueue(rec, .transcribe(modelID: nil, language: nil)) } else { processing.autoProcess(rec) }
+    }
+
+    /// Recordings the app did not live to finish.
+    func recoverDrafts() async {
+        for d in Draft.all() where recorder.fileURL != Draft.audio(d.id) {
+            let length = Draft.length(Draft.audio(d.id))
+            if let length, length < 0.8 { d.delete(); continue }
+            do { try await keep(d, found: true) } catch { print("[Murmur] unfinished recording stays where it is:", error) }
+        }
     }
 
     // MARK: Answers
@@ -531,8 +580,10 @@ final class AppModel {
     }
 
     /// Imports audio/video from Files, drag & drop, "Open in…" or the Share Extension.
-    func importFiles(_ urls: [URL]) async {
-        var imported = 0
+    /// Returns those that could not be read.
+    @discardableResult
+    func importFiles(_ urls: [URL]) async -> [URL] {
+        var imported = 0, failed: [URL] = []
         importing += urls.count
         if !urls.isEmpty { PixelStage.shared.show(.inbox) }
         for url in urls {
@@ -551,7 +602,7 @@ final class AppModel {
                                     source: .imported, originalFileName: url.lastPathComponent, waveform: result.waveform,
                                     requestedLanguage: UserDefaults.standard.string(forKey: Prefs.language) ?? "ru")
                 context.insert(rec)
-                try? context.save()
+                do { try context.save() } catch { context.delete(rec); throw error }
                 if urls.count == 1 { justImported = id }
                 processing.autoProcess(rec)
                 imported += 1
@@ -561,11 +612,13 @@ final class AppModel {
                 #endif
             } catch {
                 FileStore.deleteRecording(id)
+                failed.append(url)
                 print("[Murmur] import failed:", url.path, error)
                 toast = error.localizedDescription
             }
         }
         if imported > 0 { toast = imported == 1 ? loc("Аудио импортировано") : loc("Импортировано: \(imported)") }
+        return failed
     }
 
     /// The very same audio, whatever the file is called: equal length and an equal picture of the sound.
@@ -580,6 +633,7 @@ final class AppModel {
     func refresh() async {
         models.resumeInterrupted()
         await drainShareInbox()
+        syncFolder()
         thinkOver()
     }
 
@@ -592,12 +646,18 @@ final class AppModel {
         guard let inbox = FileStore.shareInbox,
               let files = try? FileManager.default.contentsOfDirectory(at: inbox, includingPropertiesForKeys: nil),
               !files.isEmpty else { return }
-        await importFiles(files)
-        files.forEach { try? FileManager.default.removeItem(at: $0) }
+        let failed = Set(await importFiles(files))
+        for f in files {
+            guard failed.contains(f) else { try? FileManager.default.removeItem(at: f); continue }
+            // The only copy the user has given: it waits in the settings.
+            try? FileManager.default.moveItem(at: f, to: FileStore.failedDir.appending(path: f.lastPathComponent))
+        }
+        if !failed.isEmpty { toast = loc("Не удалось прочитать файлов: \(failed.count). Они остались в «Настройках» → «Хранение»") }
     }
 
     func delete(_ rec: Recording) {
         PixelStage.shared.show(.trash)
+        FolderSync.shared.deleted(rec.id)
         if player.loadedURL == rec.audioURL { player.stop() }
         processing.cancel(rec.id)
         FileStore.deleteRecording(rec.id)

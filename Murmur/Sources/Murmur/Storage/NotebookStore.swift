@@ -17,10 +17,10 @@ final class NotebookStore {
     /// What the model thought of recordings that share no words with any notebook; nil inside means nothing fits.
     @ObservationIgnored private(set) var guesses: [UUID: UUID?] = [:]
 
-    @ObservationIgnored private let url = FileStore.root.appending(path: "notebooks.json")
+    @ObservationIgnored private let file = JSONFile<Saved>("notebooks.json")
 
     private init() {
-        if let data = try? Data(contentsOf: url), let s = try? JSONDecoder().decode(Saved.self, from: data) { notebooks = s.notebooks; alone = s.alone }
+        if let s = file.load() { notebooks = s.notebooks; alone = s.alone }
     }
 
     subscript(id: UUID) -> Notebook? { notebooks.first { $0.id == id } }
@@ -93,5 +93,5 @@ final class NotebookStore {
         write()
     }
 
-    private func write() { try? JSONEncoder().encode(Saved(notebooks: notebooks, alone: alone)).write(to: url, options: .atomic) }
+    private func write() { file.save(Saved(notebooks: notebooks, alone: alone)) }
 }

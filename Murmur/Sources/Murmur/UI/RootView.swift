@@ -89,6 +89,7 @@ struct RootView: View {
         .sheet(item: $app.replying, onDismiss: { if app.voiceReply != nil { app.showRecorder = true } }) { ReplySheet(target: $0) }
         .sheet(item: $app.openedRecording) { OpenedRecordingSheet(id: $0.id) }
         .sheet(isPresented: $app.showFollowUps) { FollowUpSheet() }
+        .sheet(isPresented: $app.showWelcome) { WelcomeView() }
         .sheet(isPresented: $app.showQuiz) { QuizView() }
         .sheet(isPresented: $app.showProfile) { ProfileView() }
         .sheet(item: $app.askingSpeaker) { SpeakerSheet(recording: $0) }

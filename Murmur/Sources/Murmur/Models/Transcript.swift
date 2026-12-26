@@ -34,8 +34,15 @@ struct Transcript: Codable, Hashable, Identifiable {
 
     /// Text with `[mm:ss]` stamps — what the LLM sees, so it can cite moments.
     var timestampedText: String {
-        segments.map { "[\(TimeFormat.short($0.start))] \($0.text.trimmingCharacters(in: .whitespaces))" }
+        let talk = voices.count > 1
+        return segments.map { "[\(TimeFormat.short($0.start))] " + (talk ? $0.speaker.map { $0 + ": " } ?? "" : "") + $0.text.trimmingCharacters(in: .whitespaces) }
             .joined(separator: "\n")
+    }
+
+    /// Who speaks in it, in the order they begin.
+    var voices: [String] {
+        var seen = Set<String>()
+        return segments.compactMap(\.speaker).filter { seen.insert($0).inserted }
     }
 
     var wordCount: Int {

@@ -7,6 +7,7 @@ import Foundation
 enum WidgetActions {
     static var togglePlayback: ((UUID?) -> Void)?
     static var record: (() -> Void)?
+    static var toggleRecording: (() -> Void)?
 }
 
 /// Play or pause right from the widget, without opening the app.

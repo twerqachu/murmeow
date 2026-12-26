@@ -11,10 +11,10 @@ final class FollowUpStore {
     /// Answers shown with the recording they belong to instead of on their own.
     private(set) var answers: Set<UUID> = []
 
-    @ObservationIgnored private let url = FileStore.root.appending(path: "followups.json")
+    @ObservationIgnored private let file = JSONFile<[FollowUp]>("followups.json")
 
     private init() {
-        if let data = try? Data(contentsOf: url), let s = try? JSONDecoder().decode([FollowUp].self, from: data) { all = Dictionary(s.map { ($0.recording, $0) }, uniquingKeysWith: { a, _ in a }) }
+        if let s = file.load() { all = Dictionary(s.map { ($0.recording, $0) }, uniquingKeysWith: { a, _ in a }) }
         collect()
     }
 
@@ -63,6 +63,6 @@ final class FollowUpStore {
 
     private func write() {
         collect()
-        try? JSONEncoder().encode(all.values.sorted { $0.recording.uuidString < $1.recording.uuidString }).write(to: url, options: .atomic)
+        file.save(all.values.sorted { $0.recording.uuidString < $1.recording.uuidString })
     }
 }

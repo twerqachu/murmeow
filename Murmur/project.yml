@@ -53,6 +53,7 @@ targets:
         NSMicrophoneUsageDescription: Murmeow records voice notes.
         NSSpeechRecognitionUsageDescription: Murmeow turns speech into text.
         UIBackgroundModes: [audio]
+        NSSupportsLiveActivities: true
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
@@ -119,6 +120,7 @@ targets:
     platform: iOS
     sources:
       - path: Sources/MurmurShare
+      - path: Resources/PrivacyInfo.xcprivacy
       - path: Resources/Localizable.xcstrings
     entitlements:
       path: Sources/MurmurShare/MurmurShare.entitlements
@@ -147,6 +149,7 @@ targets:
     platform: iOS
     sources:
       - path: Sources/MurmurWidgets
+      - path: Resources/PrivacyInfo.xcprivacy
       - path: Resources/Localizable.xcstrings
       - path: Sources/Shared
     entitlements:
@@ -165,3 +168,27 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: app.murmur.voice.widgets
         PRODUCT_NAME: MurmurWidgets
         TARGETED_DEVICE_FAMILY: "1,2"
+
+  MurmurTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: Murmur
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.murmur.voice.tests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_IDENTITY: "-"
+        FRAMEWORK_SEARCH_PATHS: $(SRCROOT)/Vendor/llama.xcframework/macos-arm64_x86_64
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Murmur.app/Contents/MacOS/Murmur
+        BUNDLE_LOADER: $(TEST_HOST)
+
+schemes:
+  Murmur:
+    build:
+      targets:
+        Murmur: all
+    test:
+      targets: [MurmurTests]

@@ -5,6 +5,7 @@ struct ModelsView: View {
     @Environment(ModelManager.self) private var models
     @AppStorage(Prefs.speechModel) private var speechID = ModelCatalog.defaultSpeechID
     @AppStorage(Prefs.languageModel) private var languageID = ModelCatalog.defaultLanguageID
+    @AppStorage(Prefs.cellularDownloads) private var cellular = false
     @State private var showAdd = false
     @State private var showFileImport = false
     @State private var pendingDelete: ModelDescriptor?
@@ -13,6 +14,14 @@ struct ModelsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 storageHeader
+                Toggle(isOn: $cellular) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Скачивать по мобильной сети")
+                        Text("Модели большие. Пока выключено, загрузка ждёт Wi‑Fi.").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .onChange(of: cellular) { models.networkRuleChanged() }
+                .glassCard(padding: 14)
                 if let error = models.lastError {
                     Label(error, systemImage: "exclamationmark.triangle.fill")
                         .font(.subheadline)
@@ -25,6 +34,7 @@ struct ModelsView: View {
                         items: models.languageModels, selected: $languageID)
                 section(title: loc("Рисование"), subtitle: loc("Картинка по смыслу записи"), symbol: "paintbrush", tint: Theme.violet,
                         items: ModelCatalog.image + [ModelCatalog.retiredImage].filter(models.isReady), selected: .constant(ModelCatalog.defaultImageID))
+                NavigationLink { LicensesView() } label: { Label("Лицензии и правила моделей", systemImage: "doc.text") }.buttonStyle(.line)
                 Text("Чей голос в записи, определяют модели pyannote и SpeakerKit (Argmax), лицензия CC BY 4.0. Они уже в приложении.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
@@ -205,6 +215,7 @@ extension ModelManager.DownloadState {
         return switch phase {
         case .downloading: size
         case .waiting: total > 0 ? loc("\(size) · нет связи, продолжу сам") : loc("Нет связи, продолжу сам")
+        case .held: loc("Жду Wi‑Fi. Мобильную сеть можно разрешить в «Моделях»")
         case .verifying: loc("Проверяю файл…")
         }
     }

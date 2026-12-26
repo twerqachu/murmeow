@@ -1,0 +1,12 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Record in ${applicationName}" : {
+      "localizations" : {
+        "en" : { "stringSet" : { "state" : "translated", "values" : [ "Record in ${applicationName}", "Start a ${applicationName} note", "New note in ${applicationName}" ] } },
+        "ru" : { "stringSet" : { "state" : "translated", "values" : [ "Запиши в ${applicationName}", "Начни запись в ${applicationName}", "Новая заметка в ${applicationName}" ] } }
+      }
+    }
+  },
+  "version" : "1.0"
+}

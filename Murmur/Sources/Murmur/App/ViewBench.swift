@@ -93,6 +93,36 @@ enum ViewBench {
         exit(0)
     }
 
+    /// Steps of `-MurmurScript`: "say" prints who says what, "ask:…" asks the library, "sync:<folder>" syncs with it, "views:<folder>" draws the new screens.
+    static func step(_ step: String, _ app: AppModel) async {
+        guard ProcessInfo.processInfo.environment["CFFIXED_USER_HOME"] != nil, Bundle.main.bundleIdentifier != "app.murmur.voice" else { return }
+        let rest = step.split(separator: ":", maxSplits: 1).last.map(String.init) ?? ""
+        let all = (try? app.context.fetch(FetchDescriptor<Recording>())) ?? []
+        if step == "say" { for r in all { print("[Murmur] ==", r.title, Int(r.duration), "s |", r.analysis?.tldr ?? "-", "\n" + (r.transcript?.timestampedText ?? "no text")) } }
+        if step == "split" { for r in all { await app.splitVoices(r) } }
+        if step.hasPrefix("ask:") {
+            let start = Date()
+            do { let a = try await app.ask(rest); print("[Murmur] ?", rest, "\n[Murmur] !", a.text ?? "nil", a.sources.map { "[\($0.id)] \($0.text)" }, "in", Date().timeIntervalSince(start)) } catch { print("[Murmur] ask failed", error) }
+        }
+        if step.hasPrefix("sync:") {
+            FolderSync.shared.folder = { URL(fileURLWithPath: rest) }
+            app.syncFolder()
+            repeat { try? await Task.sleep(for: .seconds(1)) } while FolderSync.shared.isRunning
+            print("[Murmur] synced", app.recordingsNewestFirst.count, FolderSync.shared.error ?? "ok")
+        }
+        if step.hasPrefix("views:") {
+            func shoot(_ name: String, _ v: some View, _ seconds: Double = 2) async { let w = window(app, v); try? await Task.sleep(for: .seconds(seconds)); save(w, "\(rest)/\(name).png"); w.close() }
+            await shoot("welcome", WelcomeView())
+            await shoot("rescue", RescueView(error: "The file is not a database") {})
+            await shoot("storage", NavigationStack { StorageView() })
+            await shoot("licenses", NavigationStack { LicensesView() })
+            await shoot("search", SearchView(query: .constant("смета")))
+            await shoot("ask", AskView(question: "What did I promise?"), 25)
+            if let r = all.first(where: { ($0.transcript?.voices.count ?? 0) > 1 }) { await shoot("talk", ScrollView { TranscriptSection(recording: r, tint: .primary, showRetranscribe: .constant(false)).padding(30) }) }
+        }
+        if step == "quit" { exit(0) }
+    }
+
     /// The search tab with its names, and what sorting does to them.
     private static func board(_ app: AppModel, _ dir: String) async {
         let all = (try? app.context.fetch(FetchDescriptor<Recording>())) ?? []

@@ -41,16 +41,22 @@ actor VoiceReader {
 
     func unload() { models = [] }
 
+    /// Whoever listens keeps what this returns: somebody else may be done and drop the models meanwhile.
+    private func load() async throws -> [MLModel] {
+        guard models.isEmpty else { return models }
+        // The graphics processor is not allowed in the background, and these are small.
+        let c = MLModelConfiguration()
+        c.computeUnits = .cpuAndNeuralEngine
+        let plain = MLModelConfiguration()
+        plain.computeUnits = .cpuOnly
+        let new = [try await MLModel.load(contentsOf: urls[0], configuration: plain), try await MLModel.load(contentsOf: urls[1], configuration: plain), try await MLModel.load(contentsOf: urls[2], configuration: c)]
+        models = new
+        return new
+    }
+
     /// Nil when there is too little speech to tell.
     func read(_ audio: URL, parts: Int = 6) async throws -> VoicePrint? {
-        if models.isEmpty {
-            // The graphics processor is not allowed in the background, and these are small.
-            let c = MLModelConfiguration()
-            c.computeUnits = .cpuAndNeuralEngine
-            let plain = MLModelConfiguration()
-            plain.computeUnits = .cpuOnly
-            models = [try await MLModel.load(contentsOf: urls[0], configuration: plain), try await MLModel.load(contentsOf: urls[1], configuration: plain), try await MLModel.load(contentsOf: urls[2], configuration: c)]
-        }
+        let models = try await load()
         let file = try AVAudioFile(forReading: audio)
         let length = Double(file.length) / file.fileFormat.sampleRate
         let count = max(1, min(parts, Int((length / 30).rounded(.up))))
@@ -59,12 +65,33 @@ actor VoiceReader {
             try Task.checkCancellation()
             // Spread over the recording: a conversation may start with one person talking.
             let start = count == 1 ? 0 : (length - 30) * Double(i) / Double(count - 1)
-            pieces += try await voices(in: try Self.samples(file, from: max(0, start)))
+            pieces += try await voices(in: try Self.samples(file, from: max(0, start)), models).map(\.voice)
         }
         return Self.gather(pieces)
     }
 
-    private func voices(in heard: [Float]) async throws -> [VoicePrint.Voice] {
+    /// Who talks when, over the whole recording.
+    func turns(_ audio: URL, progress: @Sendable (Double) -> Void = { _ in }) async throws -> VoiceTurns? {
+        let models = try await load()
+        let file = try AVAudioFile(forReading: audio)
+        let length = Double(file.length) / file.fileFormat.sampleRate
+        var all: [Stretch] = []
+        for start in Swift.stride(from: 0, to: length, by: 30) {
+            try Task.checkCancellation()
+            all += try await voices(in: try Self.samples(file, from: start), models).map { s in
+                var s = s
+                s.at = s.at.map { ($0.lowerBound + start)..<($0.upperBound + start) }
+                return s
+            }
+            progress(min(1, (start + 30) / length))
+        }
+        return VoiceTurns(all, length: length)
+    }
+
+    /// One voice within a window, and when it is heard, in seconds.
+    struct Stretch { var voice: VoicePrint.Voice; var at: [Range<Double>] }
+
+    private func voices(in heard: [Float], _ models: [MLModel]) async throws -> [Stretch] {
         guard heard.count > Int(Self.rate) else { return [] }
         // Six seconds followed by silence all sounded like one person, whoever spoke: said over and over they do not.
         let samples = (0..<Self.chunk).map { heard[$0 % heard.count] }, once = Double(heard.count) / Double(Self.chunk)
@@ -78,7 +105,7 @@ actor VoiceReader {
               let overlap = seen.featureValue(for: "overlapped_speaker_activity")?.shapedArrayValue(of: Float16.self)?.scalars else { return [] }
         // 21 windows of ten seconds, one second apart; every fifth one covers everything twice.
         let frames = 589, all = 1767, second = Double(frames) / 10
-        var masks = [Float16](repeating: 0, count: Self.slots * all), seconds: [Double] = []
+        var masks = [Float16](repeating: 0, count: Self.slots * all), seconds: [Double] = [], times: [[Range<Double>]] = []
         for w in Swift.stride(from: 0, through: 20, by: 5) {
             let at = Int((Double(w) * second).rounded())
             for s in 0..<3 {
@@ -86,6 +113,9 @@ actor VoiceReader {
                 guard Double(on.count) / second >= 1.5 else { continue }
                 for f in on { masks[seconds.count * all + at + f] = 1 }
                 seconds.append(Double(on.count) / second)
+                times.append(Self.runs(on).map { (Double(at + $0.lowerBound) / second)..<(Double(at + $0.upperBound) / second) }
+                    // Past its end the sound only repeats.
+                    .filter { $0.lowerBound < Double(heard.count) / Self.rate })
             }
         }
         guard !seconds.isEmpty else { return [] }
@@ -100,26 +130,43 @@ actor VoiceReader {
         guard let v = out.featureValue(for: "speaker_embeddings")?.shapedArrayValue(of: Float16.self)?.scalars else { return [] }
         return seconds.indices.compactMap { i in
             let x = v[(i * 256)..<(i * 256 + 256)].map { Float($0) }
-            return x.allSatisfy(\.isFinite) ? .init(vector: VoicePrint.unit(x), seconds: seconds[i] * once) : nil
+            return x.allSatisfy(\.isFinite) ? Stretch(voice: .init(vector: VoicePrint.unit(x), seconds: seconds[i] * once), at: times[i]) : nil
         }
+    }
+
+    /// 3, 4, 5, 9 → 3..<6, 9..<10
+    static func runs(_ frames: [Int]) -> [Range<Int>] {
+        var out: [Range<Int>] = []
+        for f in frames { if let l = out.last, l.upperBound == f { out[out.count - 1] = l.lowerBound..<(f + 1) } else { out.append(f..<(f + 1)) } }
+        return out
     }
 
     /// Stretches that sound alike are one person.
     static func gather(_ pieces: [VoicePrint.Voice]) -> VoicePrint? {
-        var groups: [(sum: [Float], seconds: Double)] = pieces.sorted { $0.seconds > $1.seconds }.map { p in (p.vector.map { $0 * Float(p.seconds) }, p.seconds) }
+        // The windows overlap, so everything was counted about twice.
+        let voices = groups(pieces).map { VoicePrint.Voice(vector: $0.vector, seconds: $0.seconds / 1.67) }
+        return (voices.first?.seconds ?? 0) >= 2 ? VoicePrint(voices: voices) : nil
+    }
+
+    /// The one that talks most first; `members` are places in `pieces`.
+    static func groups(_ pieces: [VoicePrint.Voice]) -> [(vector: [Float], seconds: Double, members: [Int])] {
+        var groups = pieces.enumerated().sorted { $0.element.seconds > $1.element.seconds }.map { i, p in (sum: p.vector.map { $0 * Float(p.seconds) }, unit: p.vector, seconds: p.seconds, members: [i]) }
+        // Every pair is compared once and again only when one of the two has changed: an hour has hundreds of stretches.
+        var like = groups.map { a in groups.map { VoicePrint.likeness(a.unit, $0.unit) } }
         while groups.count > 1 {
             var best = (Float(0.5), 0, 0)
-            for i in groups.indices { for j in groups.indices where j > i {
-                let l = VoicePrint.likeness(VoicePrint.unit(groups[i].sum), VoicePrint.unit(groups[j].sum))
-                if l > best.0 { best = (l, i, j) }
-            } }
+            for i in groups.indices { for j in groups.indices where j > i && like[i][j] > best.0 { best = (like[i][j], i, j) } }
             guard best.2 > 0 else { break }
-            let gone = groups.remove(at: best.2)
-            groups[best.1] = (zip(groups[best.1].sum, gone.sum).map(+), groups[best.1].seconds + gone.seconds)
+            let gone = groups.remove(at: best.2), i = best.1
+            like.remove(at: best.2)
+            for k in like.indices { like[k].remove(at: best.2) }
+            groups[i].sum = zip(groups[i].sum, gone.sum).map(+)
+            groups[i].unit = VoicePrint.unit(groups[i].sum)
+            groups[i].seconds += gone.seconds
+            groups[i].members += gone.members
+            for k in groups.indices { let l = VoicePrint.likeness(groups[i].unit, groups[k].unit); like[i][k] = l; like[k][i] = l }
         }
-        // The windows overlap, so everything was counted about twice.
-        let voices = groups.map { VoicePrint.Voice(vector: VoicePrint.unit($0.sum), seconds: $0.seconds / 1.67) }.sorted { $0.seconds > $1.seconds }
-        return (voices.first?.seconds ?? 0) >= 2 ? VoicePrint(voices: voices) : nil
+        return groups.map { (vector: $0.unit, seconds: $0.seconds, members: $0.members) }.sorted { $0.seconds > $1.seconds }
     }
 
     /// Up to 30 s of sound, one channel, 16 kHz.
