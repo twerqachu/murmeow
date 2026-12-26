@@ -1,0 +1,45 @@
+step 100/3924 loss 0.571 23s
+step 200/3924 loss 0.195 30s
+step 300/3924 loss 0.168 37s
+step 400/3924 loss 0.070 43s
+step 500/3924 loss 0.166 49s
+step 600/3924 loss 0.072 54s
+EPOCH 1 news F1 0.746 | voice dev P 0.755 R 0.755 F1 0.755 {0: 0.857, 1: 0.5, 2: 0.833, 3: 0.0, 4: 0.8, 5: 0.857} | 59s
+step 700/3924 loss 0.085 62s
+step 800/3924 loss 0.181 67s
+step 900/3924 loss 0.083 72s
+step 1000/3924 loss 0.143 77s
+step 1100/3924 loss 0.030 83s
+step 1200/3924 loss 0.058 89s
+step 1300/3924 loss 0.065 93s
+EPOCH 2 news F1 0.747 | voice dev P 0.796 R 0.811 F1 0.804 {0: 0.923, 1: 0.545, 2: 0.833, 3: 0.6, 4: 0.8, 5: 0.8} | 94s
+step 1400/3924 loss 0.002 100s
+step 1500/3924 loss 0.062 105s
+step 1600/3924 loss 0.065 109s
+step 1700/3924 loss 0.072 115s
+step 1800/3924 loss 0.089 119s
+step 1900/3924 loss 0.043 125s
+EPOCH 3 news F1 0.767 | voice dev P 0.811 R 0.811 F1 0.811 {0: 0.85, 1: 0.6, 2: 0.909, 3: 0.667, 4: 1.0, 5: 0.8} | 128s
+step 2000/3924 loss 0.077 131s
+step 2100/3924 loss 0.069 136s
+step 2200/3924 loss 0.008 141s
+step 2300/3924 loss 0.049 145s
+step 2400/3924 loss 0.043 151s
+step 2500/3924 loss 0.110 156s
+step 2600/3924 loss 0.025 161s
+EPOCH 4 news F1 0.766 | voice dev P 0.789 R 0.849 F1 0.818 {0: 0.9, 1: 0.6, 2: 0.833, 3: 0.5, 4: 1.0, 5: 0.867} | 162s
+step 2700/3924 loss 0.041 167s
+step 2800/3924 loss 0.002 171s
+step 2900/3924 loss 0.025 176s
+step 3000/3924 loss 0.025 181s
+step 3100/3924 loss 0.000 186s
+step 3200/3924 loss 0.003 192s
+EPOCH 5 news F1 0.773 | voice dev P 0.764 R 0.792 F1 0.778 {0: 0.829, 1: 0.6, 2: 0.909, 3: 0.545, 4: 0.8, 5: 0.8} | 196s
+step 3300/3924 loss 0.019 198s
+step 3400/3924 loss 0.000 203s
+step 3500/3924 loss 0.040 208s
+step 3600/3924 loss 0.019 213s
+step 3700/3924 loss 0.001 219s
+step 3800/3924 loss 0.028 223s
+step 3900/3924 loss 0.007 228s
+EPOCH 6 news F1 0.778 | voice dev P 0.754 R 0.811 F1 0.782 {0: 0.81, 1: 0.6, 2: 0.909, 3: 0.545, 4: 1.0, 5: 0.8} | 230s

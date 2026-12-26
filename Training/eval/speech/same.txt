@@ -1,0 +1,23 @@
+# The same thing written another way: not a mistake of the recogniser.
+двадцать восьмого=28
+сто двадцать пять=125
+пятнадцатого=15
+двадцатого=20
+двадцать=20
+третьего=3
+3 го=3
+сорок=40
+десять=10
+девятое=9
+9 е=9
+первому=1
+1 му=1
+айфон=iphone
+телеграма=telegram
+ватсапа=whatsapp
+джимейле=gmail
+джиры=jira
+ноушен=notion
+фигме=figma
+зуме=zoom
+гитхабе=github

@@ -1,0 +1,539 @@
+# English notes with what Murmur should find in them. Written by hand before the rules, never used as examples in a prompt.
+# Said on Monday 21 December 2026. "promise: a>b | due | words of it": who owes whom. "task:" words of the sentence it rests on.
+# "?" marks what may be left out, "/" equally good names. Notes d* are looked at while fixing, t* and f* (written after the rules) are only counted.
+
+## d1 me
+Marina and I went over the estimate for the kitchen. I'll send her the contract on Friday. She will call the contractor tomorrow. Also I need to pick up the tiles from Home Depot.
+promise: me>Marina | 2026-12-25 | send her the contract
+promise: Marina>me | 2026-12-22 | call the contractor
+?task: send her the contract
+task: pick up the tiles
+names: person:Marina; organization:Home Depot
+dates: Friday; tomorrow
+
+## d2 person:Tom
+Hey, it's Tom. I'm running late, sorry. I'll bring the drill back on Wednesday, and could you please send me the photos from Saturday? Oh, and Kate says hi.
+promise: Tom>me | 2026-12-23 | bring the drill back
+task: send me the photos
+names: ?person:Tom; person:Kate
+dates: Wednesday; Saturday
+
+## d3 me
+I've been thinking a lot about how people talk to each other. You need to listen first, you know. If someone is angry, they'll say things they don't mean. I think I just need to be more patient.
+names:
+dates:
+
+## d4 me
+Okay, groceries. Buy milk, eggs and some of that sourdough. Don't forget cat food. And call the vet about Oscar's shots.
+task: Buy milk
+task: cat food
+task: call the vet
+names: ?person:Oscar
+dates:
+
+## d5 me
+Standup notes. Priya will finish the login screen by Wednesday. Daniel promised to look at the crash reports today. I have to update the roadmap in Notion before the end of the week.
+promise: Priya>me | 2026-12-23 | finish the login screen
+promise: Daniel>me | 2026-12-21 | look at the crash reports
+task: update the roadmap
+names: person:Priya; person:Daniel; product:Notion
+dates: Wednesday; today; end of the week
+
+## d6 me
+Yesterday we went to Boston with my wife. Great trip, although it rained the whole time. We had dinner at a tiny place called Lucia's and she loved it.
+names: person:Wife; place:Boston; organization:Lucia's/Lucia
+dates: Yesterday
+
+## d7 person:Sarah
+Hi Mike, this is Sarah from Greenfield Dental. You have an appointment on January 14th at 3 p.m. Please bring your insurance card. If you need to reschedule, call us back.
+task: appointment on January 14th
+task: bring your insurance card
+names: ?person:Mike; ?person:Sarah; organization:Greenfield Dental
+dates: January 14th/January 14
+
+## d8 me
+He was like, I'll call you, I'll call you, and of course he never did. Whatever. I'm done waiting for people.
+names:
+dates:
+
+## d9 me
+Remind me to renew the car insurance next week. And the passport, that one expires in March, so I should book an appointment in January.
+task: renew the car insurance
+task: book an appointment
+names:
+dates: next week; ?March/in March; ?January/in January
+
+## d10 person:Dad
+Hey kiddo, it's Dad. Mom and I will come over on Sunday, and I'll fix that shelf for you. Can you check whether you still have the brackets? Love you.
+promise: Dad>me | 2026-12-27 | come over
+promise: Dad>me | | fix that shelf
+task: check whether you still have
+names: person:Mom; ?person:Dad
+dates: Sunday
+
+## d11 me
+Talked to Ben about the lease. He agreed to lower the rent by two hundred. I promised to give him an answer in two days. He'll send me the new draft tonight.
+promise: Ben>me | | lower the rent
+promise: me>Ben | 2026-12-23 | give him an answer
+promise: Ben>me | 2026-12-21 | send me the new draft
+?task: give him an answer
+names: person:Ben
+dates: in two days/two days; ?tonight
+
+## d12 me
+Doctor's visit went fine. She put me on lisinopril and told me to cut down on salt. Blood test on the twenty eighth, then back to Dr. Patel in six weeks.
+task: Blood test
+?task: Dr. Patel
+?task: cut down on salt
+names: product:Lisinopril; person:Dr. Patel/Patel
+dates: twenty eighth/the twenty eighth/28; in six weeks/six weeks
+
+## d13 me
+I want to be a better listener. Life is short. Maybe I'll learn Italian some day, maybe not.
+?task: learn Italian
+names:
+dates:
+
+## d14 person:Nick
+Listen, about the money. I'll transfer the rest by the end of the month, I promise. And I'll talk to Elena, she'll give you the keys tomorrow.
+promise: Nick>me | 2026-12-31 | transfer the rest
+promise: Nick>me | | talk to Elena
+promise: Elena>me | 2026-12-22 | give you the keys
+names: person:Elena
+dates: end of the month; tomorrow
+
+## d15 me
+Interview with Stripe on Thursday at ten. Need to go over system design again and iron a shirt. Laura offered to do a mock interview with me on Tuesday.
+promise: Laura>me | 2026-12-22 | mock interview
+task: Interview with Stripe
+task: go over system design
+names: organization:Stripe; person:Laura
+dates: Thursday; Tuesday
+
+## d16 me
+We shipped the new version last Friday and the numbers look great. Teams are happy. Apple featured us in Germany, which was completely unexpected.
+names: organization:Apple; place:Germany
+dates: last Friday
+
+## d17 me
+Hey Jess, I'll get you the invoice by Thursday, and I'll loop in Carlos from accounting. Let me know if that works.
+promise: me>Jess | 2026-12-24 | get you the invoice
+promise: me>Jess | | loop in Carlos
+?task: get you the invoice
+?task: loop in Carlos
+names: person:Jess; person:Carlos
+dates: Thursday
+
+## d18 me
+Mark said he'd pay me back after Christmas. I still owe Lucy forty dollars for the concert tickets.
+promise: Mark>me | | pay me back
+promise: me>Lucy | | owe Lucy forty dollars
+names: person:Mark; person:Lucy; ?event:Christmas
+dates: ?after Christmas/Christmas
+
+## d19 several
+So who's taking the slides? I'll take the slides. Okay, I'll do the demo then. Great, let's meet again on Monday.
+?task: meet again on Monday
+?task: do the demo
+?task: take the slides
+names:
+dates: Monday
+
+## d20 me
+Flight to Lisbon is on February 3rd at seven in the morning with TAP. I have to check in online the day before. Book an airport transfer too.
+task: Flight to Lisbon
+task: check in online
+task: airport transfer
+names: place:Lisbon; organization:TAP
+dates: February 3rd/February 3
+
+## t1 me
+Quick recap of the call with Hannah and Victor. Victor will share the budget by tomorrow evening. I told Hannah I'd review her draft over the weekend. Nothing else is urgent.
+promise: Victor>me | 2026-12-22 | share the budget
+promise: me>Hannah | 2026-12-27 | review her draft
+?task: review her draft
+names: person:Hannah; person:Victor
+dates: tomorrow; weekend/the weekend/over the weekend
+
+## t2 person:Olivia
+Hi, it's Olivia. Thanks for dinner yesterday, it was lovely. I'll return your umbrella next time I see you. Could you send me that lasagna recipe?
+promise: Olivia>me | | return your umbrella
+task: lasagna recipe
+names: ?person:Olivia
+dates: yesterday
+
+## t3 me
+Can't sleep. I keep replaying the argument with my brother. He will never apologize, and maybe I will not either. We'll see.
+names: person:Brother
+dates:
+
+## t4 me
+To do for tomorrow. Email the landlord about the heating. Return the boots to Zappos. Water the plants.
+task: Email the landlord
+task: Return the boots
+task: Water the plants
+names: organization:Zappos
+dates: tomorrow
+
+## t5 me
+Lunch with Peter in Chicago was great. He's going to introduce me to the people at Northwind next week. I should send him a thank you note.
+promise: Peter>me | 2027-01-03 | introduce me
+?promise: me>Peter | | thank you note
+task: thank you note
+names: person:Peter; place:Chicago; organization:Northwind
+dates: next week
+
+## t6 person:Alex
+Yo, change of plans. The game got moved to Saturday at 5. I'll pick you up around four. Don't forget your jacket, and tell Sam he owes me ten bucks.
+promise: Alex>me | | pick you up
+task: jacket
+task: tell Sam
+task: Saturday at 5
+names: person:Sam
+dates: Saturday
+
+## t7 me
+I read somewhere that most people will quit within three weeks. You have to build a system, not a goal. That really stuck with me.
+names:
+dates:
+
+## t8 me
+Mom's birthday is on March 9th. I need to order flowers and call Aunt Rosa. My sister promised to bake the cake.
+promise: Sister>me | | bake the cake
+task: birthday
+task: order flowers
+names: person:Mom; person:Aunt Rosa/Rosa; person:Sister
+dates: March 9th/March 9
+
+## t9 person:Grace
+Hello, this is Grace from the property office. The plumber will come on Tuesday between nine and eleven. Please make sure someone is home. We'll send you a confirmation by email.
+promise: Grace>me | | send you a confirmation
+task: someone is home
+task: plumber will come
+?promise: plumber>me | 2026-12-22 | plumber will come
+names: ?person:Grace
+dates: Tuesday
+
+## t10 me
+Watched Oppenheimer on Netflix again. Three hours, but worth it. Emma fell asleep halfway through, as usual.
+names: product:Oppenheimer; product:Netflix; person:Emma
+dates:
+
+## t11 me
+Decision from today. We go with Shopify, not WooCommerce. Rahul will migrate the catalog in January, and I'll write to the customers once it's done. Deadline is January 31st.
+promise: Rahul>me | | migrate the catalog
+?task: write to the customers
+task: Deadline
+names: product:Shopify; product:WooCommerce; person:Rahul
+dates: today; ?January; January 31st/January 31
+
+## t12 me
+Hi Chloe, sorry for the delay. I'll call you back tomorrow at noon. Also, I haven't forgotten about the book, I'll drop it off on my way to work.
+promise: me>Chloe | 2026-12-22 | call you back
+?promise: me>Chloe | | drop it off
+?task: call you back
+?task: drop it off
+names: person:Chloe
+dates: tomorrow
+
+## f1 me
+So the meeting with the investors, um, it went okay I guess. Jonathan kept asking about churn and I told him we'd send the numbers by Friday. He's going to talk to his partners and get back to us in a couple of weeks. I don't know, I have a feeling they'll pass.
+promise: me>Jonathan | 2026-12-25 | send the numbers
+promise: Jonathan>me | 2027-01-04 | get back to us
+names: person:Jonathan
+dates: Friday; couple of weeks/in a couple of weeks
+
+## f2 me
+You know what I realized today? When you stop trying to control everything, people will actually surprise you. I'll give you an example. My neighbor, he's eighty, he'll water my plants without even telling me.
+names: ?person:Neighbor
+dates: today
+
+## f3 person:Megan
+Hey, just a quick one. I got your message and yes, Friday works. I'll book the table for seven. Would you mind asking Chris if he's coming? And bring that wine you mentioned.
+promise: Megan>me | | book the table
+task: asking Chris
+task: bring that wine
+names: person:Chris
+dates: Friday
+
+## f4 me
+My daughter has a recital on January 8th, and I promised her I'd be there no matter what. Need to move the client call. Also buy tights, white ones, size six.
+promise: me>Daughter | | I'd be there
+task: recital on January 8th
+task: move the client call
+task: buy tights
+names: person:Daughter
+dates: January 8th/January 8
+
+## f5 me
+In the book the detective tells the widow he'll find the killer by midnight. Of course he doesn't. The author, Tana French, is brilliant at this. I want to read The Searcher next.
+?task: The Searcher
+names: person:Tana French; product:The Searcher/Searcher
+dates:
+
+## f6 person:Greg
+Hi, Greg here, from the garage. Your Subaru is ready. New brake pads, new filter, all good. You can pick it up any time before six today. It comes to four hundred and twenty.
+task: pick it up
+names: ?person:Greg; product:Subaru/organization:Subaru
+dates: today
+
+## f7 me
+I may go to Portland in May. Might see April there, she moved in the spring. Will thinks it's a bad idea, but Will always says that.
+names: place:Portland; person:April; person:Will
+dates: ?May/in May
+
+## f8 me
+Things to discuss with Dr. Wong on Wednesday. The headaches, the new pills, and whether I should keep taking the iron. Also ask her for a referral.
+task: Dr. Wong
+task: referral
+names: person:Dr. Wong/Wong
+dates: Wednesday
+
+## f9 several
+I can take minutes. Fine. Ravi, you'll prepare the budget, right? Yes, I'll have it done by Thursday. And who books the room? Ask Monica.
+?task: prepare the budget
+?task: done by Thursday
+?task: Ask Monica
+names: person:Ravi; person:Monica
+dates: Thursday
+
+## f10 me
+Paid the electrician yesterday. He said he'd come back to fix the socket in the hallway but honestly I doubt it. The landlord should cover half, he agreed to that in writing.
+promise: Electrician>me | | come back to fix
+?promise: Landlord>me | | cover half
+names:
+dates: yesterday
+
+## f11 person:Dan
+Dude, I watched the finale last night and I'm not going to spoil it. Call me when you're done. I'll be in Denver till the fifteenth, so let's grab a beer after that.
+task: Call me
+?task: grab a beer
+names: place:Denver
+dates: last night; ?fifteenth/the fifteenth
+
+## f12 me
+Idea for the app. When someone says I'll call you tomorrow, the app should catch that and make a reminder. If nobody says a date, we'll ask. Need to check how Google does it.
+task: check how Google
+names: organization:Google
+dates: ?tomorrow
+
+## f13 me
+Rent is due on the first. Transfer the money to Bianca by the thirtieth, she always gets nervous. And remember to cancel the gym membership.
+task: Transfer the money
+task: cancel the gym
+?task: Rent is due
+names: person:Bianca
+dates: ?first/the first; thirtieth/the thirtieth
+
+## f14 me
+Dinner at the Nguyens' was lovely. Their son Kevin just got into Berkeley. He'll help me set up the new router this weekend, and I'm bringing them a cake tomorrow.
+promise: Kevin>me | 2026-12-27 | set up the new router
+?promise: me> | 2026-12-22 | bringing them a cake
+?task: bringing them a cake
+names: person:Kevin; organization:Berkeley; ?person:Nguyens/Nguyen
+dates: this weekend; tomorrow
+
+## v1 me
+Okay, so, um, quick recap of the call with Rebecca. She's going to send over the signed agreement by Thursday. I told her I'd get the invoice out tomorrow morning. And, uh, I need to ask Philip about the tax thing.
+promise: Rebecca>me | 2026-12-24 | send over the signed agreement
+promise: me>Rebecca | 2026-12-22 | get the invoice out
+task: ask Philip
+names: person:Rebecca; person:Philip
+dates: Thursday; tomorrow morning/tomorrow
+
+## v2 person:Julia
+Hi, it's Julia. So sorry I missed your call, I was on the subway. I'll drop off the documents on Tuesday around four. Could you text me the address? And please don't tell Simon, it's a surprise.
+promise: Julia>me | 2026-12-22 | drop off the documents
+task: text me the address
+?task: tell Simon
+names: ?person:Julia; person:Simon
+dates: Tuesday
+
+## v3 me
+Groceries for the weekend. We're out of olive oil and coffee. Get chicken, two lemons, and a bag of rice. Also pick up my prescription from Walgreens before they close.
+task: Get chicken
+task: pick up my prescription
+?task: olive oil
+names: organization:Walgreens
+dates: ?weekend/the weekend
+
+## v4 me
+So I had this weird dream that I was back in school and I hadn't studied for the exam. Everyone was finished and I was just staring at the page. Then I woke up at like four in the morning and couldn't go back to sleep. I'll be tired all day.
+names:
+dates:
+
+## v5 person:Anthony
+Yo, it's Anthony. The flight to Denver got moved to January 6th, so I'll pick you up at five instead of seven. Don't forget your passport. And tell Vanessa that I'll pay her back next week.
+promise: Anthony>me | | pick you up
+promise: Anthony>Vanessa/Anthony>me | 2027-01-03 | pay her back
+task: your passport
+task: tell Vanessa
+?task: flight to Denver
+names: person:Vanessa; place:Denver; ?person:Anthony
+dates: January 6th/January 6; next week
+
+## v6 me
+Meeting notes, product sync. Natalie is going to redo the onboarding screens. George will talk to the legal team about the privacy policy by the end of the week. I said I'd write the release notes. We're launching on January 20th.
+promise: Natalie>me | | redo the onboarding
+promise: George>me | 2026-12-27 | talk to the legal team
+?promise: me> | | write the release notes
+?task: write the release notes
+?task: launching on January 20th
+names: person:Natalie; person:George
+dates: end of the week; January 20th/January 20
+
+## v7 me
+Remind me to call the bank on Monday at nine thirty. They charged me twice for the hotel in Barcelona. And I should probably cancel that old credit card while I'm at it.
+task: call the bank
+task: cancel that old credit card
+names: place:Barcelona
+dates: Monday
+
+## v8 person:Grandma
+Hello sweetheart, it's Grandma. I made too much soup again. Come by on Saturday if you're hungry. Your cousin Derek is getting married in June, can you believe it? He'll send you an invitation. Call me when you get this.
+promise: Derek>me | | send you an invitation
+task: Call me
+?task: Come by on Saturday
+names: person:Derek; ?person:Grandma
+dates: Saturday; ?June/in June
+
+## v9 me
+Had coffee with Melissa today. She's leaving Spotify, which, wow. She promised to introduce me to her manager before she goes. I should update my resume tonight. If they offer me the job, I'll probably move to Stockholm.
+promise: Melissa>me | | introduce me to her manager
+task: update my resume
+names: person:Melissa; organization:Spotify; place:Stockholm
+dates: today; ?tonight
+
+## v10 me
+The car makes that noise again. The mechanic said he'd look at it on Wednesday. I have to drop it off before eight. Meanwhile Steve lent me his bike, so I owe him dinner.
+promise: Mechanic>me | 2026-12-23 | look at it
+?promise: me>Steve | | owe him dinner
+task: drop it off
+names: person:Steve
+dates: Wednesday
+
+## v11 me
+Long day. First, the school thing. The teacher, Mrs. Coleman, says Lily is doing great in math but she needs to read more. So we have to go to the library this week. Then I called the insurance company and they told me they'd get back to me in three days, which I don't believe for a second. My brother called too. He'll come for New Year's and he's going to bring his new girlfriend, her name is Paula I think. I promised him I'd find them a hotel near us. And the last thing, the dentist, I keep putting it off, I need to book the dentist this month, no excuses. Oh, and Kevin still hasn't paid me back for the concert tickets, so if he doesn't do it by Friday I'll call him.
+promise: Brother>me | | come for New Year
+?promise: Brother>me | | bring his new girlfriend
+?promise: Insurance company>me | 2026-12-24 | get back to me in three days
+promise: me>Brother | | find them a hotel
+task: go to the library
+task: book the dentist
+?task: she needs to read
+names: person:Mrs. Coleman/Coleman; person:Lily; person:Brother; person:Paula; person:Kevin
+dates: this week; ?in three days/three days; this month; Friday; ?New Year/New Year's
+
+## v12 person:Helen
+Good morning, this is Helen from the property management office. The water will be turned off on December 29th from ten to two. Please fill a few bottles in advance. If you have any questions, call the front desk. We'll let you know when it's back.
+promise: Helen>me | | let you know
+task: fill a few bottles
+?task: water will be turned off
+names: ?person:Helen; ?organization:property
+dates: December 29th/December 29
+
+## w1 me
+Just got off the phone with Caroline. She loved the first draft. She'll send her comments by Wednesday and I promised to turn it around in two days. I also need to update the budget and send it to Frank.
+promise: Caroline>me | 2026-12-23 | send her comments
+promise: me>Caroline | 2026-12-23 | turn it around
+?task: turn it around
+task: update the budget
+names: person:Caroline; person:Frank
+dates: Wednesday; in two days/two days
+
+## w2 person:Marcus
+Hey man, it's Marcus. Listen, I can't make it tonight, my kid is sick. Let's do Thursday instead. I'll bring the board games, and could you order the pizza? Oh, and I'll return your charger, I keep forgetting.
+promise: Marcus>me | | bring the board games
+promise: Marcus>me | | return your charger
+task: order the pizza
+names: ?person:Marcus
+dates: tonight; Thursday
+
+## w3 me
+Things for the trip. Buy sunscreen. Charge the camera. Ask Nicole to water the plants while we're gone. The train to Manchester leaves on December 30th at eight in the morning.
+task: Buy sunscreen
+task: Charge the camera
+task: Ask Nicole
+task: train to Manchester
+names: person:Nicole; place:Manchester
+dates: December 30th/December 30
+
+## w4 me
+I was reading this article about memory, and it said we forget half of what we hear within an hour. That's kind of scary. It makes you think about how much we lose every single day.
+names:
+dates:
+
+## w5 person:Patricia
+Good afternoon, my name is Patricia, I'm calling from Lakeside Clinic. Your test results are ready. The doctor would like to see you next Tuesday at eleven. Please call us to confirm. I'll email you the directions.
+promise: Patricia>me | | email you the directions
+task: call us to confirm
+?task: see you next Tuesday
+names: ?person:Patricia; organization:Lakeside Clinic
+dates: next Tuesday
+
+## w6 me
+Talked to the landlord. He said he'd fix the heating by Friday. We'll see. I have to pay the rent on the 31st and find the old contract. My roommate Oliver will help me look for it.
+promise: Landlord>me | 2026-12-25 | fix the heating
+promise: Oliver>me | | help me look for it
+task: pay the rent
+?task: find the old contract
+names: person:Oliver
+dates: Friday; 31st/the 31st
+
+## w7 me
+Our team lead, Sandra, wants everyone in the office on Monday. I'm supposed to present the new search. Diego is going to prepare the slides, and Emma promised to test everything on Android before that.
+promise: Diego>me | | prepare the slides
+promise: Emma>me | | test everything
+?promise: me> | | present the new search
+?task: present the new search
+names: person:Sandra; person:Diego; person:Emma; product:Android
+dates: Monday
+
+## w8 me
+Honestly I don't know why I keep saying yes to things. I told Rachel I'd help her move on Saturday, and I told my dad I'd fix his computer. And I still haven't finished the presentation for work.
+promise: me>Rachel | 2026-12-26 | help her move
+promise: me>Dad | | fix his computer
+?task: help her move
+?task: finished the presentation
+names: person:Rachel; person:Dad
+dates: Saturday
+
+## w9 person:Kelly
+Hi, it's Kelly. Happy birthday! I'm so sad I'm missing the party. Your present is in the mail, it should arrive tomorrow. Let's have lunch when I'm back from Toronto. I'll call you on Sunday.
+promise: Kelly>me | 2026-12-27 | call you on Sunday
+?task: have lunch
+names: ?person:Kelly; place:Toronto
+dates: tomorrow; Sunday
+
+## w10 me
+Therapy notes. We talked about boundaries. She asked me to write down three things every evening that went well. The next session is on January 5th. I want to talk to my sister before that.
+task: write down three things
+?task: next session
+task: talk to my sister
+names: person:Sister
+dates: January 5th/January 5
+
+## w11 me
+Alright, brain dump. The website is still broken on Safari, so I need to call the developer tomorrow. His name is Martin. He promised to fix it last week and he didn't. My wife says we should switch to Squarespace, maybe she's right. Also the accountant wants the receipts by January 10th, I have to scan all of them. Amy will help me with that on the weekend. And I should get some rest at some point.
+promise: Amy>me | 2026-12-27 | help me with that
+?promise: Martin>me | | fix it last week
+task: call the developer
+task: scan all of them
+?task: get some rest
+?task: wants the receipts
+?task: switch to Squarespace
+names: product:Safari; person:Martin; person:Wife; product:Squarespace/organization:Squarespace; person:Amy
+dates: tomorrow; last week; January 10th/January 10; the weekend/weekend
+
+## w12 several
+So are we all good for the launch? Almost. Peter, can you check the payment page once more? Sure, I'll do it tonight. Great. And I'll write to the press tomorrow. Okay, then we meet on Wednesday morning.
+?promise: me> | 2026-12-21 | do it tonight
+?promise: me> | 2026-12-22 | write to the press
+?promise: >me | 2026-12-21 | do it tonight
+?promise: >me | 2026-12-22 | write to the press
+task: check the payment page
+?task: do it tonight
+?task: write to the press
+?task: meet on Wednesday
+names: person:Peter
+dates: tonight; tomorrow; Wednesday morning/Wednesday

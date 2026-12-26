@@ -1,0 +1,92 @@
+import Foundation
+
+/// On-disk layout (everything under Application Support, never leaves the device unless synced):
+///
+///     Recordings/<uuid>/audio.m4a
+///     Recordings/<uuid>/picture.png
+///     Models/whisperkit/<model-id>/…
+///     Models/gigaam/<model-id>/…
+///     Models/diffusion/<model-id>/…
+///     Models/gguf/<model-id>/<file>.gguf
+///     Models/registry.json
+enum FileStore {
+    static let appGroupID = "group.app.murmur.voice"
+
+    static var root: URL {
+        let url = URL.applicationSupportDirectory.appending(path: "Murmur", directoryHint: .isDirectory)
+        ensure(url)
+        return url
+    }
+
+    static var recordingsDir: URL { sub("Recordings") }
+    static var modelsDir: URL { sub("Models") }
+    static var tempDir: URL {
+        let url = FileManager.default.temporaryDirectory.appending(path: "Murmur", directoryHint: .isDirectory)
+        ensure(url)
+        return url
+    }
+
+    /// Files dropped by the Share Extension, waiting for the app to import them.
+    static var shareInbox: URL? {
+        #if os(macOS)
+        // The Share Extension is iOS-only. On macOS touching an unsigned group container
+        // triggers a blocking "access data from other apps" privacy prompt.
+        return nil
+        #else
+        guard let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) else { return nil }
+        let url = group.appending(path: "Inbox", directoryHint: .isDirectory)
+        ensure(url)
+        return url
+        #endif
+    }
+
+    static func recordingDir(for id: UUID) -> URL {
+        let url = recordingsDir.appending(path: id.uuidString, directoryHint: .isDirectory)
+        ensure(url)
+        return url
+    }
+
+    static func audioURL(for id: UUID) -> URL {
+        recordingDir(for: id).appending(path: "audio.m4a")
+    }
+
+    static func pictureURL(for id: UUID) -> URL {
+        recordingDir(for: id).appending(path: "picture.png")
+    }
+
+    static func deleteRecording(_ id: UUID) {
+        try? FileManager.default.removeItem(at: recordingsDir.appending(path: id.uuidString))
+    }
+
+    static func sizeOfDirectory(_ url: URL) -> Int64 {
+        guard let e = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.totalFileAllocatedSizeKey, .fileSizeKey]) else { return 0 }
+        var total: Int64 = 0
+        for case let file as URL in e {
+            let v = try? file.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .fileSizeKey])
+            total += Int64(v?.totalFileAllocatedSize ?? v?.fileSize ?? 0)
+        }
+        return total
+    }
+
+    private static func sub(_ name: String) -> URL {
+        let url = root.appending(path: name, directoryHint: .isDirectory)
+        ensure(url)
+        return url
+    }
+
+    private static func ensure(_ url: URL) {
+        if !FileManager.default.fileExists(atPath: url.path) {
+            try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        }
+    }
+}
+
+extension Int64 {
+    var formattedBytes: String {
+        let f = ByteCountFormatter()
+        f.countStyle = .file
+        // "0 bytes" and not "Zero KB".
+        f.allowsNonnumericFormatting = false
+        return f.string(fromByteCount: self)
+    }
+}

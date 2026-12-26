@@ -1,0 +1,56 @@
+import Foundation
+
+/// The one thing the home screen shows as happening right now.
+struct Activity: Equatable {
+    var kind: WorkKind
+    var progress: Double?
+    var title: String
+    /// Which recording or model it is about.
+    var subject = ""
+    var recordingID: UUID?
+    /// Other jobs waiting or running besides this one.
+    var more = 0
+}
+
+extension AppModel {
+    /// Work on a recording comes first, then file import, then model downloads.
+    func activity(title name: (UUID) -> String?) -> Activity? {
+        #if DEBUG
+        // Testing hook: `-MurmurWork entities` shows one stage.
+        if let raw = UserDefaults.standard.string(forKey: "MurmurWork"), let k = WorkKind(rawValue: raw) {
+            return Activity(kind: k, progress: 0.43, title: raw)
+        }
+        #endif
+        let stages = processing.stages
+        let downloads = models.downloads.sorted { $0.key < $1.key }
+        if let (id, stage) = stages.first(where: { $0.value != .queued }) {
+            var a = Activity(kind: .load, title: "", subject: name(id) ?? "", recordingID: id, more: stages.count - 1)
+            switch stage {
+            case .queued: break
+            case .downloading(let p, let model):
+                let offline = models.downloads.values.contains { $0.phase == .waiting }
+                a.kind = offline ? .offline : .download
+                a.progress = p
+                a.title = offline ? loc("Жду интернет") : loc("Скачиваю модель · \(Int(p * 100))%")
+                a.subject = model
+            case .transcribing(let p):
+                a.kind = p < 0.05 ? .load : .listen
+                a.progress = p
+                a.title = p < 0.05 ? loc("Готовлю распознавание") : loc("Перевожу голос в текст · \(Int(p * 100))%")
+            case .analyzing(_, let step, let label):
+                a.kind = step
+                a.title = label
+            }
+            return a
+        }
+        if importing > 0 { return Activity(kind: .importing, title: loc("Импортирую аудио"), more: importing - 1) }
+        if let (id, d) = downloads.first {
+            let offline = d.phase == .waiting
+            return Activity(kind: offline ? .offline : d.phase == .verifying ? .load : .download, progress: d.fraction,
+                            title: offline ? loc("Жду интернет") : d.phase == .verifying ? loc("Проверяю модель") : loc("Скачиваю модель · \(Int(d.fraction * 100))%"),
+                            subject: models.descriptor(id)?.name ?? "", more: downloads.count - 1)
+        }
+        // TODO: cloud sync reports here as `.sync` once a provider is implemented.
+        return stages.isEmpty ? nil : Activity(kind: .load, title: loc("В очереди"))
+    }
+}
