@@ -9,7 +9,7 @@ struct StorageView: View {
     @State private var failed: [URL] = []
     @State private var copies: [URL] = []
     @State private var discarding: URL?
-    private let sync = FolderSync.shared
+    @Bindable private var sync = FolderSync.shared
 
     var body: some View {
         Form {
@@ -21,6 +21,7 @@ struct StorageView: View {
                     if sync.heldDeletions > 0 {
                         Button("На другом устройстве удалено записей: \(sync.heldDeletions). Удалить и здесь…") { confirmDeletions = true }
                     }
+                    Toggle("Синхронизировать и «О вас»", isOn: $sync.takesProfile).onChange(of: sync.takesProfile) { _, on in if on { app.syncFolder() } }
                     Button { app.syncFolder() } label: { Label(sync.isRunning ? "Синхронизирую…" : "Синхронизировать сейчас", systemImage: "arrow.triangle.2.circlepath") }.disabled(sync.isRunning)
                     Button("Другая папка…") { choosing = true }
                     Button("Отключить") { sync.turnOff() }
@@ -30,7 +31,7 @@ struct StorageView: View {
             } header: {
                 Text("Синхронизация")
             } footer: {
-                Text("Выберите одну и ту же папку на iPhone, iPad и Mac, например в iCloud Drive. Там будут звук, тексты и сводки в Markdown; всё, что в папке, видно тем, у кого есть к ней доступ. Блокноты, напоминания и «О вас» пока остаются на каждом устройстве свои.")
+                Text("Выберите одну и ту же папку на iPhone, iPad и Mac, например в iCloud Drive. Там будут звук, тексты, сводки в Markdown, блокноты и напоминания; всё, что в папке, видно тем, у кого есть к ней доступ. Ответы из «О вас» попадут туда, только если включить это на каждом устройстве.")
             }
 
             Section {

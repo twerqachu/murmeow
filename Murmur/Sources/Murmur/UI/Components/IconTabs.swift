@@ -15,9 +15,7 @@ struct IconTabs<Item: Identifiable & Equatable>: View {
                 Button {
                     withAnimation(Theme.motion) { selection = item }
                 } label: {
-                    Image(systemName: symbol(item))
-                        .symbolVariant(on ? .fill : .none)
-                        .font(.system(size: 18, weight: .regular))
+                    PixelIcon(symbol(item), filled: on)
                         .foregroundStyle(on ? AnyShapeStyle(Theme.ink) : AnyShapeStyle(.secondary))
                         .frame(maxWidth: .infinity)
                         .frame(height: 44)

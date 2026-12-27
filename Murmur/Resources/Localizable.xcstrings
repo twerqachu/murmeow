@@ -15882,19 +15882,36 @@
         }
       }
     },
-    "Выберите одну и ту же папку на iPhone, iPad и Mac, например в iCloud Drive. Там будут звук, тексты и сводки в Markdown; всё, что в папке, видно тем, у кого есть к ней доступ. Блокноты, напоминания и «О вас» пока остаются на каждом устройстве свои.": {
+    "Выберите одну и ту же папку на iPhone, iPad и Mac, например в iCloud Drive. Там будут звук, тексты, сводки в Markdown, блокноты и напоминания; всё, что в папке, видно тем, у кого есть к ней доступ. Ответы из «О вас» попадут туда, только если включить это на каждом устройстве.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose the same folder on iPhone, iPad and Mac, for example in iCloud Drive. It will hold the sound, texts and summaries in Markdown; anyone with access to the folder can see them. Notebooks, reminders and “About you” stay separate on each device for now."
+            "value": "Choose the same folder on iPhone, iPad and Mac, for example in iCloud Drive. It will hold the sound, texts, summaries in Markdown, notebooks and reminders; anyone with access to the folder can see them. Your answers in “About you” go there only if you allow it on each device."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Выберите одну и ту же папку на iPhone, iPad и Mac, например в iCloud Drive. Там будут звук, тексты и сводки в Markdown; всё, что в папке, видно тем, у кого есть к ней доступ. Блокноты, напоминания и «О вас» пока остаются на каждом устройстве свои."
+            "value": "Выберите одну и ту же папку на iPhone, iPad и Mac, например в iCloud Drive. Там будут звук, тексты, сводки в Markdown, блокноты и напоминания; всё, что в папке, видно тем, у кого есть к ней доступ. Ответы из «О вас» попадут туда, только если включить это на каждом устройстве."
+          }
+        }
+      }
+    },
+    "Синхронизировать и «О вас»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync “About you” too"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронизировать и «О вас»"
           }
         }
       }

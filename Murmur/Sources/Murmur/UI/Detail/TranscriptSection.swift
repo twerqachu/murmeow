@@ -6,7 +6,7 @@ struct TranscriptSection: View {
     var tint: Color
     @Binding var showRetranscribe: Bool
     @Environment(AudioPlayer.self) private var player
-    @State private var editing = false
+    @Binding var editing: Bool
     @State private var draft: [TranscriptSegment] = []
 
     var body: some View {
@@ -66,14 +66,14 @@ struct TranscriptSection: View {
                         .buttonStyle(.ink)
                         .tint(tint)
                 } else {
-                    Button { showRetranscribe = true } label: { Image(systemName: "arrow.triangle.2.circlepath") }
+                    Button { showRetranscribe = true } label: { PixelIcon("arrow.triangle.2.circlepath", small: true) }
                         .disabled(!recording.hasAudio)
                         .buttonStyle(.line)
                         .help("Распознать заново другой моделью")
                     Button {
                         draft = t.segments
                         withAnimation { editing = true }
-                    } label: { Label("Править", systemImage: "pencil") }
+                    } label: { Label { Text("Править") } icon: { PixelIcon("pencil", small: true) } }
                         .buttonStyle(.line)
                 }
             }

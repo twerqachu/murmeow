@@ -81,6 +81,8 @@ struct ProfileView: View {
         .frame(width: 520, height: 560)
         #endif
         .onDisappear(perform: save)
+        // Answers from another device; what is being typed here stays.
+        .onChange(of: ProfileStore.shared.profile) { was, now in if draft.tidy == was { draft = now } }
     }
 
     // MARK: Questions

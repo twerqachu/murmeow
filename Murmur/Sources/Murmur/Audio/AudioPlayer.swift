@@ -29,6 +29,8 @@ final class AudioPlayer: NSObject, AVAudioPlayerDelegate {
     private var timer: Timer?
     /// Stopped by a call or another app, not by the user.
     @ObservationIgnored private var interrupted = false
+    /// The sound was taken from other apps and has not been given back.
+    @ObservationIgnored private var holdsSession = false
 
     /// Recordings/<uuid>/audio.m4a
     var recordingID: UUID? { loadedURL.flatMap { UUID(uuidString: $0.deletingLastPathComponent().lastPathComponent) } }
@@ -53,7 +55,7 @@ final class AudioPlayer: NSObject, AVAudioPlayerDelegate {
             p.enableRate = true
             p.rate = rate
             p.delegate = self
-            p.prepareToPlay()
+            // No prepareToPlay(): it takes the sound from other apps, and opening a page is not yet listening.
             player = p
             duration = p.duration
             currentTime = 0
@@ -105,10 +107,12 @@ final class AudioPlayer: NSObject, AVAudioPlayerDelegate {
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .spokenAudio)
         try? session.setActive(true)
+        holdsSession = true
         #endif
         guard player.play() else {
             endClip()
             isPlaying = false
+            letGo()
             changed()
             return
         }
@@ -121,6 +125,8 @@ final class AudioPlayer: NSObject, AVAudioPlayerDelegate {
     func pause() {
         player?.pause()
         if let player { currentTime = player.currentTime }
+        // A whole recording is likely to be resumed, a short piece is over.
+        if clipID != nil { letGo() }
         endClip()
         interrupted = false
         isPlaying = false
@@ -137,7 +143,23 @@ final class AudioPlayer: NSObject, AVAudioPlayerDelegate {
         timer?.invalidate()
         currentTime = 0
         loadedURL = nil
+        letGo()
         changed()
+    }
+
+    /// Gives the sound back, so that what played in another app before can go on.
+    private func letGo() {
+        #if os(iOS)
+        guard holdsSession else { return }
+        // Later: the next recording may be started right after this one is stopped.
+        Task { @MainActor in
+            guard self.holdsSession, !self.isPlaying else { return }
+            self.holdsSession = false
+            // The microphone has the session now and gives it back itself.
+            guard !self.isBlocked() else { return }
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+        #endif
     }
 
     func seek(to t: TimeInterval, autoplay: Bool = false) {
@@ -185,6 +207,7 @@ final class AudioPlayer: NSObject, AVAudioPlayerDelegate {
             self.endClip()
             self.timer?.invalidate()
             self.currentTime = 0
+            self.letGo()
             self.changed()
         }
     }
@@ -256,6 +279,8 @@ final class AudioPlayer: NSObject, AVAudioPlayerDelegate {
                 guard let self else { return }
                 if type == .began, self.isPlaying {
                     let whole = self.clipID == nil
+                    // Already taken away by the system.
+                    self.holdsSession = false
                     self.pause()
                     self.interrupted = whole
                 } else if type == .ended, self.interrupted {

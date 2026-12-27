@@ -118,7 +118,7 @@ enum ViewBench {
             await shoot("licenses", NavigationStack { LicensesView() })
             await shoot("search", SearchView(query: .constant("смета")))
             await shoot("ask", AskView(question: "What did I promise?"), 25)
-            if let r = all.first(where: { ($0.transcript?.voices.count ?? 0) > 1 }) { await shoot("talk", ScrollView { TranscriptSection(recording: r, tint: .primary, showRetranscribe: .constant(false)).padding(30) }) }
+            if let r = all.first(where: { ($0.transcript?.voices.count ?? 0) > 1 }) { await shoot("talk", ScrollView { TranscriptSection(recording: r, tint: .primary, showRetranscribe: .constant(false), editing: .constant(false)).padding(30) }) }
         }
         if step == "quit" { exit(0) }
     }

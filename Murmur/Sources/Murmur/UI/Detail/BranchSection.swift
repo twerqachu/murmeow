@@ -187,7 +187,7 @@ private struct AnswerField: View {
                 .overlay { PixelRect.card.strokeBorder(Theme.outline, lineWidth: Theme.stroke) }
             HStack(spacing: 10) {
                 if trimmed.isEmpty {
-                    Button { focused = false; app.voiceReply = target; speaking = true } label: { Label("Голосом", systemImage: "mic") }.buttonStyle(.ink).fixedSize()
+                    Button { focused = false; app.voiceReply = target; speaking = true } label: { Label { Text("Голосом") } icon: { PixelIcon("mic", small: true) } }.buttonStyle(.ink).fixedSize()
                 } else {
                     Button("Ответить") { focused = false; app.saveReply(trimmed, to: target) }
                         .buttonStyle(.ink).fixedSize().keyboardShortcut(.return, modifiers: .command)

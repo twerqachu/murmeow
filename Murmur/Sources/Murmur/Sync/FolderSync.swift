@@ -8,6 +8,7 @@ import SwiftData
 ///     Murmeow/library.json
 ///     Murmeow/Recordings/2026-12-25 14-03 <uuid>/{audio.m4a, note.md, picture.png, recording.json}
 ///     Murmeow/Deleted/<uuid>
+///     Murmeow/{Notebooks,No notebook,Reminders,About you}/<key>.json, see `SyncShelf`
 ///
 /// `recording.json` is written last: a folder without it is still on its way and is left alone.
 @MainActor
@@ -22,6 +23,9 @@ final class FolderSync {
         var known: [UUID: Known] = [:]
         var deleted: Set<UUID> = []
         var last: Date?
+        /// By shelf and key. Optional, as files written before have none.
+        var small: [String: SyncShelf.Known]?
+        var buried: Set<String>?
     }
     private struct Library: Codable { var id = UUID() }
     struct Envelope: Codable { var version = 1; var modified: Date; var record: SyncRecord }
@@ -49,6 +53,14 @@ final class FolderSync {
     @ObservationIgnored private var state: State
     @ObservationIgnored private var again = false
     @ObservationIgnored var folder: (() -> URL?)?
+    @ObservationIgnored var shelves: [SyncShelf] = []
+    /// Asked for a pass a little after the last change.
+    @ObservationIgnored var onTouch: (() -> Void)?
+    /// Shelves loaded from an old copy that have been compared with the folder since.
+    @ObservationIgnored private var compared: Set<String> = []
+    @ObservationIgnored private var touch: Task<Void, Never>?
+    private static let profileKey = "sync.profile"
+    var takesProfile = UserDefaults.standard.bool(forKey: FolderSync.profileKey) { didSet { UserDefaults.standard.set(takesProfile, forKey: Self.profileKey) } }
     private static let key = "sync.folder"
 
     init(root: URL) {
@@ -100,6 +112,28 @@ final class FolderSync {
         state.deleted.insert(id)
         file.save(state)
     }
+
+    /// The same for the small things.
+    func deleted(_ shelf: String, _ key: String) {
+        guard isOn, state.small?[Self.name(shelf, key)]?.base != nil else { return }
+        state.buried = (state.buried ?? []).union([Self.name(shelf, key)])
+        file.save(state)
+    }
+
+    private static func name(_ shelf: String, _ key: String) -> String { shelf + "/" + key }
+
+    /// Something small was changed. Several changes in a row make one pass.
+    func touched() {
+        guard isOn, onTouch != nil else { return }
+        touch?.cancel()
+        touch = Task {
+            try? await Task.sleep(for: .seconds(8))
+            if !Task.isCancelled { onTouch?() }
+        }
+    }
+
+    /// The library was put back or built anew: it is older than what was last agreed on, and must not pass for a newer one.
+    func startOver() { state = State(); last = nil }
 
     // MARK: One pass
 
@@ -189,6 +223,80 @@ final class FolderSync {
             for r in doomed where !busy(r.id) { let id = r.id; remove(r); forget(id) }
         }
         try context.save()
+        // While the user is being asked, what goes with those recordings waits as well.
+        if heldDeletions == 0 { for s in shelves { await pass(home, s) } }
+    }
+
+    private func pass(_ home: URL, _ shelf: SyncShelf) async {
+        guard shelf.health() != .locked else { return }
+        let dir = home.appending(path: shelf.name, directoryHint: .isDirectory), prefix = shelf.name + "/"
+        var known = state.small ?? [:]
+        if shelf.health() == .old, !compared.contains(shelf.name) { for k in known.keys where k.hasPrefix(prefix) { known[k] = nil } }
+        let here = shelf.all()
+        for (k, d) in here {
+            let n = prefix + k, print = SyncShelf.print(d)
+            guard known[n]?.seen != print else { continue }
+            // As with recordings: seen for the first time it does not win.
+            known[n, default: .init()].seenAt = known[n]?.seen == nil ? .distantPast : .now
+            known[n]?.seen = print
+        }
+        state.small = known
+        let there: Set<String>
+        do { there = try await Self.keys(dir) } catch { self.error = error.localizedDescription; return }
+        let buried = (state.buried ?? []).filter { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }
+
+        var changed = false
+        for key in Set(here.keys).union(there).union(buried) {
+            let n = prefix + key, file = dir.appending(path: key + ".json"), mine = here[key], base = known[n]?.base
+            do {
+                var paper: SyncShelf.Paper?
+                if there.contains(key) {
+                    // Not here yet, or from a newer Murmeow.
+                    guard let p = await Self.paper(file), p.version == 1 else { continue }
+                    paper = p
+                }
+                var theirs: Data?
+                if let v = paper?.value { guard let own = shelf.read(v) else { continue }; theirs = own }
+                /// nil: changed by the user in the meantime, the next pass takes it.
+                func put(_ d: Data?) -> Bool {
+                    guard shelf.all()[key] == mine else { return false }
+                    shelf.put(key, d)
+                    changed = true
+                    return true
+                }
+                func agree(_ d: Data) { state.small?[n] = .init(base: d, seen: SyncShelf.print(d), seenAt: paper?.modified ?? .now) }
+                func forget() { state.small?[n] = nil; state.buried?.remove(n) }
+                func upload(_ d: Data?, _ at: Date) async throws { try await Self.write(JSONEncoder().encode(SyncShelf.Paper(modified: at, value: d)), to: file) }
+
+                if mine == nil, state.buried?.contains(n) == true {
+                    if let theirs, theirs != base { if put(theirs) { agree(theirs); state.buried?.remove(n) }; continue }
+                    if theirs != nil { try await upload(nil, .now) }
+                    forget()
+                } else if let mine {
+                    state.buried?.remove(n)
+                    let at = max(known[n]?.seenAt ?? .distantPast, Date(timeIntervalSince1970: 0))
+                    if let theirs {
+                        if mine == theirs { agree(mine); continue }
+                        if mine == base { if put(theirs) { agree(theirs) }; continue }
+                        if theirs == base { try await upload(mine, at); agree(mine); continue }
+                        guard let one = shelf.merge(base, mine, theirs, at > paper!.modified) else { continue }
+                        if one != mine { guard put(one) else { continue } }
+                        if one != theirs { try await upload(one, .now) }
+                        agree(one)
+                    } else if paper != nil, mine == base {
+                        if put(nil) { forget() }
+                    } else {
+                        try await upload(mine, at)
+                        agree(mine)
+                    }
+                } else if let theirs, put(theirs) { agree(theirs) }
+            } catch {
+                Swift.print("[Murmur] not synced:", n, error)
+                self.error = error.localizedDescription
+            }
+        }
+        if shelf.health() == .old { compared.insert(shelf.name) }
+        if changed { shelf.changed() }
     }
 
     private func forget(_ id: UUID) {
@@ -259,6 +367,16 @@ final class FolderSync {
         try? JSONDecoder().decode(Envelope.self, from: readData(folder.appending(path: "recording.json")))
     }
 
+    @concurrent private nonisolated static func keys(_ dir: URL) async throws -> Set<String> {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return Set(try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "json" && !$0.lastPathComponent.hasPrefix(".") }.map { $0.deletingPathExtension().lastPathComponent })
+    }
+
+    @concurrent private nonisolated static func paper(_ url: URL) async -> SyncShelf.Paper? {
+        try? JSONDecoder().decode(SyncShelf.Paper.self, from: readData(url))
+    }
+
     @concurrent private nonisolated static func write(_ d: Data, to url: URL) async throws { try writeData(d, to: url) }
 
     @concurrent private nonisolated static func put(_ record: Data, _ note: Data, sound: URL?, picture: URL, into dir: URL, grave: URL) async throws {
@@ -325,6 +443,7 @@ extension AppModel {
     /// Safe to call often.
     func syncFolder(allowDeletions: Bool = false) {
         guard libraryError == nil, FolderSync.shared.isOn else { return }
+        FolderSync.shared.shelves = shelves
         Task {
             await FolderSync.shared.run(context, busy: { [processing] in processing.stage(for: $0) != nil }, allowDeletions: allowDeletions) { [weak self] in self?.delete($0) }
         }

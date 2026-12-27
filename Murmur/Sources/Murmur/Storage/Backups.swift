@@ -61,7 +61,8 @@ enum Backups {
         let fm = FileManager.default
         let aside = root.appending(path: "Damaged/\(Int(now.timeIntervalSince1970))-\(UUID().uuidString.prefix(4))", directoryHint: .isDirectory)
         try fm.createDirectory(at: aside, withIntermediateDirectories: true)
-        for name in [library, library + "-wal", library + "-shm"] {
+        // What was agreed on with the shared folder was about this library: another one would pass for the user's latest changes.
+        for name in [library, library + "-wal", library + "-shm", "sync-state.json"] {
             let from = root.appending(path: name)
             if fm.fileExists(atPath: from.path) { try fm.moveItem(at: from, to: aside.appending(path: name)) }
         }

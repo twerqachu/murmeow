@@ -39,6 +39,7 @@ struct RescueView: View {
     private func attempt(_ work: () throws -> Void) {
         do {
             try work()
+            FolderSync.shared.startOver()
             UserDefaults.standard.set(true, forKey: AppModel.adoptKey)
             reopen()
         } catch { trouble = error.localizedDescription }

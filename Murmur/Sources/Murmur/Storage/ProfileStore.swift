@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// The user's answers about themselves, on disk. Never leaves the device by itself.
+/// The user's answers about themselves, on disk. Leaves the device only for the shared folder, and only when the user has asked for it.
 @MainActor
 @Observable
 final class ProfileStore {
@@ -17,7 +17,17 @@ final class ProfileStore {
         if let s = file.load() { (profile, declined) = (s.profile, s.declined) }
     }
 
-    func save(_ p: UserProfile) { profile = p.tidy; write() }
+    /// `told`: by the user, and not by another device.
+    func save(_ p: UserProfile, told: Bool = true) {
+        profile = p.tidy
+        write()
+        guard told, FolderSync.shared.takesProfile else { return }
+        if profile.isEmpty { FolderSync.shared.deleted(AppModel.profileShelf, "me") }
+        FolderSync.shared.touched()
+    }
+
+    var health: SyncShelf.Health { file.health }
+
     func decline() { declined = true; write() }
 
     /// People the user named are people, whatever the entity model thinks.

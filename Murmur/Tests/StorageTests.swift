@@ -104,12 +104,17 @@ final class SyncTests: XCTestCase {
     @MainActor private final class Device {
         let root: URL, sync: FolderSync, container: ModelContainer
         var context: ModelContext { container.mainContext }
+        var books: [String: Notebook] = [:], me = UserProfile(), health = SyncShelf.Health.good
 
         init(_ shared: URL) throws {
             root = try folder()
             sync = FolderSync(root: root)
             sync.folder = { shared }
             container = try ModelContainer(for: Recording.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+            sync.shelves = [
+                SyncShelf("Notebooks", health: { self.health }, all: { self.books }, merge: { Notebook.merged($0, $1, $2, mineIsLater: $3) }, put: { self.books[$0] = $1 }),
+                SyncShelf("About you", all: { self.me.isEmpty ? [:] : ["me": self.me] }, merge: { UserProfile.merged($0, $1, $2, mineIsLater: $3) }, put: { self.me = $1 ?? .init() }),
+            ]
         }
 
         @discardableResult
@@ -212,5 +217,107 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(b.titles, [])
         await a.run()
         XCTAssertEqual(a.titles, ["one"])
+    }
+
+    func testARestoredLibraryDoesNotOverwriteTheFolder() async throws {
+        let f = try folder(), a = try Device(f)
+        let r = try a.add("full text")
+        await a.run()
+        // Only the sound was left, as after "build the list anew".
+        try Data("x".utf8).write(to: a.root.appending(path: Backups.library))
+        try Backups.putAside(in: a.root)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: a.root.appending(path: "sync-state.json").path))
+        a.sync.startOver()
+        r.title = "sound only"
+        await a.run()
+        XCTAssertEqual(a.titles, ["full text"])
+    }
+
+    // MARK: Small things
+
+    private func book(_ name: String, _ inside: UUID...) -> Notebook {
+        Notebook(name: name, created: Date(timeIntervalSince1970: 1000), entries: inside.map { .init(recording: $0, added: Date(timeIntervalSince1970: 2000)) })
+    }
+
+    func testNotebooksTravelAndMerge() async throws {
+        let f = try folder(), a = try Device(f), b = try Device(f)
+        let one = UUID(), two = UUID(), three = UUID(), n = book("Trip", one), k = n.id.uuidString
+        a.books[k] = n
+        await a.run(); await b.run()
+        XCTAssertEqual(b.books, a.books)
+        // Each adds one, a renames it, b takes the first one out.
+        a.books[k]?.name = "Istanbul"
+        a.books[k]?.entries.append(.init(recording: two))
+        b.books[k]?.entries = [.init(recording: three)]
+        await a.run(); await b.run(); await a.run()
+        XCTAssertNil(a.sync.error)
+        XCTAssertEqual(a.books, b.books)
+        XCTAssertEqual(a.books[k]?.name, "Istanbul")
+        XCTAssertEqual(Set(a.books[k]!.entries.map(\.recording)), [two, three])
+        // Nothing left to say.
+        let file = f.appending(path: "Murmeow/Notebooks/\(k).json"), before = try Data(contentsOf: file)
+        await b.run(); await a.run()
+        XCTAssertEqual(try Data(contentsOf: file), before)
+    }
+
+    func testADeletedNotebookGoesAndALostOneComesBack() async throws {
+        let f = try folder(), a = try Device(f), b = try Device(f)
+        let x = book("x"), y = book("y"), z = book("z")
+        for n in [x, y, z] { a.books[n.id.uuidString] = n }
+        await a.run(); await b.run()
+        a.books[x.id.uuidString] = nil; a.sync.deleted("Notebooks", x.id.uuidString)
+        a.books[y.id.uuidString] = nil
+        a.books[z.id.uuidString] = nil; a.sync.deleted("Notebooks", z.id.uuidString)
+        b.books[z.id.uuidString]?.name = "z, still needed"
+        await b.run(); await a.run(); await b.run()
+        XCTAssertEqual(a.books.values.map(\.name).sorted(), ["y", "z, still needed"])
+        XCTAssertEqual(b.books, a.books)
+    }
+
+    func testAnOldCopyDoesNotWinAndALockedFileIsLeftAlone() async throws {
+        let f = try folder(), a = try Device(f)
+        let n = book("old"), k = n.id.uuidString
+        a.books[k] = n
+        await a.run()
+        a.books[k]?.name = "new"
+        await a.run()
+        a.books[k] = n; a.health = .locked
+        await a.run()
+        XCTAssertEqual(a.books[k]?.name, "old")
+        a.health = .old
+        await a.run()
+        XCTAssertEqual(a.books[k]?.name, "new")
+        // Later changes count again.
+        a.books[k]?.name = "newer"
+        await a.run()
+        XCTAssertEqual(a.books[k]?.name, "newer")
+    }
+
+    func testProfilesFillEachOther() async throws {
+        let f = try folder(), a = try Device(f), b = try Device(f)
+        a.me.name = "Anna"; a.me.people = [.init(name: "Oleg", role: "brother")]
+        b.me.focus = "a marathon"; b.me.people = [.init(name: "Oleg"), .init(name: "Mila", role: "boss")]
+        await a.run(); await b.run(); await a.run()
+        XCTAssertEqual(a.me, b.me)
+        XCTAssertEqual(a.me.name, "Anna")
+        XCTAssertEqual(a.me.focus, "a marathon")
+        XCTAssertEqual(Set(a.me.people.map { $0.name + $0.role }), ["Olegbrother", "Milaboss"])
+        a.me = .init(); a.sync.deleted("About you", "me")
+        await a.run(); await b.run()
+        XCTAssertTrue(b.me.isEmpty)
+    }
+
+    func testAnAnsweredReminderIsNotAskedAgain() {
+        let r = UUID(), at = Date(timeIntervalSince1970: 5000)
+        func ask(_ s: Reminder.Status) -> Reminder { Reminder(recording: r, text: "Milk", quote: "Remind me to buy milk", at: at, status: s) }
+        let on = ask(.on), asked = ask(.asked)
+        XCTAssertEqual(Reminder.merged(nil, [asked], [on], mineIsLater: true), [on])
+        var done = on; done.status = .done
+        XCTAssertEqual(Reminder.merged([on], [on], [done], mineIsLater: true), [done])
+    }
+
+    func testStateFromBeforeStillOpens() throws {
+        let s = try JSONDecoder().decode(FolderSync.State.self, from: Data(#"{"known":[],"deleted":[]}"#.utf8))
+        XCTAssertNil(s.small)
     }
 }

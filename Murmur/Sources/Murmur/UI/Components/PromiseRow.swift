@@ -16,7 +16,7 @@ struct PromiseRow: View {
 
     var body: some View {
         let state = recording.state(promise)
-        SwipeToRate(rating: state.rating, yes: (loc("Верно"), "checkmark.circle"), no: (loc("Не обещание"), "xmark.circle"), rate: rate) {
+        SwipeToRate(rating: state.rating, yes: (loc("Верно"), "checkmark"), no: (loc("Не обещание"), "xmark"), rate: rate) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 if let start = promise.start, recording.hasAudio { play(from: start) }
                 VStack(alignment: .leading, spacing: 4) {
@@ -32,7 +32,7 @@ struct PromiseRow: View {
                 }
                 Spacer(minLength: 0)
                 if state.rating == 1, !state.done {
-                    Image(systemName: "checkmark").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Подтверждено")
+                    PixelIcon("checkmark", small: true).foregroundStyle(.secondary).accessibilityLabel("Подтверждено")
                 }
             }
             .padding(.vertical, 12)
@@ -67,9 +67,7 @@ struct PromiseRow: View {
         return Button {
             if on { player.pause() } else { player.playClip(recording.audioURL, id: promise.id, from: start, to: promise.end ?? start + 8) }
         } label: {
-            Image(systemName: on ? "stop.fill" : "play.fill")
-                .font(.system(size: 10))
-                .contentTransition(.symbolEffect(.replace))
+            PixelIcon(on ? "stop.fill" : "play.fill", small: true)
                 .frame(width: 30, height: 30)
                 .overlay(PixelRect.round.strokeBorder(on ? Theme.ink : Theme.outline, lineWidth: Theme.stroke))
                 .contentShape(.circle)

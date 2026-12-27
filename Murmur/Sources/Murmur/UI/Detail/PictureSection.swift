@@ -74,7 +74,7 @@ struct PictureSection: View {
         }
         .overlay {
             if picture == nil, !busy {
-                Button { draw(PictureStyle(rawValue: preferred) ?? .squares, newScene: true) } label: { Label(invitation, systemImage: "paintbrush") }
+                Button { draw(PictureStyle(rawValue: preferred) ?? .squares, newScene: true) } label: { Label { Text(invitation) } icon: { PixelIcon("paintbrush", small: true) } }
                     .buttonStyle(.ink)
                     .transition(.opacity)
             }
@@ -99,11 +99,11 @@ struct PictureSection: View {
                     Button { preferred = s.rawValue; draw(s, newScene: false) } label: { Label(s.title, systemImage: s.symbol) }
                 }
             } label: {
-                Label(picture.style.title, systemImage: picture.style.symbol)
+                Label { Text(picture.style.title) } icon: { PixelIcon(picture.style.symbol, small: true) }
             }
             .menuStyle(.button)
             .accessibilityHint("Нарисовать то же самое в другом стиле")
-            Button { draw(picture.style, newScene: true) } label: { Label("Другая идея", systemImage: "arrow.clockwise") }
+            Button { draw(picture.style, newScene: true) } label: { Label { Text("Другая идея") } icon: { PixelIcon("arrow.clockwise", small: true) } }
         }
         .buttonStyle(.plain)
         .font(.subheadline)

@@ -42,8 +42,8 @@ final class NotebookStore {
 
     /// The recordings stay in the library.
     func delete(_ id: UUID) {
-        notebooks.removeAll { $0.id == id }
-        write()
+        drop(id)
+        FolderSync.shared.deleted(AppModel.notebookShelf, id.uuidString)
     }
 
     func put(_ recording: UUID, into id: UUID) {
@@ -93,5 +93,31 @@ final class NotebookStore {
         write()
     }
 
-    private func write() { file.save(Saved(notebooks: notebooks, alone: alone)) }
+    // MARK: From another device
+
+    var health: SyncShelf.Health { file.health }
+
+    func adopt(_ n: Notebook) {
+        if let i = notebooks.firstIndex(where: { $0.id == n.id }) { notebooks[i] = n } else {
+            notebooks.insert(n, at: notebooks.firstIndex { $0.created < n.created } ?? notebooks.endIndex)
+        }
+        write()
+    }
+
+    func adopt(alone all: Set<UUID>) {
+        alone = all
+        write()
+    }
+
+    func drop(_ id: UUID) {
+        notebooks.removeAll { $0.id == id }
+        write()
+    }
+
+    private func write() {
+        file.save(Saved(notebooks: notebooks, alone: alone))
+        // The last one was taken out by the user, not lost.
+        if alone.isEmpty { FolderSync.shared.deleted(AppModel.placeShelf, "all") }
+        FolderSync.shared.touched()
+    }
 }

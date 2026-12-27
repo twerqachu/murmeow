@@ -107,18 +107,15 @@ struct PerspectiveCard: View {
             Button {
                 withAnimation(Theme.motion) { expanded.toggle() }
             } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Image(systemName: perspective.kind.symbol)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 18)
+                HStack(alignment: .top, spacing: 12) {
+                    PixelIcon(perspective.kind.symbol).frame(width: 22)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(perspective.kind.title).font(.headline)
                         Text(subtitle).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Image(systemName: "chevron.down")
-                        .font(.caption.weight(.semibold))
+                    PixelIcon("chevron.down", small: true)
+                        .frame(height: 20)
                         .foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(expanded ? 0 : -90))
                 }
@@ -131,13 +128,13 @@ struct PerspectiveCard: View {
                     .font(.reading)
                     .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, 28)
+                    .padding(.leading, 34)
                     .transition(.opacity)
                 if perspective.kind == .doctor {
                     Text("Не медицинская консультация. При симптомах обратитесь к врачу.")
                         .font(.caption)
                         .foregroundStyle(.tertiary)
-                        .padding(.leading, 28)
+                        .padding(.leading, 34)
                 }
             }
         }

@@ -20,9 +20,7 @@ struct PlayerBar: View {
     var body: some View {
         HStack(spacing: 14) {
             Button { player.toggle(recording.audioURL) } label: {
-                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .contentTransition(.symbolEffect(.replace))
+                PixelIcon(isPlaying ? "pause.fill" : "play.fill")
             }
             .buttonStyle(RingButtonStyle(size: 42, filled: true))
             .keyboardShortcut(.space, modifiers: [])

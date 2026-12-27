@@ -33,7 +33,7 @@ private struct PageBar<Actions: View>: ViewModifier {
             .background { SwipeBack() }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button { dismiss() } label: { Image(systemName: isRoot ? "xmark" : "chevron.left") }
+                    Button { dismiss() } label: { PixelIcon(isRoot ? "xmark" : "chevron.left") }
                         .accessibilityLabel(isRoot ? "Закрыть" : "Назад")
                         .modifier(BarButtons())
                 }

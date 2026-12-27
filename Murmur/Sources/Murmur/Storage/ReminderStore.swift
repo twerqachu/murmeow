@@ -34,6 +34,7 @@ final class ReminderStore {
         items.removeAll { $0.recording == recording && $0.status == .asked }
         items += found.filter { !known.contains(CorrectionBook.key($0.quote)) }
         write()
+        if !items.contains(where: { $0.recording == recording }) { FolderSync.shared.deleted(AppModel.reminderShelf, recording.uuidString) }
     }
 
     func save(_ r: Reminder) {
@@ -51,7 +52,21 @@ final class ReminderStore {
         guard items.contains(where: { $0.recording == recording }) else { return }
         items.removeAll { $0.recording == recording }
         write()
+        FolderSync.shared.deleted(AppModel.reminderShelf, recording.uuidString)
     }
 
-    private func write() { file.save(items) }
+    // MARK: From another device
+
+    var health: SyncShelf.Health { file.health }
+
+    func adopt(_ r: [Reminder], for recording: UUID) {
+        items.removeAll { $0.recording == recording }
+        items += r
+        write()
+    }
+
+    private func write() {
+        file.save(items)
+        FolderSync.shared.touched()
+    }
 }

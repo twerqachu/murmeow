@@ -23,10 +23,8 @@ struct RatingButtons: View {
             }
             if !on { FeedbackLog.log(kind, text, value > 0 ? .useful : .notUseful, recording: recording) }
         } label: {
-            Image(systemName: on ? symbol + ".fill" : symbol)
-                .font(.system(size: compact ? 11 : 12))
+            PixelIcon(symbol, small: true, filled: on)
                 .foregroundStyle(on ? .primary : .secondary)
-                .contentTransition(.symbolEffect(.replace))
                 .frame(width: compact ? 22 : 26, height: compact ? 22 : 26)
                 .contentShape(.rect)
         }
@@ -62,8 +60,7 @@ struct TaskRow: View {
                 }
                 Spacer(minLength: 0)
                 if let rating = state.rating {
-                    Image(systemName: rating > 0 ? "hand.thumbsup.fill" : "hand.thumbsdown.fill")
-                        .font(.caption)
+                    PixelIcon(rating > 0 ? "hand.thumbsup" : "hand.thumbsdown", small: true, filled: true)
                         .foregroundStyle(.secondary)
                         .accessibilityLabel(rating > 0 ? "Полезно" : "Бесполезно")
                 }
@@ -141,7 +138,7 @@ struct SwipeToRate<Content: View>: View {
 
     private func verdict(_ title: String, _ symbol: String, on: Bool) -> some View {
         VStack(spacing: 3) {
-            Image(systemName: armed ? symbol + ".fill" : symbol).font(.body)
+            PixelIcon(symbol, filled: armed)
             Text(title).font(.caption2)
         }
         .foregroundStyle(armed ? .primary : .secondary)
@@ -165,8 +162,15 @@ struct SwipeToRate<Content: View>: View {
 #if os(iOS)
 /// A pan that only starts sideways, so the list under it still scrolls.
 struct HorizontalPan: UIGestureRecognizerRepresentable {
+    /// Of the page around the rows: a row that slides itself comes first.
+    var givesWay = false
+    var isEnabled = true
     var onChange: (CGFloat) -> Void
+    /// Instead of `onEnd`, with the distance the finger would still have gone.
+    var onFling: ((CGFloat) -> Void)?
     var onEnd: () -> Void
+
+    private static let page = "page"
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
@@ -177,7 +181,10 @@ struct HorizontalPan: UIGestureRecognizerRepresentable {
 
         /// iOS 26 goes back on a swipe anywhere on the screen; on a row the swipe rates instead.
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-            other is UIPanGestureRecognizer && !(other is UIScreenEdgePanGestureRecognizer) && !(other.view is UIScrollView)
+            // Two of these would otherwise wait for each other.
+            if other.name == HorizontalPan.page { return g.name != HorizontalPan.page }
+            if g.name == HorizontalPan.page, other.delegate is Coordinator { return false }
+            return other is UIPanGestureRecognizer && !(other is UIScreenEdgePanGestureRecognizer) && !(other.view is UIScrollView)
         }
     }
 
@@ -186,14 +193,19 @@ struct HorizontalPan: UIGestureRecognizerRepresentable {
     func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
         let pan = UIPanGestureRecognizer()
         pan.maximumNumberOfTouches = 1
+        if givesWay { pan.name = Self.page }
         pan.delegate = context.coordinator
         return pan
+    }
+
+    func updateUIGestureRecognizer(_ pan: UIPanGestureRecognizer, context: Context) {
+        if pan.isEnabled != isEnabled { pan.isEnabled = isEnabled }
     }
 
     func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
         switch pan.state {
         case .began, .changed: onChange(pan.translation(in: pan.view).x)
-        case .ended: onEnd()
+        case .ended: if let onFling { onFling(pan.velocity(in: pan.view).x * 0.15) } else { onEnd() }
         case .cancelled, .failed: onChange(0)
         default: break
         }

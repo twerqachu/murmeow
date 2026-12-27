@@ -12,9 +12,7 @@ struct MiniPlayer: View {
         if player.isUnderWay, let id = player.recordingID, id != page, let rec = app.recording(id) {
             HStack(spacing: 12) {
                 Button { player.toggle() } label: {
-                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .contentTransition(.symbolEffect(.replace))
+                    PixelIcon(player.isPlaying ? "pause.fill" : "play.fill")
                 }
                 .buttonStyle(RingButtonStyle(size: 34, filled: true))
                 .accessibilityLabel(player.isPlaying ? "Пауза" : "Воспроизвести")
@@ -32,7 +30,7 @@ struct MiniPlayer: View {
                 .accessibilityHint("Открыть запись")
 
                 Button { player.stop() } label: {
-                    Image(systemName: "xmark").font(.system(size: 12, weight: .medium))
+                    PixelIcon("xmark", small: true)
                         .frame(width: 34, height: 34).contentShape(.rect)
                 }
                 .buttonStyle(.plain)

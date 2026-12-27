@@ -28,6 +28,10 @@ struct RecordingDetailView: View {
     @Environment(ProcessingCenter.self) private var processing
     @Environment(\.dismiss) private var dismiss
     @State private var tab: DetailTab = .summary
+    /// The text is being corrected.
+    @State private var editing = false
+    /// The tabs have gone under the bar.
+    @State private var tabsAbove = false
     @State private var showRetranscribe = false
     @State private var showMarkdown = false
     /// A name or date tapped in the text.
@@ -47,9 +51,12 @@ struct RecordingDetailView: View {
         return wordsPerMinute < 25
     }
 
+    private var tabs: [DetailTab] { DetailTab.allCases.filter { $0 != .transcript || !StyleStore.shared.isHidden(.transcript) } }
+
     private var tint: Color { recording.analysis.map { Theme.sentimentColor($0.sentiment.score) } ?? Theme.violet }
 
     var body: some View {
+        ScrollViewReader { scroll in
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 hero
@@ -69,24 +76,29 @@ struct RecordingDetailView: View {
                 ForEach(ReminderStore.shared.upcoming(for: recording.id)) { ReminderRow(reminder: $0) }
                 BranchSection(recording: recording)
                 NotebookShelf(recording: recording) { shelf = $0 }
-                IconTabs(items: DetailTab.allCases.filter { $0 != .transcript || !StyleStore.shared.isHidden(.transcript) },
-                         selection: $tab, symbol: \.symbol, title: \.title)
+                IconTabs(items: tabs, selection: $tab, symbol: \.symbol, title: \.title)
+                    .id("tabs")
+                    .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY < 0 } action: { tabsAbove = $0 }
 
-                Group {
+                TabSwipe(items: tabs, selection: $tab, isLocked: editing) {
                     switch tab {
                     case .summary: SummarySection(recording: recording, tint: tint)
                     case .insights: InsightsSection(recording: recording)
-                    case .transcript: TranscriptSection(recording: recording, tint: tint, showRetranscribe: $showRetranscribe)
+                    case .transcript: TranscriptSection(recording: recording, tint: tint, showRetranscribe: $showRetranscribe, editing: $editing)
                     }
                 }
-                .transition(.opacity)
-                .id(tab)
             }
             .padding(.horizontal, 28)
             .padding(.bottom, 120)
             .pageColumn()
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
+        }
+        // Another tab is read from its beginning.
+        .onChange(of: tab) {
+            editing = false
+            if tabsAbove { scroll.scrollTo("tabs", anchor: .top) }
+        }
         }
         .scrollEdgeEffectStyle(.soft, for: .all)
         .background { AuroraBackground(tint: tint) }
@@ -160,7 +172,7 @@ struct RecordingDetailView: View {
             if let speaker = recording.speaker, recording.source != .typed {
                 Button { app.askingSpeaker = recording } label: {
                     HStack(spacing: 5) {
-                        Image(systemName: speaker == .several ? "person.2" : "person").imageScale(.small)
+                        PixelIcon(speaker == .several ? "person.2" : "person", small: true)
                         Text((speaker == .me ? loc("Мой голос") : speaker.label) + (VoiceStore.shared.isGuessed(recording.id) ? loc(" · узнал сам") : ""))
                     }
                     .font(.subheadline)
@@ -195,8 +207,7 @@ struct RecordingDetailView: View {
             recording.isFavorite.toggle()
             PixelStage.shared.show(recording.isFavorite ? .star : .unstar)
         } label: {
-            Image(systemName: recording.isFavorite ? "star.fill" : "star")
-                .contentTransition(.symbolEffect(.replace))
+            PixelIcon("star", filled: recording.isFavorite)
         }
         .sensoryFeedback(.selection, trigger: recording.isFavorite)
         .accessibilityLabel(recording.isFavorite ? "Убрать из избранного" : "В избранное")
@@ -221,7 +232,7 @@ struct RecordingDetailView: View {
                 Label("Скопировать Markdown", systemImage: "doc.on.doc")
             }
         } label: {
-            Image(systemName: "square.and.arrow.up")
+            PixelIcon("square.and.arrow.up")
         }
         .accessibilityLabel("Поделиться")
     }
@@ -237,7 +248,7 @@ struct RecordingDetailView: View {
             Divider()
             Button(role: .destructive) { confirmDelete = true } label: { Label("Удалить", systemImage: "trash") }
         } label: {
-            Image(systemName: "ellipsis")
+            PixelIcon("ellipsis")
         }
         .accessibilityLabel("Ещё")
     }
@@ -286,8 +297,7 @@ struct MisrecognizedCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "waveform.badge.exclamationmark")
-                    .font(.title2)
+                PixelIcon("exclamationmark.triangle")
                     .foregroundStyle(Theme.amber)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Похоже, речь распознана неверно").font(.headline)
@@ -324,8 +334,7 @@ struct NeedsModelCard: View {
         let download = models.downloads[ModelCatalog.defaultLanguageID]
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "brain")
-                    .font(.title2)
+                PixelIcon("brain.head.profile")
                     .foregroundStyle(Theme.violet)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Нужна языковая модель").font(.headline)
@@ -361,7 +370,7 @@ struct ErrorCard: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.primary).font(.title3)
+            PixelIcon("exclamationmark.triangle")
             Text(message).font(.subheadline)
             Spacer()
             Button("Повторить", action: retry).buttonStyle(.line)
