@@ -42,8 +42,9 @@ enum Backups {
         try copyDatabase(from: root.appending(path: library), to: part.appending(path: library))
         guard let count = recordings(in: part.appending(path: library)) else { throw Failure.unreadable }
         if count == 0, days(in: all).contains(where: { (recordings(in: $0.appending(path: library)) ?? 0) > 0 }) { return }
+        // Not what was agreed on in the sync: an old one would pass changes of others for deletions, and it holds words of notes.
         for f in try fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
-        where ["json", "jsonl"].contains(f.pathExtension) && !f.lastPathComponent.contains(".damaged-") {
+        where ["json", "jsonl"].contains(f.pathExtension) && !f.lastPathComponent.contains(".damaged-") && !f.lastPathComponent.hasPrefix("sync-") {
             try? fm.copyItem(at: f, to: part.appending(path: f.lastPathComponent))
         }
         try fm.moveItem(at: part, to: day)

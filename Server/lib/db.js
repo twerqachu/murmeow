@@ -58,6 +58,31 @@ CREATE TABLE IF NOT EXISTS murmeow.file_parts (
   at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (hash, n)
 );
+-- Pictures in notes, as the app sent them. Those of locked notes are sealed there.
+CREATE TABLE IF NOT EXISTS murmeow.note_pictures (
+  id UUID PRIMARY KEY,
+  data BYTEA NOT NULL
+);
+-- What a device signs in with. The token itself is kept nowhere here, see auth.js.
+CREATE TABLE IF NOT EXISTS murmeow.tokens (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name TEXT NOT NULL,
+  rights TEXT NOT NULL CHECK (rights IN ('full', 'read')),
+  hash TEXT NOT NULL UNIQUE,
+  created TIMESTAMPTZ NOT NULL DEFAULT now(),
+  used TIMESTAMPTZ
+);
+-- What the user opened to others by a link. "data" is sealed with a key that is only in the link, after the #.
+CREATE TABLE IF NOT EXISTS murmeow.shares (
+  id UUID PRIMARY KEY,
+  data BYTEA NOT NULL,
+  proof TEXT,
+  created TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires TIMESTAMPTZ,
+  most INTEGER,
+  views INTEGER NOT NULL DEFAULT 0,
+  wrong INTEGER NOT NULL DEFAULT 0
+);
 `;
 
 let pool, ready;

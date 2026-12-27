@@ -23,7 +23,7 @@ ul { list-style: none; }
 .pill { background: var(--card); padding: 7px 14px; clip-path: var(--cut); font-size: 14px; }
 .pill:hover, .pill[aria-pressed=true], .pill[aria-current=page] { background: var(--ink); color: var(--paper); }
 .pill:focus-visible { outline-offset: -4px; }
-input[type=search], input[type=password] { width: 100%; background: var(--card); border: 0; padding: 10px 14px; clip-path: var(--cut); }
+input[type=search], input[type=password], input[type=text] { width: 100%; background: var(--card); border: 0; padding: 10px 14px; clip-path: var(--cut); }
 input:focus-visible { outline-offset: -3px; }
 
 .gate { min-height: 100dvh; display: grid; place-content: center; padding: 24px; }
@@ -57,6 +57,8 @@ audio { width: 100%; margin-top: 4px; }
 .sheet li { padding: 4px 0; overflow-wrap: anywhere; }
 .dots li { padding-left: 18px; position: relative; }
 .dots li::before { content: ""; position: absolute; left: 2px; top: 14px; width: 6px; height: 6px; background: var(--ink); }
+label.check { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+label.check input { accent-color: var(--ink); }
 label.task { display: flex; gap: 10px; align-items: baseline; cursor: pointer; }
 label.task input { accent-color: var(--ink); flex: none; }
 label.task:has(:checked) span { color: var(--quiet); text-decoration: line-through; }
@@ -68,6 +70,29 @@ label.task:has(:checked) span { color: var(--quiet); text-decoration: line-throu
 .said p { overflow-wrap: anywhere; }
 .said.now p { background: var(--mark); }
 .chapter { white-space: pre-wrap; padding: 6px 0 14px; }
+.note { margin-top: 18px; overflow-wrap: anywhere; }
+.note p, .note blockquote { white-space: pre-wrap; margin: 10px 0; }
+.note .head { font-size: 17px; font-weight: 600; color: var(--ink); margin: 22px 0 8px; }
+.note h2.head { font-size: 21px; }
+.note a { color: inherit; }
+.note pre, .note code, .made code { background: var(--card); font: 13px/1.5 ui-monospace, Menlo, monospace; }
+.note pre { padding: 14px; overflow-x: auto; clip-path: var(--cut); }
+.note code, .made code { padding: 1px 5px; overflow-wrap: anywhere; }
+.note blockquote { border-left: 3px solid var(--ink); padding-left: 16px; color: var(--quiet); }
+.note blockquote.callout { border: 0; background: var(--card); color: var(--ink); padding: 14px; clip-path: var(--cut); }
+.note mark { background: var(--mark); color: inherit; }
+.note hr { border: 0; border-top: 1px solid var(--line); margin: 20px 0; }
+.note .wide { overflow-x: auto; }
+.note table { border-collapse: collapse; margin: 12px 0; font-size: 15px; }
+.note th, .note td { text-align: left; padding: 6px 20px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.item { display: flex; gap: 10px; align-items: baseline; padding: 3px 0; }
+.item input { accent-color: var(--ink); }
+.item .done { color: var(--quiet); text-decoration: line-through; }
+.item[data-level="1"] { padding-left: 20px; } .item[data-level="2"] { padding-left: 40px; } .item[data-level="3"] { padding-left: 60px; }
+.item[data-level="4"] { padding-left: 80px; } .item[data-level="5"] { padding-left: 100px; } .item[data-level="6"] { padding-left: 120px; }
+.line { display: flex; gap: 14px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+.line .quiet { display: block; font-size: 13px; }
+.made p { margin: 10px 0 4px; }
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: var(--paper); padding: 10px 18px; clip-path: var(--cut); font-size: 14px; max-width: 90vw; }
 
 @media (max-width: 760px) {

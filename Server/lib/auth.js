@@ -16,6 +16,9 @@ function same(a, b) {
   return crypto.timingSafeEqual(h(a), h(b));
 }
 
+/** Compares without telling by the time it takes where the difference is. */
+export { same };
+
 export const isKey = (k) => typeof k === "string" && same(k, key());
 
 const sign = (until) => crypto.createHmac("sha256", key()).update(`session:${until}`).digest("hex");
@@ -27,13 +30,25 @@ function cookie(req) {
   }
 }
 
-/** "app" by the key, "web" by the cookie, or null. A new key signs everyone out: the cookie is signed with it. */
-export function who(req) {
-  const bearer = /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1];
-  if (bearer) return isKey(bearer.trim()) ? "app" : null;
+/** A device, or something of the user's own, has a token instead of the key: it can be taken away alone. Only its hash is
+    kept, and the hash is made with the key, so a new key ends every token as well. */
+export const newToken = () => `mt_${crypto.randomBytes(32).toString("base64url")}`;
+export const hashToken = (t) => crypto.createHmac("sha256", key()).update(`token:${t}`).digest("hex");
+
+/** Who asks: `{ kind: "key" | "token" | "web", rights: "full" | "read", id }`, or null. `find` looks a token up by its hash.
+    A new key signs everyone out: the cookie is signed with it. */
+export async function who(req, find) {
+  const bearer = /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1]?.trim();
+  if (bearer) {
+    if (bearer.startsWith("mt_")) {
+      const t = await find(hashToken(bearer));
+      return t ? { kind: "token", rights: t.rights, id: t.id } : null;
+    }
+    return isKey(bearer) ? { kind: "key", rights: "full" } : null;
+  }
   const [until, mark] = (cookie(req) ?? "").split(".");
   if (!until || !mark || !(Number(until) > Date.now()) || !same(mark, sign(until))) return null;
-  return "web";
+  return { kind: "web", rights: "full" };
 }
 
 export function session(req, on) {

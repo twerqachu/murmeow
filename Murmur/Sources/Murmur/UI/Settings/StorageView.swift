@@ -33,7 +33,7 @@ struct StorageView: View {
             } header: {
                 Text("Синхронизация")
             } footer: {
-                Text("Выберите одну и ту же папку на iPhone, iPad и Mac, например в iCloud Drive. Там будут звук, тексты, сводки в Markdown, блокноты и напоминания; всё, что в папке, видно тем, у кого есть к ней доступ. Ответы из «О вас» попадут туда, только если включить это на каждом устройстве.")
+                Text("Выберите одну и ту же папку на iPhone, iPad и Mac, например в iCloud Drive. Там будут звук, тексты, сводки в Markdown, блокноты, напоминания и заметки (закрытые — только зашифрованными); всё, что в папке, видно тем, у кого есть к ней доступ. Ответы из «О вас» попадут туда, только если включить это на каждом устройстве.")
             }
 
             if let client = GoogleAccount.clientID {
@@ -50,7 +50,7 @@ struct StorageView: View {
                 } header: {
                     Text("Google Диск")
                 } footer: {
-                    Text("Войдите в один и тот же аккаунт на всех устройствах. В папке Murmeow на вашем Диске будут звук, тексты, анализ, блокноты и напоминания. Других файлов на Диске Murmeow не видит.")
+                    Text("Войдите в один и тот же аккаунт на всех устройствах. В папке Murmeow на вашем Диске будут звук, тексты, анализ, блокноты, напоминания и заметки (закрытые — только зашифрованными). Других файлов на Диске Murmeow не видит.")
                 }
             }
 
@@ -58,6 +58,7 @@ struct StorageView: View {
                 if let a = server.account {
                     LabeledContent("Адрес") { Text(a.address.absoluteString).textSelection(.enabled) }
                     controls(server)
+                    NavigationLink { AccessView() } label: { Label("Доступ и ссылки", systemImage: "key") }
                     Link(destination: a.address) { Label("Открыть в браузере", systemImage: "arrow.up.right.square") }
                     Button("Отключить") { server.turnOff() }
                 } else {
@@ -67,7 +68,7 @@ struct StorageView: View {
                         .textInputAutocapitalization(.never)
                         .keyboardType(.URL)
                         #endif
-                    SecureField("Ключ", text: $key)
+                    SecureField("Ключ или токен", text: $key)
                         .onSubmit(connect)
                     if let trouble { Label(trouble, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary) }
                     Button(connecting ? "Подключаю…" : "Подключить", action: connect).disabled(connecting || address.isEmpty || key.isEmpty)
@@ -75,7 +76,7 @@ struct StorageView: View {
             } header: {
                 Text("Свой сервер")
             } footer: {
-                Text("Записи хранятся в вашей базе Postgres и открываются в браузере. Подключите один и тот же сервер на всех устройствах. Туда уходят звук, тексты, анализ, блокноты и напоминания. Они не зашифрованы: их прочитает каждый, у кого есть ключ или доступ к базе.")
+                Text("Записи хранятся в вашей базе Postgres и открываются в браузере. Подключите один и тот же сервер на всех устройствах. Туда уходят звук, тексты, анализ, блокноты, напоминания и заметки. Они не зашифрованы: их прочитает каждый, у кого есть ключ или доступ к базе. Закрытые заметки уходят только зашифрованными. Ключ нужен один раз: устройство получит свой токен, который можно отозвать.")
             }
 
             Section {

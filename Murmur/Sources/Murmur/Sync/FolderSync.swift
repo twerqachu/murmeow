@@ -1,6 +1,9 @@
 import Foundation
 import Observation
 import SwiftData
+#if os(iOS)
+import UIKit
+#endif
 
 /// Keeps the library and a folder of the user's choice the same. In iCloud Drive or any other cloud the folder is on
 /// all their devices, so the libraries become one. The same is done with a server of the user's own and
@@ -9,7 +12,8 @@ import SwiftData
 ///     Murmeow/library.json
 ///     Murmeow/Recordings/2026-12-25 14-03 <uuid>/{audio.m4a, note.md, picture.png, recording.json}
 ///     Murmeow/Deleted/<uuid>
-///     Murmeow/{Notebooks,No notebook,Reminders,About you}/<key>.json, see `SyncShelf`
+///     Murmeow/{Notebooks,No notebook,Reminders,Notes,Note locks,About you}/<key>.json, see `SyncShelf`
+///     Murmeow/Note pictures/<uuid>
 ///
 /// `recording.json` is written last: a folder without it is still on its way and is left alone.
 @MainActor
@@ -49,6 +53,8 @@ final class FolderSync {
         /// By shelf and key. Optional, as files written before have none.
         var small: [String: SyncShelf.Known]?
         var buried: Set<String>?
+        /// Pictures of notes that are of no use any longer, and may still lie there.
+        var pictures: Set<UUID>?
     }
     private(set) var isRunning = false
     private(set) var error: String?
@@ -73,18 +79,21 @@ final class FolderSync {
     /// The places take turns: each would add the same new recording.
     private static var line: Task<Void, Never>?
     @ObservationIgnored var shelves: [SyncShelf] = []
+    @ObservationIgnored var pictures: SyncPictures?
     /// Asked for a pass a little after the last change.
     @ObservationIgnored var onTouch: (() -> Void)?
     /// Shelves loaded from an old copy that have been compared with the folder since.
     @ObservationIgnored private var compared: Set<String> = []
     @ObservationIgnored private var touch: Task<Void, Never>?
     private let profileKey: String
+    private let isDrive: Bool
     var takesProfile: Bool { didSet { UserDefaults.standard.set(takesProfile, forKey: profileKey) } }
     private static let key = "sync.folder", serverKey = "sync.server", secret = "sync_server_key", driveKey = "sync.drive", driveSecret = "google_drive_key"
 
     init(root: URL, _ kind: Kind = .folder) {
         self.root = root
         profileKey = kind.names.profile
+        isDrive = if case .drive = kind { true } else { false }
         takesProfile = UserDefaults.standard.bool(forKey: profileKey)
         file = JSONFile(kind.names.file, in: root)
         state = file.load() ?? State()
@@ -149,10 +158,22 @@ final class FolderSync {
         let a = ServerPlace.Account(address: try ServerPlace.address(address), key: key.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !a.key.isEmpty else { throw ServerPlace.Failure.key }
         _ = try await ServerPlace.revision(a)
+        keep(try await ServerPlace.exchange(a, name: Self.deviceName))
+        error = nil
+    }
+
+    private func keep(_ a: ServerPlace.Account) {
         UserDefaults.standard.set(a.address, forKey: Self.serverKey)
         Keychain.save(a.key, for: Self.secret)
         account = a
-        error = nil
+    }
+
+    private static var deviceName: String {
+        #if os(iOS)
+        UIDevice.current.name
+        #else
+        Host.current().localizedName ?? "Mac"
+        #endif
     }
 
     // MARK: The folder
@@ -182,7 +203,9 @@ final class FolderSync {
 
     /// What is in the folder, on the server or in the Drive stays there. Google is not told: it would sign out the other devices as well.
     func turnOff() {
-        if account != nil {
+        if let a = account {
+            // The server forgets this device as well, when it can be reached.
+            if ServerPlace.isToken(a.key) { Task { _ = try? await ServerPlace.ask(a, "DELETE", "token") } }
             UserDefaults.standard.removeObject(forKey: Self.serverKey)
             Keychain.save("", for: Self.secret)
             account = nil
@@ -209,8 +232,27 @@ final class FolderSync {
     /// The same for the small things.
     func deleted(_ shelf: String, _ key: String) {
         for p in partners { p.deleted(shelf, key) }
-        guard isOn, state.small?[Self.name(shelf, key)]?.base != nil else { return }
+        guard isOn, state.small?[Self.name(shelf, key)]?.isAgreed == true else { return }
         state.buried = (state.buried ?? []).union([Self.name(shelf, key)])
+        file.save(state)
+    }
+
+    /// A note was locked: what was agreed on is known from here on only by its print, even where the sync is off now.
+    func veil(_ shelf: String, _ key: String) {
+        for p in partners { p.veil(shelf, key) }
+        let n = Self.name(shelf, key)
+        if let b = state.small?[n]?.base {
+            state.small?[n]?.print = SyncShelf.print(b)
+            state.small?[n]?.base = nil
+            file.save(state)
+        }
+        if isDrive { DrivePlace.forgetPapers(in: root) }
+    }
+
+    func dropped(notePictures all: Set<UUID>) {
+        for p in partners { p.dropped(notePictures: all) }
+        guard isOn, !all.isEmpty else { return }
+        state.pictures = (state.pictures ?? []).union(all)
         file.save(state)
     }
 
@@ -253,6 +295,8 @@ final class FolderSync {
             // Turned off while it waited.
             guard isOn else { return }
             do {
+                // Connected before devices had tokens of their own.
+                if self.place == nil, let a = account, !ServerPlace.isToken(a.key) { keep(try await ServerPlace.exchange(a, name: Self.deviceName)) }
                 let place = try makePlace()
                 error = nil
                 do { try await pass(place, context, busy, allowDeletions, remove) } catch { await place.close(); throw error }
@@ -346,7 +390,48 @@ final class FolderSync {
         }
         try context.save()
         // While the user is being asked, what goes with those recordings waits as well.
-        if heldDeletions == 0 { for s in shelves { await pass(place, s) } }
+        guard heldDeletions == 0 else { return }
+        // A picture goes before the note that shows it, and comes after it.
+        let lying = await send(place)
+        for s in shelves { await pass(place, s) }
+        if let lying { await fetch(place, lying) }
+    }
+
+    /// Which pictures are there; nil when nobody needs to know.
+    private func send(_ place: any SyncPlace) async -> Set<UUID>? {
+        guard let pictures, !pictures.needed().isEmpty || state.pictures?.isEmpty == false || shelves.contains(where: { $0.name == AppModel.noteShelf }) else { return nil }
+        // A server from before there were any is not asked for nothing.
+        var there: Set<UUID> = []
+        do { there = try await place.notePictures() } catch {
+            if !pictures.needed().isEmpty { missed("pictures", error) }
+            return nil
+        }
+        for id in pictures.needed().subtracting(there) {
+            guard let d = try? Data(contentsOf: pictures.file(id)) else { continue }
+            do { try await place.add(notePicture: d, id); there.insert(id) } catch { missed(id, error) }
+        }
+        return there
+    }
+
+    private func fetch(_ place: any SyncPlace, _ there: Set<UUID>) async {
+        guard let pictures else { return }
+        let needed = pictures.needed()
+        var arrived = false
+        for id in needed.intersection(there) where !FileManager.default.fileExists(atPath: pictures.file(id).path) {
+            do {
+                let d = try await place.notePicture(id), to = pictures.file(id)
+                try FileManager.default.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try d.write(to: to, options: .atomic)
+                arrived = true
+            } catch { missed(id, error) }
+        }
+        for id in state.pictures ?? [] {
+            if !pictures.needed().contains(id), there.contains(id) {
+                do { try await place.remove(notePicture: id) } catch { missed(id, error); continue }
+            }
+            state.pictures?.remove(id)
+        }
+        if arrived { pictures.changed() }
     }
 
     private func pass(_ place: any SyncPlace, _ shelf: SyncShelf) async {
@@ -369,7 +454,8 @@ final class FolderSync {
 
         var changed = false
         for key in Set(here.keys).union(there).union(buried) {
-            let n = prefix + key, mine = here[key], base = known[n]?.base
+            guard !shelf.busy(key) else { continue }
+            let n = prefix + key, mine = here[key], agreed = known[n] ?? .init(), base = agreed.base
             do {
                 var paper: SyncShelf.Paper?
                 if there.contains(key) {
@@ -393,7 +479,7 @@ final class FolderSync {
                 }
                 /// nil: changed by the user in the meantime, the next pass takes it.
                 func put(_ d: Data?) -> Bool {
-                    guard shelf.all()[key] == mine else { return false }
+                    guard !shelf.busy(key), shelf.one(key) == mine else { return false }
                     shelf.put(key, d)
                     changed = true
                     return true
@@ -403,7 +489,7 @@ final class FolderSync {
                 func upload(_ d: Data?, _ at: Date) async throws { try await place.write(SyncShelf.Paper(modified: at, value: d), shelf.name, key) }
 
                 if mine == nil, state.buried?.contains(n) == true {
-                    if let theirs, theirs != base { if put(theirs) { agree(theirs); state.buried?.remove(n) }; continue }
+                    if let theirs, !agreed.isBase(theirs) { if put(theirs) { agree(theirs); state.buried?.remove(n) }; continue }
                     if theirs != nil { try await upload(nil, .now) }
                     forget()
                 } else if let mine {
@@ -411,13 +497,13 @@ final class FolderSync {
                     let at = max(known[n]?.seenAt ?? .distantPast, Date(timeIntervalSince1970: 0))
                     if let theirs {
                         if mine == theirs { agree(mine); continue }
-                        if mine == base { if put(theirs) { agree(theirs) }; continue }
-                        if theirs == base { try await upload(mine, at); agree(mine); continue }
+                        if agreed.isBase(mine) { if put(theirs) { agree(theirs) }; continue }
+                        if agreed.isBase(theirs) { try await upload(mine, at); agree(mine); continue }
                         guard let one = shelf.merge(base, mine, theirs, at > paper!.modified) else { continue }
                         if one != mine { guard put(one) else { continue } }
                         if one != theirs { try await upload(one, .now) }
                         agree(one)
-                    } else if paper != nil, mine == base {
+                    } else if paper != nil, agreed.isBase(mine) {
                         if put(nil) { forget() }
                     } else {
                         try await upload(mine, at)
@@ -479,6 +565,7 @@ extension AppModel {
     func sync(_ s: FolderSync, allowDeletions: Bool = false) {
         guard libraryError == nil, s.isOn else { return }
         s.shelves = shelves(profile: s.takesProfile)
+        s.pictures = NotesStore.shared.syncPictures
         Task {
             await s.run(context, busy: { [processing] in processing.stage(for: $0) != nil }, allowDeletions: allowDeletions) { [weak self] in self?.delete($0) }
         }

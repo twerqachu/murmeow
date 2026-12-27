@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import zlib from "node:zlib";
 import { promisify } from "node:util";
 import { db, tx } from "./db.js";
-import { isKey, session, who } from "./auth.js";
+import { hashToken, isKey, newToken, same, session, who } from "./auth.js";
 import { change, columns, fold, open, toISO, unpack } from "./record.js";
 
 /** Files are kept in parts of this size, each a request of its own: Vercel takes no more than 4.5 MB at once. */
@@ -171,6 +171,116 @@ const app = {
   },
 };
 
+Object.assign(app, {
+  /** For the page: the plain notes, and how many locked ones there are. */
+  async "GET notes"(req, res) {
+    const { rows } = await (await db()).query("SELECT paper FROM murmeow.papers WHERE shelf = 'Notes'");
+    const notes = rows.map((r) => unpack(JSON.parse(r.paper).value)).filter(Boolean);
+    await send(req, res, {
+      locked: notes.filter((n) => n.sealed).length,
+      notes: notes.filter((n) => !n.sealed && n.text).map((n) => ({ id: n.id.toLowerCase(), title: n.text.title, body: n.text.body, folder: n.folder ?? "", pinned: !!n.pinned, modified: toISO(n.modified) })),
+    });
+  },
+
+  async "GET pictures"(req, res) { await send(req, res, (await (await db()).query("SELECT id FROM murmeow.note_pictures")).rows.map((r) => r.id)); },
+  async "GET picture"(req, res, q) {
+    const { rows } = await (await db()).query("SELECT data FROM murmeow.note_pictures WHERE id = $1", [id(q)]);
+    if (!rows.length) refuse(404, "Not found");
+    // Never anything a browser would run: the bytes are the user's, but so is this address.
+    res.setHeader("Content-Type", rows[0].data.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])) ? "image/jpeg" : "application/octet-stream");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Length", rows[0].data.length);
+    res.end(rows[0].data);
+  },
+  async "PUT picture"(req, res, q) {
+    const p = id(q), data = await body(req, PART);
+    if (!data.length) refuse(400, "Empty picture");
+    // A picture never changes: another one has another name.
+    await (await db()).query("INSERT INTO murmeow.note_pictures (id, data) VALUES ($1, $2) ON CONFLICT DO NOTHING", [p, data]);
+    await send(req, res, {});
+  },
+  async "DELETE picture"(req, res, q) {
+    await (await db()).query("DELETE FROM murmeow.note_pictures WHERE id = $1", [id(q)]);
+    await send(req, res, {});
+  },
+
+  // MARK: Tokens
+
+  async "GET tokens"(req, res, q, me) {
+    const { rows } = await (await db()).query("SELECT id, name, rights, created, used FROM murmeow.tokens ORDER BY created");
+    await send(req, res, rows.map((r) => ({ ...r, mine: r.id === me.id })));
+  },
+  /** Only for the key itself or the page: a token cannot make others. */
+  async "POST token"(req, res, q, me) {
+    if (me.kind === "token") refuse(403, "A token cannot make tokens");
+    const { name, rights } = await json(req);
+    if (typeof name !== "string" || !name.trim() || !["full", "read"].includes(rights)) refuse(400, "Bad token");
+    const token = newToken();
+    const { rows } = await (await db()).query("INSERT INTO murmeow.tokens (name, rights, hash) VALUES ($1, $2, $3) RETURNING id", [name.replaceAll("\0", "").trim().slice(0, 100), rights, hashToken(token)]);
+    await send(req, res, { id: rows[0].id, token });
+  },
+  async "DELETE token"(req, res, q, me) {
+    // Without a name it is the device itself that leaves.
+    await (await db()).query("DELETE FROM murmeow.tokens WHERE id = $1", [q.has("id") ? id(q) : me.id ?? refuse(400, "Bad id")]);
+    await send(req, res, {});
+  },
+
+  // MARK: Links
+
+  async "GET shares"(req, res) {
+    const p = await db();
+    await p.query(`DELETE FROM murmeow.shares WHERE NOT (${alive})`);
+    const { rows } = await p.query("SELECT id, created, expires, most, views, proof IS NOT NULL AS password FROM murmeow.shares ORDER BY created DESC");
+    await send(req, res, rows);
+  },
+  async "PUT share"(req, res, q) {
+    const s = id(q), { data, expires = null, most = null, proof = null } = await json(req);
+    const bytes = typeof data === "string" ? Buffer.from(data, "base64") : refuse(400, "Bad link");
+    if (!bytes.length || bytes.length > PART) refuse(bytes.length ? 413 : 400, "Bad size");
+    if ((expires !== null && !(Number.isFinite(expires) && expires * 1000 > Date.now())) || (most !== null && !(Number.isInteger(most) && most > 0 && most <= 1e6)) || (proof !== null && !HASH.test(proof))) refuse(400, "Bad link");
+    const { rowCount } = await (await db()).query("INSERT INTO murmeow.shares (id, data, expires, most, proof) VALUES ($1, $2, to_timestamp($3), $4, $5) ON CONFLICT DO NOTHING", [s, bytes, expires, most, proof && sha(proof)]);
+    if (!rowCount) refuse(409, "There is one already");
+    await send(req, res, {});
+  },
+  async "DELETE share"(req, res, q) {
+    await (await db()).query("DELETE FROM murmeow.shares WHERE id = $1", [id(q)]);
+    await send(req, res, {});
+  },
+});
+
+const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
+/** So many wrong passwords, and the link is closed for good. */
+const WRONG = 20;
+const alive = `(expires IS NULL OR expires > now()) AND (most IS NULL OR views < most) AND wrong < ${WRONG}`;
+
+/** The one thing anybody may ask for. What is missing, too old or used up looks the same from outside. A plain visit to
+    the address counts nothing, as programs that make previews of links come too. */
+async function openShare(req, res, q) {
+  const s = id(q), proof = (await json(req)).proof ?? null;
+  // The row is held while it is looked at, or guesses made at once would be counted as one.
+  const data = await tx(async (c) => {
+    const { rows } = await c.query(`SELECT data, proof FROM murmeow.shares WHERE id = $1 AND ${alive} FOR UPDATE`, [s]);
+    if (!rows.length) return null;
+    if (rows[0].proof) {
+      if (typeof proof !== "string") return "password";
+      if (!same(rows[0].proof, sha(proof))) { await c.query("UPDATE murmeow.shares SET wrong = wrong + 1 WHERE id = $1", [s]); return "wrong"; }
+    }
+    await c.query("UPDATE murmeow.shares SET views = views + 1, wrong = 0 WHERE id = $1", [s]);
+    // Nothing is left of what will not be shown again.
+    await c.query("DELETE FROM murmeow.shares WHERE id = $1 AND most IS NOT NULL AND views >= most", [s]);
+    return rows[0].data;
+  });
+  if (!data) refuse(404, "Not found");
+  if (typeof data === "string") return await send(req, res, { error: data }, 403);
+  await send(req, res, { data: data.toString("base64") });
+}
+
+async function findToken(hash) {
+  const p = await db(), { rows } = await p.query("SELECT id, rights, used < now() - interval '1 minute' OR used IS NULL AS stale FROM murmeow.tokens WHERE hash = $1", [hash]);
+  if (rows[0]?.stale) await p.query("UPDATE murmeow.tokens SET used = now() WHERE id = $1", [rows[0].id]);
+  return rows[0];
+}
+
 /** Sound and pictures, for both. */
 async function file(req, res, q) {
   const rid = id(q), kind = q.get("kind"), p = await db();
@@ -258,13 +368,15 @@ export default async function handler(req, res) {
       res.setHeader("Set-Cookie", session(req, true));
       return await send(req, res, {});
     }
-    const w = who(req) ?? refuse(401, "Sign in first");
+    if (name === "POST open") return await openShare(req, res, url.searchParams);
+    const w = (await who(req, findToken)) ?? refuse(401, "Sign in first");
+    if (w.rights === "read" && !["GET", "HEAD"].includes(req.method)) refuse(403, "This token may only read");
     // Another site can make a browser send the cookie at most without this header.
-    if (w === "web" && !["GET", "HEAD"].includes(req.method) && req.headers["x-murmeow"] !== "1") refuse(403, "Not from the page");
+    if (w.kind === "web" && !["GET", "HEAD"].includes(req.method) && req.headers["x-murmeow"] !== "1") refuse(403, "Not from the page");
     if (name === "POST logout") { res.setHeader("Set-Cookie", session(req, false)); return await send(req, res, {}); }
     if (route === "file" && ["GET", "HEAD"].includes(req.method)) return await file(req, res, url.searchParams);
     const table = Object.hasOwn(web, name) ? web : Object.hasOwn(app, name) ? app : refuse(404, "Not found");
-    await table[name](req, res, url.searchParams);
+    await table[name](req, res, url.searchParams, w);
   } catch (e) {
     if (!e.status) console.error(req.method, req.url.split("?")[0], e);
     if (res.headersSent) return res.destroy();

@@ -55,6 +55,10 @@ struct SettingsView: View {
             }
 
             Section {
+                NavigationLink { VaultSettings() } label: { Label("Закрытые заметки", systemImage: "lock") }
+            }
+
+            Section {
                 NavigationLink { ModelsView() } label: {
                     Label("Модели", systemImage: "cpu")
                 }
@@ -200,6 +204,21 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
         .background { AuroraBackground(tint: Theme.indigo) }
+        #if os(iOS)
+        .navigationTitle("Профиль и настройки")
+        .navigationBarTitleDisplayMode(.inline)
+        #else
         .navigationTitle("Настройки")
+        #endif
     }
 }
+
+#if os(iOS)
+/// At the top of every tab: who the user is, and the settings.
+struct ProfileButton: View {
+    var body: some View {
+        NavigationLink { SettingsView() } label: { Image(systemName: "person") }
+            .accessibilityLabel("Профиль и настройки")
+    }
+}
+#endif

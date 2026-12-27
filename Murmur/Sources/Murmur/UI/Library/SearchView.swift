@@ -29,13 +29,27 @@ struct SearchView: View {
 
     private var narrowed: Bool { !facets.isEmpty || !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
+    /// Notes answer the words typed even while there are no recordings.
+    private var hasNotes: Bool {
+        #if os(iOS)
+        facets.isEmpty && !FoundNotes.all(query).isEmpty
+        #else
+        false
+        #endif
+    }
+
     var body: some View {
         let index = LibraryIndex(digests, query: query, facets: facets)
         let style = StyleStore.shared
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
-                    if recordings.isEmpty {
+                    #if os(iOS)
+                    if facets.isEmpty { FoundNotes(query: query) }
+                    #endif
+                    if recordings.isEmpty, hasNotes {
+                        EmptyView()
+                    } else if recordings.isEmpty {
                         CatNotice("Пока пусто",
                                                description: Text("Здесь появятся люди, метки и даты из ваших записей"))
                             .padding(.top, 60)
@@ -75,6 +89,10 @@ struct SearchView: View {
             .background { AuroraBackground() }
             .navigationTitle("Поиск")
             .searchable(text: $query, prompt: "Слова, люди, метки…")
+            #if os(iOS)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { ProfileButton() } }
+            .navigationDestination(for: NoteRef.self) { NoteView(ref: $0) }
+            #endif
             .navigationDestination(for: PersonRef.self) { PersonView(ref: $0) }
             .navigationDestination(item: $opened) { EntityPage(ref: $0) }
             .navigationDestination(for: UUID.self) { id in

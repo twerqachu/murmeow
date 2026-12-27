@@ -1,21 +1,5 @@
-const ru = navigator.language.toLowerCase().startsWith("ru");
-const locale = navigator.language;
-/** Both languages next to each other: there are too few words for files. */
-const t = (en, r) => (ru ? r : en);
-document.documentElement.lang = ru ? "ru" : "en";
-
-/** Text goes in only as text: what was said in a recording never becomes markup. */
-function el(tag, props = {}, ...inside) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (v == null || v === false) continue;
-    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
-    else if (k in e && typeof v !== "string") e[k] = v;
-    else e.setAttribute(k, v === true ? "" : v);
-  }
-  e.append(...inside.flat(Infinity).filter((x) => x != null && x !== false));
-  return e;
-}
+import { el, locale, t } from "./dom.js";
+import { markdown } from "./markdown.js";
 
 async function api(method, path, body) {
   let r;
@@ -46,7 +30,7 @@ const clock = (s) => {
 const when = (d, o = { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) => new Intl.DateTimeFormat(locale, o).format(new Date(d));
 const day = (d) => when(d, { day: "numeric", month: "long", year: "numeric" });
 
-const state = { tab: "recordings", query: "", recordings: [], shelves: { notebooks: [], reminders: [] }, revision: -1, open: null, signed: false };
+const state = { tab: "recordings", query: "", recordings: [], shelves: { notebooks: [], reminders: [] }, notes: { locked: 0, notes: [] }, revision: -1, open: null, signed: false };
 let ui, asked = 0;
 
 function gate() {
@@ -72,7 +56,7 @@ function frame() {
   let typing;
   const search = el("input", {
     type: "search", placeholder: t("Search", "Поиск"), "aria-label": t("Search", "Поиск"),
-    oninput: () => { clearTimeout(typing); typing = setTimeout(() => { state.query = search.value; state.tab = "recordings"; attempt(load); }, 200); },
+    oninput: () => { clearTimeout(typing); typing = setTimeout(() => { state.query = search.value; if (state.tab !== "notes") state.tab = "recordings"; attempt(load); }, 200); },
   });
   ui = {
     list: el("div", { class: "list" }), page: el("main", { class: "page" }),
@@ -80,17 +64,18 @@ function frame() {
   };
   ui.app.append(el("nav", { class: "side" }, el("div", { class: "top" },
     el("div", { class: "brand" }, el("img", { src: "/icon.svg", alt: "" }), "Murmeow",
+      el("button", { class: "quiet", onclick: () => { location.hash = "access"; } }, t("Access", "Доступ")),
       el("button", { class: "quiet", onclick: () => attempt(async () => { await api("POST", "logout"); gate(); }) }, t("Sign out", "Выйти"))),
-    search, el("div", { class: "tabs" }, tab("recordings", t("Recordings", "Записи")), tab("notebooks", t("Notebooks", "Блокноты")), tab("reminders", t("Reminders", "Напоминания")))), ui.list), ui.page);
+    search, el("div", { class: "tabs" }, tab("recordings", t("Recordings", "Записи")), tab("notebooks", t("Notebooks", "Блокноты")), tab("reminders", t("Reminders", "Напоминания")), tab("notes", t("Notes", "Заметки")))), ui.list), ui.page);
   document.body.replaceChildren(ui.app);
 }
 
 /** Only the answer to the last question counts. */
 async function load() {
   const n = ++asked;
-  const [r, s] = await Promise.all([api("GET", `recordings?q=${encodeURIComponent(state.query)}`), api("GET", "shelves")]);
+  const [r, s, notes] = await Promise.all([api("GET", `recordings?q=${encodeURIComponent(state.query)}`), api("GET", "shelves"), api("GET", "notes")]);
   if (n !== asked) return;
-  Object.assign(state, { recordings: r.recordings, revision: r.revision, shelves: s });
+  Object.assign(state, { recordings: r.recordings, revision: r.revision, shelves: s, notes });
   list();
 }
 
@@ -114,6 +99,15 @@ function list() {
       out.push(el("button", { class: "row", onclick: () => { location.hash = `book-${n.id}`; } }, el("b", {}, n.name), el("span", { class: "quiet" }, t(`Recordings: ${n.entries.length}`, `Записей: ${n.entries.length}`))));
     }
     if (!out.length) out.push(empty(t("No notebooks", "Блокнотов нет")));
+  } else if (state.tab === "notes") {
+    const words = state.query.toLowerCase().split(/\s+/).filter(Boolean);
+    for (const n of state.notes.notes.toSorted((a, b) => b.pinned - a.pinned || b.modified.localeCompare(a.modified))) {
+      const all = `${n.title}\n${n.body}\n${n.folder}`.toLowerCase();
+      if (!words.every((w) => all.includes(w))) continue;
+      out.push(el("button", { class: "row", onclick: () => { location.hash = `note-${n.id}`; } }, el("b", {}, (n.pinned ? "★ " : "") + (n.title || t("Untitled", "Без названия"))), el("span", { class: "quiet" }, [when(n.modified), n.folder].filter(Boolean).join(" · "))));
+    }
+    if (!out.length) out.push(empty(state.query ? t("Nothing found", "Ничего не нашлось") : t("No notes", "Заметок нет")));
+    if (state.notes.locked) out.push(empty(t(`Locked notes: ${state.notes.locked}. They open only in Murmeow, the server cannot read them.`, `Закрытых заметок: ${state.notes.locked}. Они открываются только в Murmeow, сервер прочитать их не может.`)));
   } else {
     for (const r of state.shelves.reminders.toSorted((a, b) => a.done - b.done || a.at.localeCompare(b.at))) {
       out.push(el("button", { class: "row", onclick: () => { location.hash = r.recording; } }, el("b", {}, (r.done ? "✓ " : "") + r.text), el("span", { class: "quiet" }, [when(r.at), r.who].filter(Boolean).join(" · "))));
@@ -131,6 +125,8 @@ async function route() {
   const h = location.hash.slice(1);
   ui.app.classList.toggle("reading", !!h);
   if (h.startsWith("book-")) return book(h.slice(5));
+  if (h.startsWith("note-")) return note(h.slice(5));
+  if (h === "access") return attempt(access);
   if (!h) { state.open = null; ui.page.replaceChildren(el("p", { class: "empty" }, t("Choose a recording", "Выберите запись"))); return list(); }
   try {
     const r = await api("GET", `recording?id=${encodeURIComponent(h)}`);
@@ -140,6 +136,50 @@ async function route() {
     state.open = null;
     ui.page.replaceChildren(el("div", { class: "sheet" }, back(), el("p", { class: "empty" }, e.status === 404 ? t("This recording is not here", "Такой записи здесь нет") : e.message)));
   }
+}
+
+function note(id) {
+  state.open = null;
+  const n = state.notes.notes.find((x) => x.id === id);
+  if (!n) { location.hash = ""; return; }
+  const find = (name) => state.notes.notes.find((x) => x.title.trim().toLowerCase() === name.toLowerCase());
+  ui.page.replaceChildren(el("article", { class: "sheet" }, back(), n.folder ? el("p", { class: "quiet" }, n.folder) : null, el("h1", {}, n.title || t("Untitled", "Без названия")),
+    el("p", { class: "quiet" }, when(n.modified, { dateStyle: "long", timeStyle: "short" })),
+    markdown(n.body, { picture: (p) => `/api/picture?id=${p}`, link: (name) => { const to = find(name); return to && `#note-${to.id}`; } })));
+  scrollTo(0, 0);
+  list();
+}
+
+/** Who may ask the server, and what is open to others. */
+async function access() {
+  state.open = null;
+  const [tokens, shares] = await Promise.all([api("GET", "tokens"), api("GET", "shares")]);
+  if (location.hash !== "#access") return;
+  const drop = (path, question) => () => confirm(question) && attempt(async () => { await api("DELETE", path); await access(); });
+  const name = el("input", { type: "text", required: true, maxLength: 100, placeholder: t("What it is for", "Для чего"), "aria-label": t("Name", "Название") });
+  const read = el("input", { type: "checkbox", checked: true }), made = el("div", { role: "status" });
+  const form = el("form", {
+    class: "tools", onsubmit: (e) => {
+      e.preventDefault();
+      attempt(async () => {
+        const { token } = await api("POST", "token", { name: name.value, rights: read.checked ? "read" : "full" });
+        await access();
+        document.querySelector(".made").replaceChildren(el("p", {}, t("Copy it now: it will not be shown again.", "Скопируйте сейчас: больше он не покажется.")), el("code", {}, token));
+      });
+    },
+  }, name, el("label", { class: "check" }, read, el("span", {}, t("Read only", "Только чтение"))), el("button", { class: "pill" }, t("New token", "Новый токен")));
+  made.className = "made";
+  const line = (title, about, button) => el("li", { class: "line" }, el("div", {}, el("b", {}, title), el("span", { class: "quiet" }, about)), button);
+  ui.page.replaceChildren(el("article", { class: "sheet" }, back(), el("h1", {}, t("Access", "Доступ")),
+    el("p", { class: "quiet" }, t("Nothing here opens without the key or a token, except the links below.", "Без ключа или токена здесь не открывается ничего, кроме ссылок ниже.")),
+    el("h2", {}, t("Devices and tokens", "Устройства и токены")),
+    el("ul", {}, tokens.map((k) => line(k.name, [k.rights === "read" ? t("read only", "только чтение") : t("full access", "полный доступ"), k.used ? t(`last seen ${when(k.used)}`, `был ${when(k.used)}`) : t("not used yet", "ещё не использован")].join(" · "),
+      el("button", { class: "pill", onclick: drop(`token?id=${k.id}`, t(`Revoke “${k.name}”?`, `Отозвать «${k.name}»?`)) }, t("Revoke", "Отозвать"))))),
+    form, made,
+    el("h2", {}, t("Open links", "Открытые ссылки")),
+    shares.length ? el("ul", {}, shares.map((s) => line(t(`Made ${when(s.created)}`, `Создана ${when(s.created)}`), [s.most ? t(`opened ${s.views} of ${s.most}`, `открыта ${s.views} из ${s.most}`) : t(`opened: ${s.views}`, `открыта раз: ${s.views}`), s.expires && t(`until ${when(s.expires)}`, `до ${when(s.expires)}`), s.password && t("password", "с паролем")].filter(Boolean).join(" · "),
+      el("button", { class: "pill", onclick: drop(`share?id=${s.id}`, t("Close this link?", "Закрыть ссылку?")) }, t("Close", "Закрыть"))))) : el("p", { class: "quiet" }, t("None. A note is opened to others in Murmeow, in the menu of the note.", "Нет. Открыть заметку другим можно в Murmeow, в меню заметки."))));
+  list();
 }
 
 function book(id) {

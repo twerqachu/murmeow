@@ -58,6 +58,7 @@ targets:
         # A server at home may have no certificate. Everything else must be https.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        NSFaceIDUsageDescription: Murmeow opens your locked notes with Face ID.
         NSSpeechRecognitionUsageDescription: Murmeow turns speech into text.
         UIBackgroundModes: [audio]
         NSSupportsLiveActivities: true

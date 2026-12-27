@@ -133,3 +133,85 @@ test("papers keep their versions", async () => {
   assert.deepEqual(await (await call("GET", "papers?shelf=Notebooks")).json(), [{ key: "K", version, paper }]);
   assert.equal((await (await call("GET", "shelves")).json()).notebooks[0].name, "Trip");
 });
+
+test("a device has a token of its own, which can be taken away", async () => {
+  const made = await (await call("POST", "token", { name: "iPhone", rights: "full" })).json();
+  const as = (token, method, path, body, h = {}) => fetch(base + path, { method, headers: { Authorization: `Bearer ${token}`, ...h }, body: body && JSON.stringify(body) });
+  assert.match(made.token, /^mt_/);
+  assert.equal((await as(made.token, "GET", "look")).status, 200);
+  assert.equal((await as(made.token, "POST", "token", { name: "x", rights: "full" })).status, 403);
+  const reader = await (await call("POST", "token", { name: "script", rights: "read" })).json(), id = crypto.randomUUID();
+  assert.equal((await as(reader.token, "GET", "recordings")).status, 200);
+  assert.equal((await as(reader.token, "PUT", `record?id=${id}`, record(id, "x"), { "X-Seen": "0" })).status, 403);
+  assert.equal((await as(reader.token, "DELETE", `token?id=${made.id}`)).status, 403);
+  const all = await (await as(made.token, "GET", "tokens")).json();
+  assert.deepEqual(all.map((t) => [t.name, t.rights, t.mine]), [["iPhone", "full", true], ["script", "read", false]]);
+  assert.ok(!JSON.stringify(all).includes(made.token));
+  assert.equal((await (await db()).query("SELECT 1 FROM murmeow.tokens WHERE hash = $1", [made.token])).rowCount, 0);
+  await call("DELETE", `token?id=${made.id}`);
+  assert.equal((await as(made.token, "GET", "look")).status, 401);
+  assert.equal((await as(reader.token, "GET", "look")).status, 200);
+  process.env.MURMEOW_KEY = "another-key-that-is-long-enough-too";
+  assert.equal((await as(reader.token, "GET", "look")).status, 401);
+  process.env.MURMEOW_KEY = KEY;
+});
+
+const share = (id, more = {}) => call("PUT", `share?id=${id}`, { data: Buffer.from("sealed").toString("base64"), ...more });
+const visit = (id, body = {}) => fetch(base + `open?id=${id}`, { method: "POST", body: JSON.stringify(body) });
+
+test("a link opens one thing to anybody, as often as was said", async () => {
+  const id = crypto.randomUUID();
+  assert.equal((await fetch(base + `share?id=${id}`, { method: "PUT", body: "{}" })).status, 401);
+  assert.equal((await visit(id)).status, 404);
+  assert.equal((await share(id, { most: 2 })).status, 200);
+  assert.equal((await visit(id)).status, 200);
+  assert.equal((await (await call("GET", "shares")).json()).find((s) => s.id === id).views, 1);
+  const both = await Promise.all([visit(id), visit(id), visit(id)]);
+  assert.equal(both.filter((r) => r.status === 200).length, 1);
+  assert.equal((await visit(id)).status, 404);
+  assert.equal((await (await db()).query("SELECT 1 FROM murmeow.shares WHERE id = $1", [id])).rowCount, 0);
+});
+
+test("a link ends in time, or when it is taken back", async () => {
+  const id = crypto.randomUUID(), now = Date.now() / 1000;
+  assert.equal((await share(id, { expires: now - 1 })).status, 400);
+  await share(id, { expires: now + 3600 });
+  assert.equal((await visit(id)).status, 200);
+  await (await db()).query("UPDATE murmeow.shares SET expires = now() - interval '1 second' WHERE id = $1", [id]);
+  assert.equal((await visit(id)).status, 404);
+  assert.ok(!(await (await call("GET", "shares")).json()).some((s) => s.id === id));
+  await share(id);
+  await call("DELETE", `share?id=${id}`);
+  assert.equal((await visit(id)).status, 404);
+});
+
+test("a password is asked for, and cannot be guessed for long", async () => {
+  const id = crypto.randomUUID(), proof = "a".repeat(64);
+  await share(id, { proof, most: 5 });
+  assert.deepEqual(await (await visit(id)).json(), { error: "password" });
+  assert.deepEqual(await (await visit(id, { proof: "b".repeat(64) })).json(), { error: "wrong" });
+  assert.equal(Buffer.from((await (await visit(id, { proof })).json()).data, "base64").toString(), "sealed");
+  assert.equal((await (await call("GET", "shares")).json()).find((s) => s.id === id).views, 1);
+  await Promise.all(Array.from({ length: 25 }, () => visit(id, { proof: "c".repeat(64) })));
+  assert.equal((await visit(id, { proof })).status, 404);
+});
+
+test("the page gets plain notes, and of locked ones only how many", async () => {
+  const paper = (n) => ({ version: 1, modified: 5, value: b64(n) }), a = crypto.randomUUID().toUpperCase(), b = crypto.randomUUID().toUpperCase();
+  await call("PUT", `paper?shelf=Notes&key=${a}`, paper({ id: a, modified: 5, folder: "Home", text: { title: "Plan", body: "- [ ] x" } }), { "X-Seen": "0" });
+  await call("PUT", `paper?shelf=Notes&key=${b}`, paper({ id: b, modified: 5, folder: "", sealed: "AAAA" }), { "X-Seen": "0" });
+  const r = await (await call("GET", "notes")).json();
+  assert.equal(r.locked, 1);
+  assert.deepEqual(r.notes.map((n) => [n.id, n.title, n.folder]), [[a.toLowerCase(), "Plan", "Home"]]);
+});
+
+test("pictures of notes come and go", async () => {
+  const id = crypto.randomUUID(), data = Buffer.from([0xff, 0xd8, 0xff, 1, 2]);
+  await call("PUT", `picture?id=${id}`, data);
+  assert.deepEqual(await (await call("GET", "pictures")).json(), [id]);
+  const r = await call("GET", `picture?id=${id}`);
+  assert.equal(r.headers.get("content-type"), "image/jpeg");
+  assert.ok(Buffer.from(await r.arrayBuffer()).equals(data));
+  await call("DELETE", `picture?id=${id}`);
+  assert.equal((await call("GET", `picture?id=${id}`)).status, 404);
+});

@@ -89,12 +89,15 @@ struct SyncShelf {
     let put: (String, Data?) -> Void
     /// After something was put here.
     let changed: () -> Void
+    let one: (String) -> Data?
+    /// The user is at it right now: it waits for the next pass.
+    let busy: (String) -> Bool
     /// Whether what is here is only an older copy, or cannot be opened at all.
     let health: () -> Health
 
     enum Health { case good, old, locked }
 
-    init<V: Codable & Equatable>(_ name: String, health: @escaping () -> Health = { .good }, all: @escaping () -> [String: V],
+    init<V: Codable & Equatable>(_ name: String, health: @escaping () -> Health = { .good }, all: @escaping () -> [String: V], one: ((String) -> V?)? = nil, busy: @escaping (String) -> Bool = { _ in false },
                                  merge: @escaping (V?, V, V, Bool) -> V, put: @escaping (String, V?) -> Void, changed: @escaping () -> Void = {}) {
         func write(_ v: V) -> Data? {
             let e = JSONEncoder()
@@ -104,6 +107,8 @@ struct SyncShelf {
         func read(_ d: Data) -> V? { try? JSONDecoder().decode(V.self, from: d) }
         self.name = name
         self.all = { all().compactMapValues(write) }
+        self.one = { k in (one.map { $0(k) } ?? all()[k]).flatMap(write) }
+        self.busy = busy
         self.merge = { b, m, t, later in
             guard let m = read(m), let t = read(t) else { return nil }
             return write(merge(b.flatMap(read), m, t, later))
@@ -120,17 +125,24 @@ struct SyncShelf {
     /// What lies in the folder. Without a value it was deleted by the user.
     struct Paper: Codable, Sendable { var version = 1; var modified: Date; var value: Data? }
 
-    struct Known: Codable { var base: Data?; var seen: String?; var seenAt: Date? }
+    struct Known: Codable {
+        var base: Data?; var seen: String?; var seenAt: Date?
+        /// Instead of `base`, when its words must not lie here any longer.
+        var print: String?
 
-    static func print(_ d: Data) -> String { SHA256.hash(data: d).map { String(format: "%02x", $0) }.joined() }
+        var isAgreed: Bool { base != nil || print != nil }
+        func isBase(_ d: Data?) -> Bool { d.map { d in base.map { $0 == d } ?? (print == SyncShelf.print(d)) } ?? false }
+    }
+
+    nonisolated static func print(_ d: Data) -> String { SHA256.hash(data: d).map { String(format: "%02x", $0) }.joined() }
 }
 
 extension AppModel {
-    static let notebookShelf = "Notebooks", placeShelf = "No notebook", reminderShelf = "Reminders", profileShelf = "About you"
+    static let notebookShelf = "Notebooks", placeShelf = "No notebook", reminderShelf = "Reminders", noteShelf = "Notes", lockShelf = "Note locks", profileShelf = "About you"
 
     /// "About you" only when the user has asked for it: the rest is about recordings, this is about them.
     func shelves(profile: Bool) -> [SyncShelf] {
-        let books = NotebookStore.shared, reminding = ReminderStore.shared, me = ProfileStore.shared
+        let books = NotebookStore.shared, reminding = ReminderStore.shared, notes = NotesStore.shared, me = ProfileStore.shared
         var out = [
             SyncShelf(Self.notebookShelf, health: { books.health },
                       all: { Dictionary(books.notebooks.map { ($0.id.uuidString, $0) }) { a, _ in a } },
@@ -145,7 +157,7 @@ extension AppModel {
                       merge: { Reminder.merged($0, $1, $2, mineIsLater: $3) },
                       put: { k, r in if let id = UUID(uuidString: k) { reminding.adopt(r ?? [], for: id) } },
                       changed: { [weak self] in self?.reminders.sync() }),
-        ]
+        ] + notes.shelves
         if profile {
             out.append(SyncShelf(Self.profileShelf, health: { me.health }, all: { me.profile.isEmpty ? [:] : ["me": me.profile] },
                                  merge: { UserProfile.merged($0, $1, $2, mineIsLater: $3) }, put: { _, p in me.save(p ?? UserProfile(), told: false) },

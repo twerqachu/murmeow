@@ -2,7 +2,7 @@ import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum AppTab: Hashable { case library, notebooks, settings, search, add }
+enum AppTab: Hashable { case library, notebooks, notes, settings, search, add }
 
 struct RootView: View {
     @Environment(AppModel.self) private var app
@@ -28,9 +28,19 @@ struct RootView: View {
             Tab("Поиск", systemImage: "magnifyingglass", value: AppTab.search) {
                 SearchView(query: $searchText).withMiniPlayer()
             }
+            #if os(iOS)
+            // The settings are behind the person at the top of every tab, see `ProfileButton`.
+            Tab("Заметки", systemImage: "note.text", value: AppTab.notes) {
+                NotesView().withMiniPlayer()
+            }
+            #else
+            Tab("Заметки", systemImage: "note.text", value: AppTab.notes) {
+                NotesView().withMiniPlayer()
+            }
             Tab("Настройки", systemImage: "gearshape", value: AppTab.settings) {
                 NavigationStack { SettingsView() }.withMiniPlayer()
             }
+            #endif
             #if os(iOS)
             // The search role is what gives a tab the separate round slot.
             Tab("Записать", systemImage: "plus", value: AppTab.add, role: .search) {
@@ -53,8 +63,11 @@ struct RootView: View {
         #if DEBUG
         .onChange(of: app.debugTab) { _, t in
             switch t {
+            #if os(macOS)
             case "models": tab = .settings
             case "settings": tab = .settings
+            #endif
+            case "notes": tab = .notes
             case "search": tab = .search
             case "notebooks": tab = .notebooks
             case "library": tab = .library
@@ -63,8 +76,11 @@ struct RootView: View {
         }
         .task {
             switch UserDefaults.standard.string(forKey: "MurmurStartTab") {
+            #if os(macOS)
             case "models": tab = .settings
             case "settings": tab = .settings
+            #endif
+            case "notes": tab = .notes
             case "search": tab = .search
             case "notebooks": tab = .notebooks
             default: break
@@ -112,6 +128,7 @@ struct RootView: View {
         #if os(iOS)
         .tint(.primary)
         .toggleStyle(SystemSwitch())
+        .guardsNotes()
         #else
         // The Mac's controls keep the colour chosen in its settings.
         .tint(StyleStore.shared.accent)

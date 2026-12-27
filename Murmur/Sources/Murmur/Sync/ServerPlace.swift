@@ -6,7 +6,7 @@ import Foundation
 /// pass looks at both again.
 actor ServerPlace: SyncPlace {
     enum Failure: LocalizedError, Equatable {
-        case address, insecure, key, stranger, moved, http(Int), damaged
+        case address, insecure, key, stranger, moved, http(Int), damaged, readOnly
 
         var errorDescription: String? {
             switch self {
@@ -16,6 +16,7 @@ actor ServerPlace: SyncPlace {
             case .stranger: loc("По этому адресу отвечает не сервер Murmeow")
             case .moved: loc("Запись изменилась на другом устройстве. Попробую ещё раз")
             case .http(let code): loc("Сервер ответил ошибкой \(code)")
+            case .readOnly: loc("Этот токен только для чтения: синхронизации нужен полный")
             case .damaged: loc("Файл пришёл с ошибкой. Попробую ещё раз")
             }
         }
@@ -125,7 +126,7 @@ actor ServerPlace: SyncPlace {
         var r = Self.request(account, method, path, query)
         if let seen { r.setValue("\(seen)", forHTTPHeaderField: "X-Seen") }
         // A long transcript with every word's time is several megabytes, and mostly digits.
-        if let body, body.count > 4096, path != "part", let small = try? (body as NSData).compressed(using: .zlib) as Data {
+        if let body, body.count > 4096, !["part", "picture"].contains(path), let small = try? (body as NSData).compressed(using: .zlib) as Data {
             r.setValue("deflate", forHTTPHeaderField: "X-Packed")
             r.httpBody = small
         } else { r.httpBody = body }
@@ -250,5 +251,46 @@ actor ServerPlace: SyncPlace {
     func write(_ paper: SyncShelf.Paper, _ shelf: String, _ key: String) async throws {
         let v = try version(await post("PUT", "paper", ["shelf": shelf, "key": key], JSONEncoder().encode(paper), seen: papers[shelf]?[key]?.version ?? 0))
         papers[shelf, default: [:]][key] = Slip(key: key, version: v, paper: paper)
+    }
+
+    func notePictures() async throws -> Set<UUID> { Set(try JSONDecoder().decode([UUID].self, from: await get("pictures"))) }
+    func notePicture(_ id: UUID) async throws -> Data { try await get("picture", ["id": id.uuidString]) }
+    func add(notePicture d: Data, _ id: UUID) async throws { try await post("PUT", "picture", ["id": id.uuidString], d) }
+    func remove(notePicture id: UUID) async throws { try await post("DELETE", "picture", ["id": id.uuidString]) }
+
+    // MARK: Who has access, and to what
+
+    /// What a device signs in with. The server gives it once.
+    struct Token: Decodable, Identifiable, Sendable { var id: UUID; var name: String; var rights: String; var created: String; var used: String?; var mine: Bool }
+    /// A link as the server sees it: it knows neither the note nor the key.
+    struct Share: Decodable, Identifiable, Sendable { var id: UUID; var created: String; var expires: String?; var most: Int?; var views: Int; var password: Bool }
+
+    static func date(_ s: String?) -> Date? { s.flatMap { try? Date($0, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)) } }
+
+    static func ask(_ a: Account, _ method: String, _ path: String, _ query: [String: String] = [:], _ body: Data? = nil) async throws -> Data {
+        let s = session()
+        defer { s.finishTasksAndInvalidate() }
+        var r = request(a, method, path, query)
+        r.httpBody = body
+        r.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        return try await send(s, r)
+    }
+
+    static func isToken(_ key: String) -> Bool { key.hasPrefix("mt_") }
+
+    /// The owner's key opens everything and cannot be taken from one device alone, so it is used once, for a token of this
+    /// device. A server from before tokens keeps being asked with the key.
+    static func exchange(_ a: Account, name: String) async throws -> Account {
+        if isToken(a.key) {
+            let own = try JSONDecoder().decode([Token].self, from: await ask(a, "GET", "tokens")).first(where: \.mine)
+            guard own?.rights == "full" else { throw Failure.readOnly }
+            return a
+        }
+        struct Wish: Encodable { var name: String, rights = "full" }
+        struct Answer: Decodable { var token: String }
+        do {
+            let d = try await ask(a, "POST", "token", [:], JSONEncoder().encode(Wish(name: name)))
+            return Account(address: a.address, key: try JSONDecoder().decode(Answer.self, from: d).token)
+        } catch Failure.stranger { return a }
     }
 }

@@ -55,6 +55,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Murmeow opens your locked notes with Face ID.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Murmeow syncs with your own server when it is in your home network.</string>
 	<key>NSMicrophoneUsageDescription</key>

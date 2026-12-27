@@ -23,10 +23,13 @@ struct NotebooksView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 34) {
-                    HStack(alignment: .firstTextBaseline) {
+                    HStack {
                         Text("Блокноты").font(.system(size: 30, weight: .semibold)).tracking(-0.4)
                         Spacer()
                         Button { naming = true } label: { Image(systemName: "plus") }.buttonStyle(RingButtonStyle(size: 36)).accessibilityLabel("Новый блокнот")
+                        #if os(iOS)
+                        ProfileButton().buttonStyle(RingButtonStyle(size: 36))
+                        #endif
                     }
                     if !store.notebooks.contains(where: \.isLife) { LifeInvitation() }
                     if !store.notebooks.isEmpty {

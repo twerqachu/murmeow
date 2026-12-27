@@ -286,6 +286,24 @@ actor DrivePlace: SyncPlace {
         for o in old { try await remove(o) }
     }
 
+    func notePictures() -> Set<UUID> { Set(all.filter { $0.kind == "note picture" }.compactMap { UUID(uuidString: $0["id"]) }) }
+
+    func notePicture(_ id: UUID) async throws -> Data {
+        guard let f = files("note picture", id).first else { throw FolderPlace.Failure.notReady }
+        return try await content(f.id)
+    }
+
+    func add(notePicture d: Data, _ id: UUID) async throws { try await add("Note picture \(id.uuidString)", d, ["kind": "note picture", "id": id.uuidString], "application/octet-stream") }
+    func remove(notePicture id: UUID) async throws { for f in files("note picture", id) { try await remove(f) } }
+
+    /// The words of a note that has been locked since: they are read again when they are needed.
+    static func forgetPapers(in root: URL) {
+        let file = root.appending(path: "sync-drive-memory.json")
+        guard var m = try? JSONDecoder().decode(Memory.self, from: Data(contentsOf: file)) else { return }
+        m.papers = [:]
+        try? JSONEncoder().encode(m).write(to: file, options: .atomic)
+    }
+
     // MARK: Uploads
 
     /// What the user sees in the Drive.
@@ -312,18 +330,18 @@ actor DrivePlace: SyncPlace {
     }
 
     @discardableResult
-    private func add(_ name: String, _ d: Data, _ p: [String: String]) async throws -> Item {
+    private func add(_ name: String, _ d: Data, _ p: [String: String], _ type: String = "application/json") async throws -> Item {
         // The simple way is only for small ones.
         if d.count > 4_000_000 {
             let t = FileManager.default.temporaryDirectory.appending(path: "drive-\(UUID().uuidString)")
             try d.write(to: t)
             defer { try? FileManager.default.removeItem(at: t) }
-            return try await add(name, t, "application/json", p, keeps: false)
+            return try await add(name, t, type, p, keeps: false)
         }
         let edge = "murmeow-\(UUID().uuidString)"
         var b = Data("--\(edge)\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".utf8)
-        b += try await description(name, "application/json", p)
-        b += Data("\r\n--\(edge)\r\nContent-Type: application/json\r\n\r\n".utf8) + d + Data("\r\n--\(edge)--\r\n".utf8)
+        b += try await description(name, type, p)
+        b += Data("\r\n--\(edge)\r\nContent-Type: \(type)\r\n\r\n".utf8) + d + Data("\r\n--\(edge)--\r\n".utf8)
         let i = try JSONDecoder().decode(Item.self, from: await call("POST", Self.uploads, ["uploadType": "multipart", "fields": "id,appProperties,createdTime"], body: b, type: "multipart/related; boundary=\(edge)").0)
         all.append(i)
         return i

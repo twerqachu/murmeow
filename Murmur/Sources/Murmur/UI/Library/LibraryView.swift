@@ -25,6 +25,11 @@ struct LibraryView: View {
         // sidebar-adaptable TabView crashes in NavigationColumnState.boundPathChange.
         NavigationStack {
             ScrollView {
+                #if os(iOS)
+                HStack { Spacer(); ProfileButton().buttonStyle(RingButtonStyle(size: 36)) }
+                    .padding(.horizontal, 28)
+                    .frame(maxWidth: 760)
+                #endif
                 ActivityStrip(recordings: recordings, pull: pull).padding(.top, 8)
                 VStack(alignment: .leading, spacing: 18) {
                     ProfileInvitation(cat: !recordings.isEmpty)

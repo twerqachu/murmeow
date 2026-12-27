@@ -17,7 +17,7 @@ const server = http.createServer(async (req, res) => {
   const { pathname } = new URL(req.url, "http://localhost");
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "no-referrer");
-  res.setHeader("Content-Security-Policy", "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+  res.setHeader("Content-Security-Policy", "default-src 'self'; img-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
   if (pathname.startsWith("/api/")) return api(req, res);
   const page = Object.hasOwn(pages, pathname) && ["GET", "HEAD"].includes(req.method) ? pages[pathname] : null;
   res.statusCode = page ? 200 : 404;

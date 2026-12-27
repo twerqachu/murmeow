@@ -24,6 +24,21 @@ protocol SyncPlace: Sendable {
     /// Other versions written at the same moment, where the place cannot prevent it. The next `write` replaces them all.
     func twins(_ shelf: String, _ key: String) async -> [SyncShelf.Paper]
     func write(_ paper: SyncShelf.Paper, _ shelf: String, _ key: String) async throws
+
+    /// Pictures in notes. One never changes, and those of locked notes come here sealed.
+    func notePictures() async throws -> Set<UUID>
+    func notePicture(_ id: UUID) async throws -> Data
+    func add(notePicture d: Data, _ id: UUID) async throws
+    func remove(notePicture id: UUID) async throws
+}
+
+/// The same from the side of the device.
+@MainActor
+struct SyncPictures {
+    let needed: () -> Set<UUID>
+    let file: (UUID) -> URL
+    /// After some have arrived.
+    let changed: () -> Void
 }
 
 extension SyncPlace {
@@ -184,6 +199,16 @@ actor FolderPlace: SyncPlace {
     func write(_ paper: SyncShelf.Paper, _ shelf: String, _ key: String) throws {
         try Self.write(JSONEncoder().encode(paper), to: home.appending(path: "\(shelf)/\(key).json"))
     }
+
+    private var pictures: URL { home.appending(path: "Note pictures", directoryHint: .isDirectory) }
+
+    func notePictures() throws -> Set<UUID> {
+        try FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
+        return Set(try FileManager.default.contentsOfDirectory(at: pictures, includingPropertiesForKeys: nil).compactMap { UUID(uuidString: $0.lastPathComponent) })
+    }
+    func notePicture(_ id: UUID) throws -> Data { try Self.read(pictures.appending(path: id.uuidString)) }
+    func add(notePicture d: Data, _ id: UUID) throws { try Self.write(d, to: pictures.appending(path: id.uuidString)) }
+    func remove(notePicture id: UUID) throws { try Self.coordinate(writing: pictures.appending(path: id.uuidString), .forDeleting) { try FileManager.default.removeItem(at: $0) } }
 
     // MARK: Files
 
