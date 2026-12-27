@@ -115,7 +115,7 @@ private struct RecordView: View {
                             .font(.system(size: 24))
                             .foregroundStyle(.background)
                             .frame(width: 58, height: 58)
-                            .background(.primary, in: PixelRect.round)
+                            .background(.primary, in: Circle())
                         Spacer()
                         PixelDrawing(rows: CatPose().head).frame(width: 42)
                     }
@@ -180,7 +180,7 @@ private struct PlayerView: View {
                                 .font(.system(size: 17, weight: .semibold))
                                 .foregroundStyle(.background)
                                 .frame(width: 44, height: 44)
-                                .background(.primary, in: PixelRect.round)
+                                .background(.primary, in: Circle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(p.isPlaying ? "Пауза" : "Воспроизвести")
@@ -229,7 +229,7 @@ private struct RecentView: View {
                     Image(systemName: "mic.fill").font(.system(size: 13))
                         .foregroundStyle(.background)
                         .frame(width: 30, height: 30)
-                        .background(.primary, in: PixelRect.round)
+                        .background(.primary, in: Circle())
                 }
                 .accessibilityLabel("Записать голос")
             }

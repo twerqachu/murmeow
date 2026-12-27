@@ -66,7 +66,7 @@ struct QuizView: View {
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 10) {
                     ForEach(sizes, id: \.self) { n in
-                        Button("\(n)") { begin(n) }.buttonStyle(.line).accessibilityLabel("Вопросов: \(n)")
+                        Button("\(n)") { begin(n) }.buttonStyle(.bordered).accessibilityLabel("Вопросов: \(n)")
                     }
                 }
                 if pool.count < 30 { Text(loc("Сейчас есть \(pool.count) вопросов: записей пока мало.")).font(.caption).foregroundStyle(.secondary) }
@@ -117,16 +117,16 @@ struct QuizView: View {
                 Text("А что такое «\(q.heard)»?").font(.title2.weight(.semibold))
                 FlowLayout(spacing: 8) {
                     ForEach(EntityModel.kinds.filter { $0 != q.kind }) { k in
-                        Button(k.one.capitalizedFirst) { reply(q, .kind(k)) }.buttonStyle(.line)
+                        Button(k.one.capitalizedFirst) { reply(q, .kind(k)) }.buttonStyle(.bordered)
                     }
-                    Button("Просто слово") { reply(q, .nothing) }.buttonStyle(.line)
-                    Button("Другое") { reply(q, .not) }.buttonStyle(.line)
+                    Button("Просто слово") { reply(q, .nothing) }.buttonStyle(.bordered)
+                    Button("Другое") { reply(q, .not) }.buttonStyle(.bordered)
                 }
             } else {
                 Text("«\(q.heard)» — это \(q.kind.one)?").font(.title2.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 10) {
                     Button("Да") { reply(q, .kind(q.kind)) }.buttonStyle(.ink).keyboardShortcut(.return, modifiers: [])
-                    Button("Нет") { withAnimation(Theme.motion) { choosing = true } }.buttonStyle(.line)
+                    Button("Нет") { withAnimation(Theme.motion) { choosing = true } }.buttonStyle(.bordered)
                 }
             }
         }
@@ -141,7 +141,7 @@ struct QuizView: View {
                     WhoField(question: q) { answered += 1; next() }
                 } else {
                     Button("Да") { app.answer(q, .yes); answered += 1; next() }.buttonStyle(.ink).keyboardShortcut(.return, modifiers: [])
-                    Button(q.kind == .done ? "Ещё нет" : "Нет") { app.answer(q, .no, correcting: false); answered += 1; next() }.buttonStyle(.line)
+                    Button(q.kind == .done ? "Ещё нет" : "Нет") { app.answer(q, .no, correcting: false); answered += 1; next() }.buttonStyle(.bordered)
                 }
             }
         }
@@ -193,7 +193,7 @@ struct QuizView: View {
             }
             HStack(spacing: 10) {
                 Button("Готово") { dismiss() }.buttonStyle(.ink)
-                if !pool.isEmpty { Button("Ещё вопросы") { withAnimation(Theme.motion) { phase = .choose } }.buttonStyle(.line) }
+                if !pool.isEmpty { Button("Ещё вопросы") { withAnimation(Theme.motion) { phase = .choose } }.buttonStyle(.bordered) }
             }
             .padding(.top, 6)
         }

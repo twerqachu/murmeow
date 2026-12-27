@@ -5,7 +5,8 @@ extension NotebookAdvisor.Page {
     init(_ r: Recording) {
         let a = r.analysis
         self.init(id: r.id, title: r.title, text: r.transcript?.plainText ?? "", tags: a?.tags ?? [],
-                  names: a?.entities.filter { $0.kind != .date }.map(\.name) ?? [])
+                  names: a?.entities.filter { $0.kind != .date }.map(\.name) ?? [],
+                  gist: a.map { ([$0.tldr] + $0.summary).filter { !$0.isEmpty }.joined(separator: " ") } ?? "")
     }
 }
 
@@ -59,14 +60,30 @@ extension AppModel {
         toast = loc("Добавлю в главу")
     }
 
-    /// Where to put a recording that lies nowhere yet.
-    func advice(for rec: Recording, among all: [Recording]) -> NotebookAdvisor.Advice? {
+    /// Recordings looked at in one go; the rest have their turn when the app is opened again.
+    static let placesAtOnce = 8
+
+    /// Has the model read the recordings that lie nowhere: the ones from before, and all of them when there are other notebooks.
+    func findPlaces() {
         let store = NotebookStore.shared
-        guard rec.replyTo == nil, rec.transcript != nil, !store.isPlaced(rec.id) else { return nil }
+        guard !ProcessInfo.processInfo.isLowPowerModeEnabled, processing.canThink else { return }
+        let shelves = NotebookAdvisor.shelves(store.notebooks)
+        let loose = recordingsNewestFirst.filter { r in
+            r.replyToData == nil && (r.transcript?.wordCount ?? 0) >= 3 && !store.isPlaced(r.id) && store.guesses[r.id]?.shelves != shelves && processing.stage(for: r.id) == nil
+        }
+        for r in loose.prefix(Self.placesAtOnce) { processing.findPlace(for: r) }
+    }
+
+    /// Where to put a recording that lies nowhere yet, the best place first.
+    func offers(for rec: Recording, among all: [Recording]) -> [NotebookAdvisor.Advice] {
+        let store = NotebookStore.shared
+        guard rec.replyTo == nil, rec.transcript != nil, !store.isPlaced(rec.id) else { return [] }
         let inside = Set(store.notebooks.flatMap(\.entries).map(\.recording))
         let pages = Dictionary(all.filter { inside.contains($0.id) }.map { ($0.id, NotebookAdvisor.Page($0)) }, uniquingKeysWith: { a, _ in a })
-        return NotebookAdvisor.advise(.init(rec), notebooks: store.notebooks, pages: pages, guess: store.guesses[rec.id])
+        return NotebookAdvisor.offers(.init(rec), notebooks: store.notebooks, pages: pages, guess: store.guesses[rec.id])
     }
+
+    func advice(for rec: Recording, among all: [Recording]) -> NotebookAdvisor.Advice? { offers(for: rec, among: all).first }
 
     func follow(_ a: NotebookAdvisor.Advice, for rec: Recording) {
         switch a {

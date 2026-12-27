@@ -11,10 +11,10 @@ struct NotebooksView: View {
     @State private var settings: NotebookRef?
     @State private var shown = 4
 
-    /// Whatever asks for a new cover.
-    private struct Shelf: Hashable { var due: [String]; var canDraw: Bool }
+    /// Whatever asks for a new cover, or for another look at what lies nowhere.
+    private struct Shelf: Hashable { var due: [String]; var canDraw: Bool; var names: String }
     private var shelf: Shelf {
-        Shelf(due: NotebookStore.shared.notebooks.filter(NotebookCover.isDue).map { "\($0.id) \($0.name) \($0.cover?.name ?? "")" }, canDraw: app.canDrawCovers)
+        Shelf(due: NotebookStore.shared.notebooks.filter(NotebookCover.isDue).map { "\($0.id) \($0.name) \($0.cover?.name ?? "")" }, canDraw: app.canDrawCovers, names: NotebookAdvisor.shelves(NotebookStore.shared.notebooks))
     }
 
     var body: some View {
@@ -52,7 +52,8 @@ struct NotebooksView: View {
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                     }
                                     .buttonStyle(RowButtonStyle())
-                                    PlaceButtons(recording: r, advice: app.advice(for: r, among: recordings))
+                                    if let topic = store.guesses[r.id]?.topic, !topic.isEmpty { Text(topic.capitalizedFirst).font(.subheadline).foregroundStyle(.secondary) }
+                                    PlaceButtons(recording: r, offers: app.offers(for: r, among: recordings))
                                 }
                                 .padding(.vertical, 14)
                                 Rectangle().fill(Theme.line).frame(height: 1)
@@ -93,7 +94,7 @@ struct NotebooksView: View {
         .task(id: shelf) {
             // A name is still being typed, perhaps.
             try? await Task.sleep(for: .seconds(1.5))
-            if !Task.isCancelled { app.dressNotebooks() }
+            if !Task.isCancelled { app.dressNotebooks(); app.findPlaces() }
         }
     }
 }
@@ -120,7 +121,7 @@ private struct CoverOffer: View {
                     Text(app.models.downloads[m.id].map { loc("Скачиваю модель · \(Int($0.fraction * 100))%") } ?? loc("Их рисует модель на устройстве")).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
-                if app.models.downloads[m.id] == nil { Button("Скачать \(m.sizeLabel)") { app.models.download(m) }.buttonStyle(.line).fixedSize() }
+                if app.models.downloads[m.id] == nil { Button("Скачать \(m.sizeLabel)") { app.models.download(m) }.buttonStyle(.bordered).fixedSize() }
             }
             .glassCard(padding: 14)
         }
@@ -145,20 +146,18 @@ private struct LifeInvitation: View {
     }
 }
 
-/// "Положить в «Работа»", another notebook, or none at all.
+/// The best place for a recording, another one, any other, or none at all.
 struct PlaceButtons: View {
     var recording: Recording
-    var advice: NotebookAdvisor.Advice?
+    var offers: [NotebookAdvisor.Advice]
     @Environment(AppModel.self) private var app
     @State private var naming = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            if let advice {
-                Button { app.follow(advice, for: recording) } label: {
-                    Text(title(advice)).lineLimit(1)
-                }
-                .buttonStyle(.line)
+        FlowLayout(spacing: 10) {
+            ForEach(offers.map(title), id: \.self) { name in
+                Button { if let a = offers.first(where: { title($0) == name }) { app.follow(a, for: recording) } } label: { Text(name).lineLimit(1) }
+                    .buttonStyle(.bordered)
             }
             Menu {
                 ForEach(NotebookStore.shared.notebooks) { n in Button(n.name) { app.put(recording, into: n.id) } }
@@ -166,7 +165,7 @@ struct PlaceButtons: View {
                 Button("Новый блокнот…") { naming = true }
                 Button("Оставить без блокнота") { withAnimation(Theme.motion) { NotebookStore.shared.leaveAlone(recording.id) } }
             } label: {
-                Text(advice == nil ? "Выбрать блокнот" : "Другой")
+                Text(offers.isEmpty ? "Выбрать блокнот" : "Другой").padding(.vertical, 7)
             }
             .menuStyle(.button)
             .buttonStyle(.plain)
@@ -208,20 +207,21 @@ struct NotebookShelf: View {
                     .menuStyle(.button).buttonStyle(.plain).fixedSize()
             }
         } else if recording.replyTo == nil, recording.transcript != nil, !store.isPlaced(recording.id) {
-            let advice = app.advice(for: recording, among: recordings)
+            let offers = app.offers(for: recording, among: recordings)
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("В какой блокнот положить?").font(.headline)
-                    if let why = reason(advice) { Text(why).font(.subheadline).foregroundStyle(.secondary) }
+                    if let why = reason(offers.first) { Text(why).font(.subheadline).foregroundStyle(.secondary) }
                 }
-                PlaceButtons(recording: recording, advice: advice)
+                PlaceButtons(recording: recording, offers: offers)
             }
             .glassCard(padding: 16)
         }
     }
 
     private func reason(_ a: NotebookAdvisor.Advice?) -> String? {
-        switch a {
+        if let topic = NotebookStore.shared.guesses[recording.id]?.topic, !topic.isEmpty { return loc("Тема: \(topic)") }
+        return switch a {
         case .existing(_, let why)?: why.isEmpty ? loc("Похоже по теме") : loc("Общее: \(why)")
         case .new(_, true)?: loc("Похоже на воспоминание")
         case .new?: loc("Подходящего пока нет")

@@ -316,21 +316,15 @@ private struct MoreButton: View {
     }
 }
 
-/// Outlined chip; filled with ink while it filters.
-struct FacetButtonStyle: ButtonStyle {
+/// The system's button with a capsule; prominent while it filters.
+struct FacetButtonStyle: PrimitiveButtonStyle {
     var on: Bool
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.subheadline)
-            .foregroundStyle(on ? Theme.paper : Theme.ink)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .frame(maxWidth: 300)
-            .fixedSize()
-            .background(on ? Theme.ink : (configuration.isPressed ? Theme.faint : .clear), in: PixelRect.pill)
-            .overlay(PixelRect.pill.strokeBorder(on ? .clear : Theme.outline, lineWidth: Theme.stroke))
-            .contentShape(.capsule)
+        let button = Button(role: configuration.role, action: configuration.trigger) {
+            configuration.label.font(.subheadline).lineLimit(1).frame(maxWidth: 300).fixedSize()
+        }
+        if on { button.buttonStyle(.ink).buttonBorderShape(.capsule) } else { button.buttonStyle(.bordered).buttonBorderShape(.capsule) }
     }
 }
 
@@ -432,7 +426,7 @@ private struct ActivityCalendar: View {
                 .frame(height: 36)
                 .background(on ? Theme.ink : n > 0 ? Theme.ink.opacity(min(0.10 + 0.08 * Double(n - 1), 0.34)) : .clear, in: .rect(cornerRadius: 9))
                 .overlay {
-                    if calendar.isDateInToday(day) { PixelRect.card.strokeBorder(Color.primary.opacity(0.4), lineWidth: Theme.stroke) }
+                    if calendar.isDateInToday(day) { Theme.card.strokeBorder(Color.primary.opacity(0.4), lineWidth: Theme.stroke) }
                 }
                 .contentShape(.rect)
         }

@@ -99,7 +99,8 @@ final class AppModel {
         processing.onVoices = { [weak self] in await self?.tellApart($0, $1) ?? $1 }
         processing.onText = { [weak self] in self?.findPromises(in: $0) }
         processing.onDone = { [weak self] in self?.settled($0); self?.syncFolder() }
-        FolderSync.shared.onTouch = { [weak self] in self?.syncFolder() }
+        for s in FolderSync.all { s.onTouch = { [weak self] in self?.syncFolder() } }
+        if !FileStore.isTesting { watchPlaces() }
         reminders.start(self)
         connectPlayer()
     }

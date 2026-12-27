@@ -14,13 +14,15 @@ final class NotebookStore {
     private(set) var alone: Set<UUID> = []
     /// Set while the recorder is open to tell something for this notebook.
     var recordingInto: UUID?
-    /// What the model thought of recordings that share no words with any notebook; nil inside means nothing fits.
-    @ObservationIgnored private(set) var guesses: [UUID: UUID?] = [:]
+    /// What the model thought of recordings that lie nowhere. Every device thinks for itself: this is not synced.
+    private(set) var guesses: [UUID: NotebookAdvisor.Guess] = [:]
 
     @ObservationIgnored private let file = JSONFile<Saved>("notebooks.json")
+    @ObservationIgnored private let guessFile = JSONFile<[UUID: NotebookAdvisor.Guess]>("places.json")
 
     private init() {
         if let s = file.load() { notebooks = s.notebooks; alone = s.alone }
+        guesses = guessFile.load() ?? [:]
     }
 
     subscript(id: UUID) -> Notebook? { notebooks.first { $0.id == id } }
@@ -58,7 +60,11 @@ final class NotebookStore {
         write()
     }
 
-    func guess(_ notebook: UUID?, for recording: UUID) { guesses[recording] = .some(notebook) }
+    func guess(_ g: NotebookAdvisor.Guess?, for recording: UUID) {
+        guard guesses[recording] != g else { return }
+        guesses[recording] = g
+        guessFile.save(guesses)
+    }
 
     func setChapter(_ c: Chapter, for recording: UUID, in id: UUID) {
         change(id) { n in if let i = n.entries.firstIndex(where: { $0.recording == recording }) { n.entries[i].chapter = c } }
@@ -71,6 +77,7 @@ final class NotebookStore {
     }
 
     func forget(_ recording: UUID) {
+        guess(nil, for: recording)
         alone.remove(recording)
         for i in notebooks.indices {
             notebooks[i].entries.removeAll { $0.recording == recording }

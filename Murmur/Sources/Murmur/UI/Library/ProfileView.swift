@@ -166,7 +166,7 @@ struct ProfileView: View {
                         .accessibilityLabel("Убрать")
                 }
             }
-            Button("Добавить человека") { withAnimation(Theme.motion) { draft.people.append(.init()) } }.buttonStyle(.line)
+            Button("Добавить человека") { withAnimation(Theme.motion) { draft.people.append(.init()) } }.buttonStyle(.bordered)
             if !known.isEmpty {
                 Text("Есть в ваших записях").font(.caption).foregroundStyle(.secondary).padding(.top, 6)
                 FlowLayout(spacing: 8) {
@@ -186,7 +186,7 @@ struct ProfileView: View {
             .lineLimit(lines)
             .font(.reading)
             .padding(12)
-            .overlay { PixelRect.card.strokeBorder(Theme.outline, lineWidth: Theme.stroke) }
+            .overlay { Theme.card.strokeBorder(Theme.outline, lineWidth: Theme.stroke) }
     }
 
     private func many(_ all: [String], _ picked: Binding<[String]>) -> some View {
@@ -200,17 +200,8 @@ struct ProfileView: View {
     }
 
     private func chip(_ title: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.subheadline)
-                .foregroundStyle(on ? Theme.paper : Theme.ink)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(on ? Theme.ink : .clear, in: PixelRect.pill)
-                .overlay(PixelRect.pill.strokeBorder(on ? .clear : Theme.outline, lineWidth: Theme.stroke))
-                .contentShape(.capsule)
-        }
-        .buttonStyle(.plain)
+        Button(title, action: action)
+            .buttonStyle(FacetButtonStyle(on: on))
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
@@ -252,7 +243,7 @@ struct ProfileView: View {
                             ready.forEach { processing.enqueue($0, .analyze) }
                             queued = true
                         }
-                        .buttonStyle(.line)
+                        .buttonStyle(.bordered)
                     }
                     Spacer(minLength: 0)
                     if !draft.tidy.isEmpty {
@@ -338,7 +329,7 @@ struct ProfileInvitation: View {
                     .accessibilityLabel("Не сейчас")
             }
             .padding(18)
-            .overlay { PixelRect.card.strokeBorder(Theme.outline, lineWidth: Theme.stroke) }
+            .overlay { Theme.card.strokeBorder(Theme.outline, lineWidth: Theme.stroke) }
         }
     }
 }

@@ -3,7 +3,8 @@ import Observation
 import SwiftData
 
 /// Keeps the library and a folder of the user's choice the same. In iCloud Drive or any other cloud the folder is on
-/// all their devices, so the libraries become one; Murmeow itself talks to no server.
+/// all their devices, so the libraries become one. The same is done with a server of the user's own and
+/// with their Google Drive, see `server`, `drive` and `SyncPlace`.
 ///
 ///     Murmeow/library.json
 ///     Murmeow/Recordings/2026-12-25 14-03 <uuid>/{audio.m4a, note.md, picture.png, recording.json}
@@ -14,7 +15,29 @@ import SwiftData
 @MainActor
 @Observable
 final class FolderSync {
-    static let shared = FolderSync(root: FileStore.root)
+    /// With the folder.
+    static let shared: FolderSync = {
+        let s = FolderSync(root: FileStore.root)
+        s.partners = [server, drive]
+        return s
+    }()
+    /// With the user's own server.
+    static let server = FolderSync(root: FileStore.root, .server)
+    /// With the user's Google Drive.
+    static let drive = FolderSync(root: FileStore.root, .drive)
+    static let all = [shared, server, drive]
+
+    enum Kind {
+        case folder, server, drive
+        /// The file with what was agreed on, and the setting about "About you".
+        var names: (file: String, profile: String) {
+            switch self {
+            case .folder: ("sync-state.json", "sync.profile")
+            case .server: ("sync-server.json", "sync.server.profile")
+            case .drive: ("sync-drive.json", "sync.drive.profile")
+            }
+        }
+    }
 
     struct Known: Codable { var base: String?; var seen: String?; var seenAt: Date? }
     struct State: Codable {
@@ -27,23 +50,14 @@ final class FolderSync {
         var small: [String: SyncShelf.Known]?
         var buried: Set<String>?
     }
-    private struct Library: Codable { var id = UUID() }
-    struct Envelope: Codable { var version = 1; var modified: Date; var record: SyncRecord }
-
-    enum Failure: LocalizedError {
-        case noFolder, notReady
-        var errorDescription: String? {
-            switch self {
-            case .noFolder: loc("Папка недоступна. Выберите её ещё раз")
-            case .notReady: loc("Файл ещё не скачан из облака")
-            }
-        }
-    }
-
     private(set) var isRunning = false
     private(set) var error: String?
     private(set) var last: Date?
     private(set) var folderName: String?
+    private(set) var account: ServerPlace.Account?
+    /// Whose Google Drive.
+    private(set) var driveOwner: String?
+    @ObservationIgnored private var keys: GoogleKeys?
     /// Deleted on another device, but so many that the user is asked first.
     private(set) var heldDeletions = 0
     static let deletionsAtOnce = 5
@@ -53,30 +67,98 @@ final class FolderSync {
     @ObservationIgnored private var state: State
     @ObservationIgnored private var again = false
     @ObservationIgnored var folder: (() -> URL?)?
+    @ObservationIgnored var place: (() -> any SyncPlace)?
+    /// Hears of everything the user changes or deletes as well.
+    @ObservationIgnored private var partners: [FolderSync] = []
+    /// The places take turns: each would add the same new recording.
+    private static var line: Task<Void, Never>?
     @ObservationIgnored var shelves: [SyncShelf] = []
     /// Asked for a pass a little after the last change.
     @ObservationIgnored var onTouch: (() -> Void)?
     /// Shelves loaded from an old copy that have been compared with the folder since.
     @ObservationIgnored private var compared: Set<String> = []
     @ObservationIgnored private var touch: Task<Void, Never>?
-    private static let profileKey = "sync.profile"
-    var takesProfile = UserDefaults.standard.bool(forKey: FolderSync.profileKey) { didSet { UserDefaults.standard.set(takesProfile, forKey: Self.profileKey) } }
-    private static let key = "sync.folder"
+    private let profileKey: String
+    var takesProfile: Bool { didSet { UserDefaults.standard.set(takesProfile, forKey: profileKey) } }
+    private static let key = "sync.folder", serverKey = "sync.server", secret = "sync_server_key", driveKey = "sync.drive", driveSecret = "google_drive_key"
 
-    init(root: URL) {
+    init(root: URL, _ kind: Kind = .folder) {
         self.root = root
-        file = JSONFile("sync-state.json", in: root)
+        profileKey = kind.names.profile
+        takesProfile = UserDefaults.standard.bool(forKey: profileKey)
+        file = JSONFile(kind.names.file, in: root)
         state = file.load() ?? State()
         last = state.last
-        folderName = Self.bookmarked()?.lastPathComponent
+        switch kind {
+        case .folder: folderName = Self.bookmarked()?.lastPathComponent
+        case .server: account = Self.savedAccount()
+        case .drive:
+            if Self.mayRead, let c = GoogleAccount.clientID, let k = Keychain.read(Self.driveSecret), let who = UserDefaults.standard.string(forKey: Self.driveKey) {
+                (driveOwner, keys) = (who, GoogleKeys(client: c, refresh: k))
+            }
+        }
     }
 
-    var isOn: Bool { folderName != nil || folder != nil }
+    var isOn: Bool { folderName != nil || account != nil || driveOwner != nil || folder != nil || place != nil }
+
+    private func makePlace() throws -> any SyncPlace {
+        if let place { return place() }
+        if let account { return ServerPlace(account, root: root) }
+        if let d = drivePlace() { return d }
+        guard let url = folder?() ?? Self.bookmarked() else { throw FolderPlace.Failure.noFolder }
+        return FolderPlace(url)
+    }
+
+    /// Whether what the user is signed in to is meant for this process.
+    private static var mayRead: Bool { !FileStore.isTesting && !FileStore.isCopy }
+
+    // MARK: Google Drive
+
+    private func drivePlace() -> DrivePlace? { keys.map { k in DrivePlace(root: root) { try await k.key(fresh: $0) } } }
+
+    /// `refresh` is what signing in gave.
+    func connect(client: String, refresh: String) async throws {
+        let k = GoogleKeys(client: client, refresh: refresh)
+        let who = try await DrivePlace(root: root) { try await k.key(fresh: $0) }.owner().email
+        Keychain.save(refresh, for: Self.driveSecret)
+        UserDefaults.standard.set(who, forKey: Self.driveKey)
+        (driveOwner, keys, error) = (who, k, nil)
+    }
+
+    /// What a place says when nothing has changed since the last time; nil when it cannot be asked now.
+    func news(since mark: String?) async -> (changed: Bool, mark: String)? {
+        if let account {
+            guard let r = try? await ServerPlace.revision(account) else { return nil }
+            return ("\(r)" != mark, "\(r)")
+        }
+        guard let d = drivePlace() else { return nil }
+        let n = try? await d.changes(since: mark)
+        await d.end()
+        return n
+    }
+
+    // MARK: The server
+
+    private static func savedAccount() -> ServerPlace.Account? {
+        guard Self.mayRead, let a = UserDefaults.standard.url(forKey: serverKey), let k = Keychain.read(secret) else { return nil }
+        return .init(address: a, key: k)
+    }
+
+    /// Asks the server first: what does not work is not kept.
+    func connect(_ address: String, key: String) async throws {
+        let a = ServerPlace.Account(address: try ServerPlace.address(address), key: key.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !a.key.isEmpty else { throw ServerPlace.Failure.key }
+        _ = try await ServerPlace.revision(a)
+        UserDefaults.standard.set(a.address, forKey: Self.serverKey)
+        Keychain.save(a.key, for: Self.secret)
+        account = a
+        error = nil
+    }
 
     // MARK: The folder
 
     private static func bookmarked() -> URL? {
-        guard !FileStore.isTesting, let d = UserDefaults.standard.data(forKey: key) else { return nil }
+        guard Self.mayRead, let d = UserDefaults.standard.data(forKey: key) else { return nil }
         var stale = false
         guard let url = try? URL(resolvingBookmarkData: d, bookmarkDataIsStale: &stale) else { return nil }
         if stale { remember(url) }
@@ -93,21 +175,32 @@ final class FolderSync {
     }
 
     func choose(_ url: URL) {
-        guard Self.remember(url) else { error = Failure.noFolder.errorDescription; return }
+        guard Self.remember(url) else { error = FolderPlace.Failure.noFolder.errorDescription; return }
         folderName = url.lastPathComponent
         error = nil
     }
 
-    /// The files stay where they are.
+    /// What is in the folder, on the server or in the Drive stays there. Google is not told: it would sign out the other devices as well.
     func turnOff() {
-        UserDefaults.standard.removeObject(forKey: Self.key)
-        folderName = nil
+        if account != nil {
+            UserDefaults.standard.removeObject(forKey: Self.serverKey)
+            Keychain.save("", for: Self.secret)
+            account = nil
+        } else if driveOwner != nil {
+            UserDefaults.standard.removeObject(forKey: Self.driveKey)
+            Keychain.save("", for: Self.driveSecret)
+            (driveOwner, keys) = (nil, nil)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.key)
+            folderName = nil
+        }
         error = nil
         heldDeletions = 0
     }
 
     /// The user deleted it, which is something else than not having it.
     func deleted(_ id: UUID) {
+        for p in partners { p.deleted(id) }
         guard isOn, state.known[id]?.base != nil else { return }
         state.deleted.insert(id)
         file.save(state)
@@ -115,6 +208,7 @@ final class FolderSync {
 
     /// The same for the small things.
     func deleted(_ shelf: String, _ key: String) {
+        for p in partners { p.deleted(shelf, key) }
         guard isOn, state.small?[Self.name(shelf, key)]?.base != nil else { return }
         state.buried = (state.buried ?? []).union([Self.name(shelf, key)])
         file.save(state)
@@ -124,7 +218,7 @@ final class FolderSync {
 
     /// Something small was changed. Several changes in a row make one pass.
     func touched() {
-        guard isOn, onTouch != nil else { return }
+        guard isOn || partners.contains(where: \.isOn), onTouch != nil else { return }
         touch?.cancel()
         touch = Task {
             try? await Task.sleep(for: .seconds(8))
@@ -133,23 +227,36 @@ final class FolderSync {
     }
 
     /// The library was put back or built anew: it is older than what was last agreed on, and must not pass for a newer one.
-    func startOver() { state = State(); last = nil }
+    func startOver() {
+        for p in partners { p.startOver() }
+        state = State()
+        last = nil
+    }
 
     // MARK: One pass
 
     /// `busy`: recordings being worked on wait for the next time. `remove` deletes one here.
-    func run(_ context: ModelContext, busy: (UUID) -> Bool = { _ in false }, allowDeletions: Bool = false, remove: (Recording) -> Void) async {
+    func run(_ context: ModelContext, busy: @escaping (UUID) -> Bool = { _ in false }, allowDeletions: Bool = false, remove: @escaping (Recording) -> Void) async {
         guard isOn else { return }
         guard !isRunning else { again = true; return }
         isRunning = true
+        let before = Self.line
+        let turn = Task { await before?.value; await self.passes(context, busy, allowDeletions, remove) }
+        Self.line = turn
+        await turn.value
+        isRunning = false
+    }
+
+    private func passes(_ context: ModelContext, _ busy: (UUID) -> Bool, _ allowDeletions: Bool, _ remove: (Recording) -> Void) async {
         repeat {
             again = false
+            // Turned off while it waited.
+            guard isOn else { return }
             do {
-                guard let place = folder?() ?? Self.bookmarked() else { throw Failure.noFolder }
-                let open = place.startAccessingSecurityScopedResource()
-                defer { if open { place.stopAccessingSecurityScopedResource() } }
-                try await pass(place.appending(path: "Murmeow", directoryHint: .isDirectory), context, busy, allowDeletions, remove)
+                let place = try makePlace()
                 error = nil
+                do { try await pass(place, context, busy, allowDeletions, remove) } catch { await place.close(); throw error }
+                await place.close()
                 state.last = .now
                 last = state.last
             } catch {
@@ -158,14 +265,26 @@ final class FolderSync {
             }
             file.save(state)
         } while again
-        isRunning = false
     }
 
-    private func pass(_ home: URL, _ context: ModelContext, _ busy: (UUID) -> Bool, _ allowDeletions: Bool, _ remove: (Recording) -> Void) async throws {
-        let library = try await Self.open(home)
+    /// One bad file must not keep the others waiting.
+    private func missed(_ what: Any, _ error: Error) {
+        // Another device was faster. Both versions are looked at again in a moment.
+        if error as? ServerPlace.Failure == .moved { retry(); return }
+        print("[Murmur] not synced:", what, error)
+        self.error = error.localizedDescription
+    }
+
+    private func retry() {
+        guard let onTouch else { return }
+        Task { try? await Task.sleep(for: .seconds(8)); onTouch() }
+    }
+
+    private func pass(_ place: any SyncPlace, _ context: ModelContext, _ busy: (UUID) -> Bool, _ allowDeletions: Bool, _ remove: (Recording) -> Void) async throws {
+        let library = try await place.open()
         if state.library != library { state = State(library: library) }
 
-        let there = try await Self.look(home)
+        let there = try await place.look()
         let mine = try context.fetch(FetchDescriptor<Recording>())
         let here = Dictionary(mine.map { ($0.id, $0) }) { a, _ in a }
         let records = mine.map(SyncRecord.init)
@@ -178,44 +297,47 @@ final class FolderSync {
         }
 
         var doomed: [Recording] = []
-        for id in Set(here.keys).union(there.folders.keys).union(state.deleted) {
+        for id in Set(here.keys).union(there.recordings).union(state.deleted) {
             guard !busy(id) else { continue }
-            var remote: Envelope?
-            if let f = there.folders[id] {
+            var remote: SyncCard?
+            if there.recordings.contains(id) {
                 // Not here yet, or not readable: nothing is decided about it now.
-                guard let e = await Self.read(f), e.version == 1 else { continue }
-                remote = e
+                guard let c = await place.card(id) else { continue }
+                remote = c
             }
-            let print = remote?.record.fingerprint
+            // A server takes its time, and the user goes on meanwhile.
+            if let r = here[id], !Self.isHere(r) { continue }
             let local = here[id].flatMap { _ in prints[id].map { SyncPlan.Side(print: $0, modified: state.known[id]?.seenAt ?? .distantPast) } }
-            let action = SyncPlan.decide(local: local, remote: remote.flatMap { r in print.map { .init(print: $0, modified: r.modified) } },
+            let action = SyncPlan.decide(local: local, remote: remote.map { .init(print: $0.print, modified: $0.modified) },
                                          base: state.known[id]?.base, deletedHere: state.deleted.contains(id), deletedThere: there.deleted[id])
             do {
                 switch action {
                 case .nothing:
-                    if local != nil, local?.print == print { state.known[id]?.base = print }
+                    if let local, local.print == remote?.print { state.known[id]?.base = local.print }
                 case .forget: forget(id)
                 case .upload:
-                    if let r = here[id] { try await upload(r, local!, home, there.folders[id]) }
+                    if let r = here[id] { try await upload(r, local!, place) }
                 case .download:
-                    if let remote { try await download(remote, print!, there.folders[id]!, here[id], context) }
+                    try await download(try await place.envelope(id), here[id], prints[id], place, context)
                 case .conflict(let keepLocal):
-                    guard let r = here[id], let remote, let f = there.folders[id] else { continue }
-                    let loser = keepLocal ? remote : Envelope(modified: local!.modified, record: SyncRecord(r))
-                    try await Self.write(JSONEncoder().encode(loser), to: f.appending(path: "conflict \(Self.stamp(.now, seconds: true)).json"))
-                    if keepLocal { try await upload(r, local!, home, f) } else { try await download(remote, print!, f, r, context) }
+                    guard let r = here[id] else { continue }
+                    let theirs = try await place.envelope(id)
+                    guard Self.isHere(r) else { continue }
+                    try await place.keep(keepLocal ? theirs : SyncEnvelope(modified: local!.modified, record: SyncRecord(r)))
+                    if keepLocal { try await upload(r, local!, place) } else { try await download(theirs, r, prints[id], place, context) }
                 case .deleteThere:
-                    try await Self.bury(id, in: home, there.folders[id])
+                    try await place.bury(id)
                     forget(id)
                 case .deleteHere:
                     if let r = here[id] { doomed.append(r) }
                 }
+                // The first pass can take long, and iOS may end it at any moment.
+                if action != .nothing { file.save(state) }
             } catch {
-                // One bad file must not keep the others waiting.
-                Swift.print("[Murmur] not synced:", id, error)
-                self.error = error.localizedDescription
+                missed(id, error)
             }
         }
+        doomed.removeAll { !Self.isHere($0) || SyncRecord($0).fingerprint != prints[$0.id] }
         if doomed.count > Self.deletionsAtOnce, !allowDeletions {
             heldDeletions = doomed.count
         } else {
@@ -224,12 +346,12 @@ final class FolderSync {
         }
         try context.save()
         // While the user is being asked, what goes with those recordings waits as well.
-        if heldDeletions == 0 { for s in shelves { await pass(home, s) } }
+        if heldDeletions == 0 { for s in shelves { await pass(place, s) } }
     }
 
-    private func pass(_ home: URL, _ shelf: SyncShelf) async {
+    private func pass(_ place: any SyncPlace, _ shelf: SyncShelf) async {
         guard shelf.health() != .locked else { return }
-        let dir = home.appending(path: shelf.name, directoryHint: .isDirectory), prefix = shelf.name + "/"
+        let prefix = shelf.name + "/"
         var known = state.small ?? [:]
         if shelf.health() == .old, !compared.contains(shelf.name) { for k in known.keys where k.hasPrefix(prefix) { known[k] = nil } }
         let here = shelf.all()
@@ -242,21 +364,33 @@ final class FolderSync {
         }
         state.small = known
         let there: Set<String>
-        do { there = try await Self.keys(dir) } catch { self.error = error.localizedDescription; return }
+        do { there = try await place.keys(shelf.name) } catch { self.error = error.localizedDescription; return }
         let buried = (state.buried ?? []).filter { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }
 
         var changed = false
         for key in Set(here.keys).union(there).union(buried) {
-            let n = prefix + key, file = dir.appending(path: key + ".json"), mine = here[key], base = known[n]?.base
+            let n = prefix + key, mine = here[key], base = known[n]?.base
             do {
                 var paper: SyncShelf.Paper?
                 if there.contains(key) {
                     // Not here yet, or from a newer Murmeow.
-                    guard let p = await Self.paper(file), p.version == 1 else { continue }
+                    guard let p = await place.paper(shelf.name, key), p.version == 1 else { continue }
                     paper = p
                 }
                 var theirs: Data?
                 if let v = paper?.value { guard let own = shelf.read(v) else { continue }; theirs = own }
+                let twins = await place.twins(shelf.name, key)
+                if !twins.isEmpty {
+                    // Written at the same moment: what is in any of them stays.
+                    guard twins.allSatisfy({ $0.version == 1 }) else { continue }
+                    for v in twins.compactMap(\.value) {
+                        guard let own = shelf.read(v), let one = theirs.map({ shelf.merge(nil, $0, own, true) }) ?? own else { throw ServerPlace.Failure.damaged }
+                        theirs = one
+                    }
+                    let one = SyncShelf.Paper(modified: .now, value: theirs)
+                    try await place.write(one, shelf.name, key)
+                    paper = one
+                }
                 /// nil: changed by the user in the meantime, the next pass takes it.
                 func put(_ d: Data?) -> Bool {
                     guard shelf.all()[key] == mine else { return false }
@@ -266,7 +400,7 @@ final class FolderSync {
                 }
                 func agree(_ d: Data) { state.small?[n] = .init(base: d, seen: SyncShelf.print(d), seenAt: paper?.modified ?? .now) }
                 func forget() { state.small?[n] = nil; state.buried?.remove(n) }
-                func upload(_ d: Data?, _ at: Date) async throws { try await Self.write(JSONEncoder().encode(SyncShelf.Paper(modified: at, value: d)), to: file) }
+                func upload(_ d: Data?, _ at: Date) async throws { try await place.write(SyncShelf.Paper(modified: at, value: d), shelf.name, key) }
 
                 if mine == nil, state.buried?.contains(n) == true {
                     if let theirs, theirs != base { if put(theirs) { agree(theirs); state.buried?.remove(n) }; continue }
@@ -291,8 +425,7 @@ final class FolderSync {
                     }
                 } else if let theirs, put(theirs) { agree(theirs) }
             } catch {
-                Swift.print("[Murmur] not synced:", n, error)
-                self.error = error.localizedDescription
+                missed(n, error)
             }
         }
         if shelf.health() == .old { compared.insert(shelf.name) }
@@ -304,148 +437,66 @@ final class FolderSync {
         state.known[id] = nil
     }
 
-    private func upload(_ r: Recording, _ side: SyncPlan.Side, _ home: URL, _ old: URL?) async throws {
+    private func upload(_ r: Recording, _ side: SyncPlan.Side, _ place: any SyncPlace) async throws {
+        guard Self.isHere(r) else { return }
         // Read again: it may have changed while others were copied. Then the next pass takes it.
         let record = SyncRecord(r), note = Data(MarkdownExporter.markdown(for: r).utf8), id = r.id
-        let to = old ?? home.appending(path: "Recordings/\(Self.stamp(r.createdAt)) \(id.uuidString)", directoryHint: .isDirectory)
-        let data = try JSONEncoder().encode(Envelope(modified: side.modified, record: record))
-        try await Self.put(data, note, sound: record.hasAudio ? sound(id) : nil, picture: picture(id), into: to, grave: home.appending(path: "Deleted/\(id.uuidString)"))
+        try await place.put(SyncEnvelope(modified: side.modified, record: record), note: note, sound: record.hasAudio ? sound(id) : nil, picture: picture(id))
         state.known[id, default: .init()].base = record.fingerprint
     }
 
-    private func download(_ e: Envelope, _ print: String, _ from: URL, _ old: Recording?, _ context: ModelContext) async throws {
+    private func download(_ e: SyncEnvelope, _ old: Recording?, _ mine: String?, _ place: any SyncPlace, _ context: ModelContext) async throws {
         let id = e.record.id
-        try await Self.fetch(from, sound: e.record.hasAudio ? sound(id) : nil, picture: picture(id), hasPicture: e.record.picture != nil)
-        if let old, !old.isDeleted { e.record.write(to: old) } else { context.insert(e.record.make()) }
+        try await place.fetch(id, sound: e.record.hasAudio ? sound(id) : nil, picture: picture(id), hasPicture: e.record.picture != nil)
+        if let old {
+            // Deleted or changed by the user while the file was on its way: the next pass decides anew.
+            guard Self.isHere(old), SyncRecord(old).fingerprint == mine else { return }
+            e.record.write(to: old)
+        } else { context.insert(e.record.make()) }
         try context.save()
+        let print = e.record.fingerprint
         state.deleted.remove(id)
         state.known[id] = Known(base: print, seen: print, seenAt: e.modified)
     }
 
+    /// Reading one that was deleted meanwhile would crash.
+    private static func isHere(_ r: Recording) -> Bool { !r.isDeleted && r.modelContext != nil }
+
     private func sound(_ id: UUID) -> URL { root.appending(path: "Recordings/\(id.uuidString)/audio.m4a") }
     private func picture(_ id: UUID) -> URL { root.appending(path: "Recordings/\(id.uuidString)/picture.png") }
-
-    // MARK: Files, away from the screen's thread
-
-    private nonisolated static func stamp(_ d: Date, seconds: Bool = false) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = seconds ? "yyyy-MM-dd HH-mm-ss" : "yyyy-MM-dd HH-mm"
-        return f.string(from: d)
-    }
 
     @concurrent private nonisolated static func prints(_ all: [SyncRecord]) async -> [UUID: String] {
         Dictionary(all.map { ($0.id, $0.fingerprint) }) { a, _ in a }
     }
-
-    @concurrent private nonisolated static func open(_ home: URL) async throws -> UUID {
-        let fm = FileManager.default, card = home.appending(path: "library.json")
-        for d in ["Recordings", "Deleted"] { try fm.createDirectory(at: home.appending(path: d), withIntermediateDirectories: true) }
-        if let l = try? JSONDecoder().decode(Library.self, from: readData(card)) { return l.id }
-        // There, but not downloaded or damaged: a new one would make every device start over.
-        if fm.fileExists(atPath: card.path) || fm.fileExists(atPath: home.appending(path: ".library.json.icloud").path) { throw Failure.notReady }
-        let new = Library()
-        try writeData(JSONEncoder().encode(new), to: card)
-        return new.id
-    }
-
-    @concurrent private nonisolated static func look(_ home: URL) async throws -> (folders: [UUID: URL], deleted: [UUID: Date]) {
-        let fm = FileManager.default
-        var folders: [UUID: URL] = [:], deleted: [UUID: Date] = [:]
-        for u in try fm.contentsOfDirectory(at: home.appending(path: "Recordings"), includingPropertiesForKeys: nil) {
-            if let id = UUID(uuidString: String(u.lastPathComponent.suffix(36))) { folders[id] = u }
-        }
-        for u in try fm.contentsOfDirectory(at: home.appending(path: "Deleted"), includingPropertiesForKeys: nil) {
-            guard let id = UUID(uuidString: u.lastPathComponent) else { continue }
-            // Without its date it still counts when the recording is gone from the folder as well.
-            deleted[id] = (try? Double(String(decoding: readData(u), as: UTF8.self))).flatMap { $0 }.map(Date.init(timeIntervalSince1970:)) ?? .distantPast
-        }
-        return (folders, deleted)
-    }
-
-    @concurrent private nonisolated static func read(_ folder: URL) async -> Envelope? {
-        try? JSONDecoder().decode(Envelope.self, from: readData(folder.appending(path: "recording.json")))
-    }
-
-    @concurrent private nonisolated static func keys(_ dir: URL) async throws -> Set<String> {
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return Set(try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
-            .filter { $0.pathExtension == "json" && !$0.lastPathComponent.hasPrefix(".") }.map { $0.deletingPathExtension().lastPathComponent })
-    }
-
-    @concurrent private nonisolated static func paper(_ url: URL) async -> SyncShelf.Paper? {
-        try? JSONDecoder().decode(SyncShelf.Paper.self, from: readData(url))
-    }
-
-    @concurrent private nonisolated static func write(_ d: Data, to url: URL) async throws { try writeData(d, to: url) }
-
-    @concurrent private nonisolated static func put(_ record: Data, _ note: Data, sound: URL?, picture: URL, into dir: URL, grave: URL) async throws {
-        let fm = FileManager.default
-        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        let audio = dir.appending(path: "audio.m4a")
-        if let sound, fm.fileExists(atPath: sound.path), !fm.fileExists(atPath: audio.path) { try copy(sound, to: audio) }
-        if fm.fileExists(atPath: picture.path) { try copy(picture, to: dir.appending(path: "picture.png")) }
-        try writeData(note, to: dir.appending(path: "note.md"))
-        try writeData(record, to: dir.appending(path: "recording.json"))
-        if fm.fileExists(atPath: grave.path) { try? fm.removeItem(at: grave) }
-    }
-
-    @concurrent private nonisolated static func fetch(_ dir: URL, sound: URL?, picture: URL, hasPicture: Bool) async throws {
-        let fm = FileManager.default
-        try fm.createDirectory(at: picture.deletingLastPathComponent(), withIntermediateDirectories: true)
-        // Sound never changes after it was recorded.
-        if let sound, !fm.fileExists(atPath: sound.path) { try copy(dir.appending(path: "audio.m4a"), to: sound) }
-        // Squares are drawn from the record itself and may have no file.
-        if hasPicture { try? copy(dir.appending(path: "picture.png"), to: picture) }
-    }
-
-    @concurrent private nonisolated static func bury(_ id: UUID, in home: URL, _ folder: URL?) async throws {
-        try writeData(Data("\(Date.now.timeIntervalSince1970)".utf8), to: home.appending(path: "Deleted/\(id.uuidString)"))
-        guard let folder else { return }
-        try coordinate(writing: folder, .forDeleting) { try FileManager.default.removeItem(at: $0) }
-    }
-
-    /// Waits for a file that is still in the cloud.
-    private nonisolated static func readData(_ url: URL) throws -> Data {
-        var out: Result<Data, Error> = .failure(Failure.notReady), trouble: NSError?
-        NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &trouble) { u in out = Result { try Data(contentsOf: u) } }
-        if let trouble { throw trouble }
-        return try out.get()
-    }
-
-    private nonisolated static func writeData(_ d: Data, to url: URL) throws {
-        try coordinate(writing: url, .forReplacing) { try d.write(to: $0, options: .atomic) }
-    }
-
-    /// Whole or not at all.
-    private nonisolated static func copy(_ from: URL, to: URL) throws {
-        let fm = FileManager.default
-        let part = to.deletingLastPathComponent().appending(path: ".part-\(UUID().uuidString)")
-        defer { try? fm.removeItem(at: part) }
-        var out: Result<Void, Error> = .failure(Failure.notReady), trouble: NSError?
-        NSFileCoordinator().coordinate(readingItemAt: from, options: .withoutChanges, error: &trouble) { u in out = Result { try fm.copyItem(at: u, to: part) } }
-        if let trouble { throw trouble }
-        try out.get()
-        try coordinate(writing: to, .forReplacing) { u in
-            if fm.fileExists(atPath: u.path) { _ = try fm.replaceItemAt(u, withItemAt: part) } else { try fm.moveItem(at: part, to: u) }
-        }
-    }
-
-    private nonisolated static func coordinate(writing url: URL, _ o: NSFileCoordinator.WritingOptions, _ work: (URL) throws -> Void) throws {
-        var out: Result<Void, Error> = .failure(Failure.noFolder), trouble: NSError?
-        NSFileCoordinator().coordinate(writingItemAt: url, options: o, error: &trouble) { u in out = Result { try work(u) } }
-        if let trouble { throw trouble }
-        try out.get()
-    }
 }
 
 extension AppModel {
-    /// Safe to call often.
+    /// With every place that is on. Safe to call often.
     func syncFolder(allowDeletions: Bool = false) {
-        guard libraryError == nil, FolderSync.shared.isOn else { return }
-        FolderSync.shared.shelves = shelves
+        for s in FolderSync.all { sync(s, allowDeletions: allowDeletions) }
+    }
+
+    func sync(_ s: FolderSync, allowDeletions: Bool = false) {
+        guard libraryError == nil, s.isOn else { return }
+        s.shelves = shelves(profile: s.takesProfile)
         Task {
-            await FolderSync.shared.run(context, busy: { [processing] in processing.stage(for: $0) != nil }, allowDeletions: allowDeletions) { [weak self] in self?.delete($0) }
+            await s.run(context, busy: { [processing] in processing.stage(for: $0) != nil }, allowDeletions: allowDeletions) { [weak self] in self?.delete($0) }
+        }
+    }
+
+    /// What was changed in the browser or on another device arrives while Murmeow is open.
+    func watchPlaces() {
+        Task { [weak self] in
+            var known: [ObjectIdentifier: String] = [:]
+            while true {
+                try? await Task.sleep(for: .seconds(60))
+                guard let self else { return }
+                for s in [FolderSync.server, .drive] where s.isOn && !s.isRunning {
+                    guard let n = await s.news(since: known[ObjectIdentifier(s)]) else { continue }
+                    known[ObjectIdentifier(s)] = n.mark
+                    if n.changed { self.sync(s) }
+                }
+            }
         }
     }
 }

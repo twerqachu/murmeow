@@ -48,10 +48,8 @@ struct StyleSettingsView: View {
                     FlowLayout(spacing: 6) {
                         ForEach(examples, id: \.self) { ex in
                             Button(ex) { prompt = ex }
-                                .buttonStyle(.plain)
-                                .font(.caption)
-                                .padding(.horizontal, 9).padding(.vertical, 4)
-                                .overlay(PixelRect.pill.strokeBorder(Theme.outline))
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
                         }
                     }
                 }
@@ -96,8 +94,7 @@ struct StyleSettingsView: View {
         Task {
             defer { working = false }
             do {
-                let engine = try await processing.languageEngineForPrompt()
-                let s = try await StyleDesigner.design(from: text, current: store.style, engine: engine)
+                let s = try await processing.prompt { try await StyleDesigner.design(from: text, current: store.style, engine: $0) }
                 previous = store.style
                 withAnimation(Theme.slow) { store.set(s) }
                 prompt = ""

@@ -97,6 +97,9 @@ final class Recording {
         set { pictureData = newValue.flatMap { try? JSONEncoder().encode($0) } }
     }
 
+    /// The user took the picture away. Unlike nil it says that none is wanted, on other devices too.
+    static let noPicture = Data("null".utf8)
+
     var transcript: Transcript? {
         get { transcriptData.flatMap { try? JSONDecoder().decode(Transcript.self, from: $0) } }
         set { transcriptData = newValue.flatMap { try? JSONEncoder().encode($0) } }

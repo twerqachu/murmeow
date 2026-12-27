@@ -160,6 +160,78 @@ enum NotebookBench {
         _exit(0)
     }
 
+    /// `-MurmurPlaces YES`: which notebook the model offers for a recording, in both languages, and what the pages make of it.
+    private static func places(_ app: AppModel, _ dir: String, _ add: (String, String, [String]) -> Recording, _ check: (String, Bool) -> Void) async {
+        guard let engine = try? await app.processing.languageEngineForPrompt() else { check("a model", false); _exit(1) }
+        typealias Case = (title: String, text: String, tags: [String], want: String)
+        let russian: ([(String, [(String, String)])], [Case]) = ([
+            ("Ремонт", [("Плитка для ванной", "Выбрали серую плитку."), ("Смета на кухню", "Марина прислала смету.")]), ("Работа", [("Созвон с Олегом", "Обсудили релиз."), ("Отчёт за квартал", "Сдать отчёт в пятницу.")]),
+            ("Дети", [("Собрание в школе", "Классная просила сдать деньги на экскурсию.")]), ("Подкаст", [("Идея выпуска про привычки", "Позвать психолога в гости.")])], [
+            ("Стоматолог и дела", "Завтра забрать лекарство по рецепту. Позвонить доктору Павлову насчёт приёма в понедельник. Обещал Марине вернуть книгу.", ["дом", "планы"], ""),
+            ("Обои в спальне", "Обои в спальне надо переклеить, старые отходят, посмотреть бежевые.", ["дом"], "Ремонт"),
+            ("Перенос релиза", "На совещании начальник перенёс релиз на неделю, тестировщики не успевают.", ["планы"], "Работа"),
+            ("Билеты в Стамбул", "Летим в Стамбул в мае, нашёл дешёвые билеты и отель у моря.", ["отпуск"], ""),
+            ("Пётр и математика", "Петя опять получил двойку по математике, надо найти репетитора и поговорить с учительницей.", ["учёба"], "Дети"),
+            ("Гость на интервью", "Записать разговор с нейробиологом про сон, спросить, почему мы забываем сны. Выпуск минут на сорок.", ["идеи"], "Подкаст"),
+            ("Странный сон", "Приснился кот, который летал над городом и разговаривал голосом бабушки.", ["сон"], ""),
+            ("Электрик", "Электрик придёт в среду менять проводку и ставить розетки в коридоре.", ["дом", "планы"], "Ремонт"),
+            // Added after the prompt was settled.
+            ("Прививка", "Записать Машу на прививку в садик, взять карту.", ["здоровье"], "Дети"), ("Оливье", "Рецепт: картошка, горошек, колбаса, огурцы и майонез.", ["еда"], ""), ("Повышение", "Попросить у директора повышение и подготовить список того, что сделал за год.", ["планы"], "Работа"),
+            ("Микрофон", "Купить новый микрофон, на прошлом выпуске голос гудел.", ["покупки"], "Подкаст"), ("Тренировка", "Пробежал пять километров, колено не болело.", ["спорт"], ""), ("Ламинат", "Ламинат привезут в субботу, договориться с грузчиками.", ["дом"], "Ремонт")])
+        let english: ([(String, [(String, String)])], [Case]) = ([
+            ("Renovation", [("Kitchen estimate", "Marina sent the estimate."), ("Bathroom tiles", "We picked grey tiles.")]), ("Work", [("Call with Oliver", "Talked about the release.")]), ("Kids", [("Parents' evening", "Money for the trip.")]), ("Podcast", [("Episode about habits", "Invite a psychologist.")])], [
+            ("Dentist and errands", "Pick up the prescription tomorrow. Call Dr. Patel about the appointment on Monday. I promised Marina I'd bring her book back.", ["home", "plans"], ""),
+            ("Bedroom wallpaper", "The wallpaper in the bedroom is coming off, look for a beige one.", ["home"], "Renovation"),
+            ("Release moved", "In the meeting my boss moved the release by a week, the testers are behind.", ["plans"], "Work"),
+            ("Tickets to Istanbul", "We fly to Istanbul in May, I found cheap tickets and a hotel by the sea.", ["vacation"], ""),
+            ("Peter and maths", "Pete failed maths again, find a tutor and talk to the teacher.", ["school"], "Kids"),
+            ("Guest for an interview", "Record a talk with a neuroscientist about sleep, ask why we forget our dreams. About forty minutes.", ["ideas"], "Podcast"),
+            ("Strange dream", "I dreamt of a cat that flew over the city and spoke with my grandmother's voice.", ["dream"], ""),
+            ("Electrician", "The electrician comes on Wednesday to change the wiring and put sockets in the hall.", ["home", "plans"], "Renovation"),
+            ("Vaccination", "Sign Mia up for her shots at kindergarten and bring the card.", ["health"], "Kids"), ("Potato salad", "Recipe: potatoes, peas, eggs, pickles and mayo.", ["food"], ""), ("A raise", "Ask the director for a raise and list what I did this year.", ["plans"], "Work"),
+            ("Microphone", "Buy a new microphone, my voice hummed in the last episode.", ["shopping"], "Podcast"), ("Training", "Ran five kilometres and the knee didn't hurt.", ["sport"], ""), ("Flooring", "The laminate comes on Saturday, arrange for someone to carry it.", ["home"], "Renovation")])
+        for (ru, (shelves, cases)) in [(true, russian), (false, english)] {
+            var pages: [UUID: NotebookAdvisor.Page] = [:], right = 0, near = 0
+            let books = shelves.map { name, notes in
+                Notebook(name: name, entries: notes.map { t, x in let id = UUID(); pages[id] = .init(id: id, title: t, text: x, tags: ru ? ["дом", "планы"] : ["home", "plans"], names: []); return .init(recording: id) })
+            }
+            for c in cases {
+                let page = NotebookAdvisor.Page(id: UUID(), title: c.title, text: c.text, tags: c.tags, names: []), clock = Date()
+                do {
+                    let g = try await NotebookAdvisor.ask(page, notebooks: books, pages: pages, russian: ru, engine: engine)
+                    let got = if case .existing(let id, _)? = NotebookAdvisor.advise(page, notebooks: books, pages: pages, guess: g) { books.first { $0.id == id }!.name } else { "" }
+                    let shown = NotebookAdvisor.offers(page, notebooks: books, pages: pages, guess: g).map { a in switch a { case .existing(let id, _): "[\(books.first { $0.id == id }!.name)]"; case .new(let n, _): "+\(n)" } }
+                    let offered = got == c.want || shown.contains("[\(c.want)]")
+                    if got == c.want { right += 1 }
+                    if offered { near += 1 }
+                    print("[Murmur]", got == c.want ? "  " : "✗ ", c.title, "→", shown.joined(separator: " "), "|", g.topic, "| \(Int(Date().timeIntervalSince(clock) * 1000)) ms", got == c.want ? "" : "(expected \(c.want.isEmpty ? "none" : c.want))")
+                } catch { print("[Murmur] ✗ ", c.title, error) }
+            }
+            check("\(ru ? "Russian" : "English"): first \(right), among the offers \(near) of \(cases.count)", right >= cases.count - 4 && near >= cases.count - 2)
+        }
+        // The way it goes in the app: recordings from before, then a new notebook.
+        let book = NotebookStore.shared.create("Ремонт", isLife: false), tiles = add("Плитка для ванной", "Выбрали серую плитку.", ["дом", "планы"])
+        app.put(tiles, into: book.id)
+        let dentist = add("Стоматолог и дела", russian.1[0].text, ["дом", "планы"]), wall = add("Обои в спальне", russian.1[1].text, ["дом"])
+        try? app.context.save()
+        func wait() async { while app.processing.isBusy { try? await Task.sleep(for: .milliseconds(100)) } }
+        app.findPlaces(); await wait()
+        let all = [tiles, dentist, wall], store = NotebookStore.shared
+        check("both were looked at", store.guesses[dentist.id] != nil && store.guesses[wall.id] != nil && store.guesses[tiles.id] == nil)
+        for r in [wall, dentist] { print("[Murmur]   ", r.title, store.guesses[r.id].map { "\($0.topic) | \($0.name) | \($0.notebook.flatMap { store[$0]?.name } ?? "none")" } ?? "nil") }
+        check("wallpaper goes to the repairs", app.advice(for: wall, among: all) == .existing(book.id, why: ""))
+        check("the dentist does not", { if case .existing? = app.advice(for: dentist, among: all) { false } else { true } }())
+        app.findPlaces(); check("not looked at twice", !app.processing.isBusy)
+        let health = store.create("Здоровье", isLife: false)
+        app.findPlaces(); check("looked at again with another notebook", app.processing.isBusy); await wait()
+        check("the dentist goes to health", app.advice(for: dentist, among: all) == .existing(health.id, why: ""))
+        check("kept on disk", (try? Data(contentsOf: FileStore.root.appending(path: "places.json")))?.isEmpty == false)
+        ViewBench.shoot(app, NotebooksView(), dir + "/places-shelf.png", 780, 1200)
+        ViewBench.shoot(app, NavigationStack { RecordingDetailView(recording: dentist) }, dir + "/places-page.png", 780, 1100)
+        print("[Murmur] finished"); fflush(stdout)
+        _exit(0)
+    }
+
     static func runIfAsked(_ app: AppModel) async {
         guard let dir = UserDefaults.standard.string(forKey: "MurmurNotebooks"), ProcessInfo.processInfo.environment["CFFIXED_USER_HOME"] != nil else { return }
         func check(_ what: String, _ ok: Bool) { print("[Murmur]", ok ? "ok  " : "FAIL", what) }
@@ -176,6 +248,7 @@ enum NotebookBench {
         }
 
         if UserDefaults.standard.bool(forKey: "MurmurAsk") { await FollowUpBench.run(app, dir, check) }
+        if UserDefaults.standard.bool(forKey: "MurmurPlaces") { await places(app, dir, { add($0, $1, tags: $2) }, check) }
         if UserDefaults.standard.bool(forKey: "MurmurForge") { await forge(app, dir, { add($0, $1, tags: $2) }, check) }
         if UserDefaults.standard.bool(forKey: "MurmurCovers") { await covers(app, dir, { add($0, $1, tags: $2) }, check) }
 
@@ -249,7 +322,7 @@ enum NotebookBench {
         if let engine = try? await app.processing.languageEngineForPrompt() {
             let pages = Dictionary(uniqueKeysWithValues: all.map { ($0.id, NotebookAdvisor.Page($0)) })
             for (text, want) in [("Врач сказал пить таблетки от давления и меньше соли", "Здоровье"), ("Летим в Стамбул в мае, нашёл дешёвые билеты и отель", "Путешествия"), ("На совещании начальник перенёс релиз на неделю", "Работа"), ("Обои в спальне надо переклеить, старые отходят", "Ремонт"), ("Приснился странный сон про летающего кота", "")] {
-                let id = try? await NotebookAdvisor.ask(.init(id: UUID(), title: String(text.prefix(30)), text: text, tags: [], names: []), notebooks: store.notebooks, pages: pages, engine: engine)
+                let id = try? await NotebookAdvisor.ask(.init(id: UUID(), title: String(text.prefix(30)), text: text, tags: [], names: []), notebooks: store.notebooks, pages: pages, russian: true, engine: engine).notebook
                 let got = id.flatMap { store[$0]?.name } ?? ""
                 print("[Murmur] guess:", text.prefix(40), "→", got.isEmpty ? "none" : got, got == want ? "" : "(expected \(want.isEmpty ? "none" : want))")
             }

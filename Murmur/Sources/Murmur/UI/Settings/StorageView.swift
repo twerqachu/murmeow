@@ -1,28 +1,30 @@
+import AuthenticationServices
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The shared folder, the daily copies and files that could not be read.
+/// The shared folder, the user's own server, the daily copies and files that could not be read.
 struct StorageView: View {
     @Environment(AppModel.self) private var app
     @State private var choosing = false
-    @State private var confirmDeletions = false
+    @State private var confirmDeletions: FolderSync?
     @State private var failed: [URL] = []
     @State private var copies: [URL] = []
     @State private var discarding: URL?
-    @Bindable private var sync = FolderSync.shared
+    private let sync = FolderSync.shared, server = FolderSync.server, drive = FolderSync.drive
+    @Environment(\.webAuthenticationSession) private var browser
+    @State private var signingIn = false
+    @State private var driveTrouble: String?
+    @State private var address = ""
+    @State private var key = ""
+    @State private var connecting = false
+    @State private var trouble: String?
 
     var body: some View {
         Form {
             Section {
                 if let name = sync.folderName {
                     LabeledContent("Папка", value: name)
-                    if let last = sync.last { LabeledContent("Последний раз", value: last.formatted(.relative(presentation: .named).locale(UILanguage.locale))) }
-                    if let e = sync.error { Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary) }
-                    if sync.heldDeletions > 0 {
-                        Button("На другом устройстве удалено записей: \(sync.heldDeletions). Удалить и здесь…") { confirmDeletions = true }
-                    }
-                    Toggle("Синхронизировать и «О вас»", isOn: $sync.takesProfile).onChange(of: sync.takesProfile) { _, on in if on { app.syncFolder() } }
-                    Button { app.syncFolder() } label: { Label(sync.isRunning ? "Синхронизирую…" : "Синхронизировать сейчас", systemImage: "arrow.triangle.2.circlepath") }.disabled(sync.isRunning)
+                    controls(sync)
                     Button("Другая папка…") { choosing = true }
                     Button("Отключить") { sync.turnOff() }
                 } else {
@@ -32,6 +34,48 @@ struct StorageView: View {
                 Text("Синхронизация")
             } footer: {
                 Text("Выберите одну и ту же папку на iPhone, iPad и Mac, например в iCloud Drive. Там будут звук, тексты, сводки в Markdown, блокноты и напоминания; всё, что в папке, видно тем, у кого есть к ней доступ. Ответы из «О вас» попадут туда, только если включить это на каждом устройстве.")
+            }
+
+            if let client = GoogleAccount.clientID {
+                Section {
+                    if let who = drive.driveOwner {
+                        LabeledContent("Аккаунт", value: who)
+                        controls(drive)
+                        if drive.error == GoogleAccount.Failure.again.errorDescription { Button("Войти снова") { signIn(client) }.disabled(signingIn) }
+                        Button("Отключить") { drive.turnOff() }
+                    } else {
+                        Button { signIn(client) } label: { Label(signingIn ? "Подключаю…" : "Войти через Google", systemImage: "person.badge.key") }.disabled(signingIn)
+                    }
+                    if let driveTrouble { Label(driveTrouble, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary) }
+                } header: {
+                    Text("Google Диск")
+                } footer: {
+                    Text("Войдите в один и тот же аккаунт на всех устройствах. В папке Murmeow на вашем Диске будут звук, тексты, анализ, блокноты и напоминания. Других файлов на Диске Murmeow не видит.")
+                }
+            }
+
+            Section {
+                if let a = server.account {
+                    LabeledContent("Адрес") { Text(a.address.absoluteString).textSelection(.enabled) }
+                    controls(server)
+                    Link(destination: a.address) { Label("Открыть в браузере", systemImage: "arrow.up.right.square") }
+                    Button("Отключить") { server.turnOff() }
+                } else {
+                    TextField("Адрес", text: $address, prompt: Text(verbatim: "https://notes.example.com"))
+                        .autocorrectionDisabled()
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        .keyboardType(.URL)
+                        #endif
+                    SecureField("Ключ", text: $key)
+                        .onSubmit(connect)
+                    if let trouble { Label(trouble, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary) }
+                    Button(connecting ? "Подключаю…" : "Подключить", action: connect).disabled(connecting || address.isEmpty || key.isEmpty)
+                }
+            } header: {
+                Text("Свой сервер")
+            } footer: {
+                Text("Записи хранятся в вашей базе Postgres и открываются в браузере. Подключите один и тот же сервер на всех устройствах. Туда уходят звук, тексты, анализ, блокноты и напоминания. Они не зашифрованы: их прочитает каждый, у кого есть ключ или доступ к базе.")
             }
 
             Section {
@@ -67,11 +111,48 @@ struct StorageView: View {
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder]) { r in
             if case .success(let url) = r { sync.choose(url); app.syncFolder() }
         }
-        .confirmationDialog("Удалить записи и на этом устройстве?", isPresented: $confirmDeletions, titleVisibility: .visible) {
-            Button("Удалить", role: .destructive) { app.syncFolder(allowDeletions: true) }
+        .confirmationDialog("Удалить записи и на этом устройстве?", isPresented: .init(get: { confirmDeletions != nil }, set: { if !$0 { confirmDeletions = nil } }), titleVisibility: .visible, presenting: confirmDeletions) { s in
+            Button("Удалить", role: .destructive) { app.sync(s, allowDeletions: true) }
         }
         .confirmationDialog("Удалить файл?", isPresented: .init(get: { discarding != nil }, set: { if !$0 { discarding = nil } }), titleVisibility: .visible, presenting: discarding) { f in
             Button("Удалить", role: .destructive) { try? FileManager.default.removeItem(at: f); look() }
+        }
+    }
+
+    @ViewBuilder private func controls(_ s: FolderSync) -> some View {
+        @Bindable var s = s
+        if let last = s.last { LabeledContent("Последний раз", value: last.formatted(.relative(presentation: .named).locale(UILanguage.locale))) }
+        if let e = s.error { Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary) }
+        if s.heldDeletions > 0 {
+            Button("На другом устройстве удалено записей: \(s.heldDeletions). Удалить и здесь…") { confirmDeletions = s }
+        }
+        Toggle("Синхронизировать и «О вас»", isOn: $s.takesProfile).onChange(of: s.takesProfile) { _, on in if on { app.sync(s) } }
+        Button { app.sync(s) } label: { Label(s.isRunning ? "Синхронизирую…" : "Синхронизировать сейчас", systemImage: "arrow.triangle.2.circlepath") }.disabled(s.isRunning)
+    }
+
+    private func signIn(_ client: String) {
+        (signingIn, driveTrouble) = (true, nil)
+        Task {
+            do {
+                let a = GoogleAccount.Attempt(client: client)
+                let back = try await browser.authenticate(using: a.url, callback: .customScheme(a.scheme), additionalHeaderFields: [:])
+                try await drive.connect(client: client, refresh: a.finish(back))
+                app.sync(drive)
+            } catch ASWebAuthenticationSessionError.canceledLogin {} catch { driveTrouble = error.localizedDescription }
+            signingIn = false
+        }
+    }
+
+    private func connect() {
+        guard !connecting else { return }
+        (connecting, trouble) = (true, nil)
+        Task {
+            do {
+                try await server.connect(address, key: key)
+                key = ""
+                app.sync(server)
+            } catch { trouble = error.localizedDescription }
+            connecting = false
         }
     }
 

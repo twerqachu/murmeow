@@ -9,6 +9,9 @@ struct RecorderView: View {
     @Namespace private var glassNS
     @State private var confirmDiscard = false
     @State private var error: String?
+    @State private var importing = false
+    /// It was recording when the files were opened, and goes on if none is chosen.
+    @State private var resumes = false
 
     private var language: SpeechLanguage { SpeechLanguage(rawValue: languageRaw) ?? .ru }
     private var isActive: Bool { recorder.state != .idle }
@@ -38,12 +41,22 @@ struct RecorderView: View {
             markersRow
             Spacer()
             controls
-                .padding(.bottom, 34)
+            if canImport { importButton.padding(.top, 26) }
+            Color.clear.frame(height: canImport ? 20 : 34)
         }
         .padding(.horizontal, 28)
         .background(Theme.paper.ignoresSafeArea())
         .task {
             if recorder.state == .idle { await start() }
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: AudioImporter.types, allowsMultipleSelection: true) { result in
+            switch result {
+            case .success(let urls) where !urls.isEmpty: takeFiles(urls)
+            case .success: goOn()
+            case .failure(let error): app.toast = error.localizedDescription; goOn()
+            }
+        } onCancellation: {
+            goOn()
         }
         .confirmationDialog("Удалить запись?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Удалить", role: .destructive) {
@@ -95,7 +108,7 @@ struct RecorderView: View {
                 .font(.subheadline)
             }
             .menuStyle(.button)
-            .buttonStyle(.line)
+            .buttonStyle(.bordered)
             .fixedSize()
 
             Spacer()
@@ -159,7 +172,7 @@ struct RecorderView: View {
             }
             .buttonStyle(RingButtonStyle(size: 84, filled: true))
             .overlay {
-                PixelRect.round
+                Circle()
                     .strokeBorder(Theme.ink.opacity(0.25), lineWidth: 1)
                     .scaleEffect(1 + CGFloat(recorder.state == .recording ? recorder.level : 0) * 0.35 + 0.12)
                     .animation(.easeOut(duration: 0.12), value: recorder.level)
@@ -181,7 +194,32 @@ struct RecorderView: View {
         .animation(Theme.motion, value: isActive)
     }
 
+    /// An answer and a story for a notebook are told, not brought in: a file would not get to where it belongs.
+    private var canImport: Bool { app.voiceReply == nil && NotebookStore.shared.recordingInto == nil }
+
+    private var importButton: some View {
+        Button {
+            resumes = recorder.state == .recording
+            if resumes { recorder.pause() }
+            importing = true
+        } label: {
+            Label("Импортировать запись", systemImage: "square.and.arrow.down")
+        }
+        .buttonStyle(.bordered)
+    }
+
     // MARK: Actions
+
+    private func goOn() {
+        if resumes { recorder.resume() }
+        resumes = false
+    }
+
+    /// The recording starts by itself, so its first seconds are nothing; what is longer was said on purpose and is kept.
+    private func takeFiles(_ urls: [URL]) {
+        if recorder.elapsed > 5 { finish() } else { recorder.cancel(); dismiss() }
+        Task { await app.importFiles(urls) }
+    }
 
     private func start() async {
         do {

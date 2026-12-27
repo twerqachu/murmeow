@@ -23,7 +23,7 @@ final class ShareViewController: UIViewController {
     }
 
     private func collect() async {
-        guard let inbox = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.app.murmur.voice")?
+        guard let inbox = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.app.murmeow.voice")?
             .appending(path: "Inbox", directoryHint: .isDirectory) else {
             model.state = .failed(String(localized: "Нет доступа к общей папке приложения"))
             return

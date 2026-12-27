@@ -1,9 +1,12 @@
 import AVFoundation
 import Foundation
+import UniformTypeIdentifiers
 
 /// Converts any audio (Telegram/WhatsApp .ogg/.opus voice notes, mp3, wav, m4a, video files…)
 /// into the app's canonical AAC .m4a. Everything happens locally.
 enum AudioImporter {
+    static let types: [UTType] = [.audio, .movie, .mpeg4Audio]
+
     enum ImportError: LocalizedError {
         case unreadable(String)
         var errorDescription: String? {

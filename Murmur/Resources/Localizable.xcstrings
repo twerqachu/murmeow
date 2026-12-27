@@ -1,6 +1,465 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Не удалось войти в Google": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t sign in to Google"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось войти в Google"
+          }
+        }
+      }
+    },
+    "Без доступа к своим файлам на Диске синхронизация не работает. Войдите ещё раз и разрешите его": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync doesn’t work without access to Murmeow’s own files in Drive. Sign in again and allow it"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без доступа к своим файлам на Диске синхронизация не работает. Войдите ещё раз и разрешите его"
+          }
+        }
+      }
+    },
+    "Google просит войти заново": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google asks you to sign in again"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google просит войти заново"
+          }
+        }
+      }
+    },
+    "На Google Диске закончилось место": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Google Drive is full"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На Google Диске закончилось место"
+          }
+        }
+      }
+    },
+    "Google ответил ошибкой %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google answered with error %lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google ответил ошибкой %lld"
+          }
+        }
+      }
+    },
+    "Синхронизирую с Google Диском": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syncing with Google Drive"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронизирую с Google Диском"
+          }
+        }
+      }
+    },
+    "Синхронизация с Google Диском, %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synced with Google Drive, %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронизация с Google Диском, %@"
+          }
+        }
+      }
+    },
+    "Google Диск": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google Drive"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google Диск"
+          }
+        }
+      }
+    },
+    "Аккаунт": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Аккаунт"
+          }
+        }
+      }
+    },
+    "Войти снова": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in again"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войти снова"
+          }
+        }
+      }
+    },
+    "Войти через Google": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in with Google"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войти через Google"
+          }
+        }
+      }
+    },
+    "Войдите в один и тот же аккаунт на всех устройствах. В папке Murmeow на вашем Диске будут звук, тексты, анализ, блокноты и напоминания. Других файлов на Диске Murmeow не видит.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to the same account on every device. The Murmeow folder in your Drive will hold the sound, texts, analysis, notebooks and reminders. Murmeow sees no other files in your Drive."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войдите в один и тот же аккаунт на всех устройствах. В папке Murmeow на вашем Диске будут звук, тексты, анализ, блокноты и напоминания. Других файлов на Диске Murmeow не видит."
+          }
+        }
+      }
+    },
+    "Адрес": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Address"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Адрес"
+          }
+        }
+      }
+    },
+    "Ключ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ"
+          }
+        }
+      }
+    },
+    "Подключить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключить"
+          }
+        }
+      }
+    },
+    "Подключаю…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключаю…"
+          }
+        }
+      }
+    },
+    "Открыть в браузере": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in the browser"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть в браузере"
+          }
+        }
+      }
+    },
+    "Записи хранятся в вашей базе Postgres и открываются в браузере. Подключите один и тот же сервер на всех устройствах. Туда уходят звук, тексты, анализ, блокноты и напоминания. Они не зашифрованы: их прочитает каждый, у кого есть ключ или доступ к базе.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recordings are kept in your Postgres database and open in a browser. Connect the same server on every device. It receives the sound, texts, analysis, notebooks and reminders. They are not encrypted: anyone with the key or access to the database can read them."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записи хранятся в вашей базе Postgres и открываются в браузере. Подключите один и тот же сервер на всех устройствах. Туда уходят звук, тексты, анализ, блокноты и напоминания. Они не зашифрованы: их прочитает каждый, у кого есть ключ или доступ к базе."
+          }
+        }
+      }
+    },
+    "Синхронизирую с сервером": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syncing with the server"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронизирую с сервером"
+          }
+        }
+      }
+    },
+    "Синхронизация с сервером %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synced with the server %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронизация с сервером %@"
+          }
+        }
+      }
+    },
+    "Общая папка или свой сервер для iPhone, iPad и Mac, копии библиотеки, файлы, которые не прочитались.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A shared folder or your own server for iPhone, iPad and Mac, copies of the library, files that couldn’t be read."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Общая папка или свой сервер для iPhone, iPad и Mac, копии библиотеки, файлы, которые не прочитались."
+          }
+        }
+      }
+    },
+    "Проверьте адрес сервера": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the server address"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте адрес сервера"
+          }
+        }
+      }
+    },
+    "Нужен адрес с https: без него ключ и записи увидит любой по дороге. Без https можно только в домашней сети": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The address must be https: without it anyone on the way can see the key and the recordings. Plain http works only in your home network"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужен адрес с https: без него ключ и записи увидит любой по дороге. Без https можно только в домашней сети"
+          }
+        }
+      }
+    },
+    "Сервер не принял ключ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server did not accept the key"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер не принял ключ"
+          }
+        }
+      }
+    },
+    "По этому адресу отвечает не сервер Murmeow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What answers at this address is not a Murmeow server"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По этому адресу отвечает не сервер Murmeow"
+          }
+        }
+      }
+    },
+    "Запись изменилась на другом устройстве. Попробую ещё раз": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recording was changed on another device. I’ll try again"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запись изменилась на другом устройстве. Попробую ещё раз"
+          }
+        }
+      }
+    },
+    "Файл пришёл с ошибкой. Попробую ещё раз": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file arrived damaged. I’ll try again"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл пришёл с ошибкой. Попробую ещё раз"
+          }
+        }
+      }
+    },
     "Не спрашиваю о записях из блокнота «%@»": {
       "extractionState": "manual",
       "localizations": {
@@ -2505,6 +2964,57 @@
         }
       }
     },
+    "Раздел": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Section"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Раздел"
+          }
+        }
+      }
+    },
+    "Скорость": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скорость"
+          }
+        }
+      }
+    },
+    "Вибрация на каждом этапе": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vibrate at every stage"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вибрация на каждом этапе"
+          }
+        }
+      }
+    },
     "Взгляд: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -4919,19 +5429,19 @@
         }
       }
     },
-    "Импортировать аудио": {
+    "Импортировать запись": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import audio"
+            "value": "Import a recording"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Импортировать аудио"
+            "value": "Импортировать запись"
           }
         }
       }
@@ -10191,19 +10701,19 @@
         }
       }
     },
-    "Рисовать сразу после анализа": {
+    "Рисовать ко всем записям": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Draw right after the analysis"
+            "value": "Draw for every recording"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Рисовать сразу после анализа"
+            "value": "Рисовать ко всем записям"
           }
         }
       }
@@ -13447,19 +13957,19 @@
         }
       }
     },
-    "Языковая модель придумывает сцену, модель рисования рисует её на устройстве. Сразу после анализа — только если модель рисования уже скачана.": {
+    "Языковая модель придумывает сцену, модель рисования рисует её на устройстве. Записи без картинки получают её сами, по одной, пока приложение открыто. Модель рисования нужно один раз скачать.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The language model thinks of a scene, and the drawing model draws it on your device. It runs right after the analysis only if the drawing model is already downloaded."
+            "value": "The language model thinks of a scene, and the drawing model draws it on your device. Recordings without a picture get one by themselves, one at a time, while the app is open. The drawing model has to be downloaded once."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Языковая модель придумывает сцену, модель рисования рисует её на устройстве. Сразу после анализа — только если модель рисования уже скачана."
+            "value": "Языковая модель придумывает сцену, модель рисования рисует её на устройстве. Записи без картинки получают её сами, по одной, пока приложение открыто. Модель рисования нужно один раз скачать."
           }
         }
       }
@@ -14930,6 +15440,91 @@
         }
       }
     },
+    "Закончу с записью и отвечу": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I’ll finish with a recording and then answer"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закончу с записью и отвечу"
+          }
+        }
+      }
+    },
+    "Язык приложения": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App language"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Язык приложения"
+          }
+        }
+      }
+    },
+    "Как в системе": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Same as the system"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как в системе"
+          }
+        }
+      }
+    },
+    "Закройте Murmeow и откройте снова: язык сменится везде, кроме виджетов.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close Murmeow and open it again: the language changes everywhere except the widgets."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закройте Murmeow и откройте снова: язык сменится везде, кроме виджетов."
+          }
+        }
+      }
+    },
+    "«%@»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@»"
+          }
+        }
+      }
+    },
     "Читаю записи": {
       "extractionState": "manual",
       "localizations": {
@@ -16201,6 +16796,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Скачать"
+          }
+        }
+      }
+    },
+    "Тема: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About: %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тема: %@"
+          }
+        }
+      }
+    },
+    "Подбираю блокнот": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking for a notebook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подбираю блокнот"
           }
         }
       }

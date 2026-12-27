@@ -60,7 +60,7 @@ struct WelcomeView: View {
                             (speechID, languageID) = (ModelCatalog.appleSpeechID, ModelCatalog.appleIntelligenceID)
                             agree(download: false)
                         }
-                        .buttonStyle(.line)
+                        .buttonStyle(.bordered)
                     }
                     if !needed.isEmpty { Button("Позже") { close() }.buttonStyle(.plain).foregroundStyle(.secondary).padding(.top, 4) }
                 }

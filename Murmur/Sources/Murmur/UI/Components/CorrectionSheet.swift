@@ -75,7 +75,7 @@ struct CorrectionSheet: View {
                 }
                 HStack {
                     Button("Удалить") { if target.recordingID == nil { delete(everywhere: true) } else { askDelete = true } }
-                        .buttonStyle(.line)
+                        .buttonStyle(.bordered)
                     Spacer()
                     Button("Сохранить") {
                         app.correct(target, name: trimmed, kind: kind, detail: detail.trimmingCharacters(in: .whitespacesAndNewlines), inText: renamed && fixesText)
@@ -117,7 +117,7 @@ struct CorrectionSheet: View {
                 .textFieldStyle(.plain)
                 .font(.reading)
                 .padding(12)
-                .overlay { PixelRect.card.strokeBorder(Theme.outline, lineWidth: Theme.stroke) }
+                .overlay { Theme.card.strokeBorder(Theme.outline, lineWidth: Theme.stroke) }
         }
     }
 }

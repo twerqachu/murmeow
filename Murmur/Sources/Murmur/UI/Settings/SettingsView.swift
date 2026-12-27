@@ -10,8 +10,9 @@ struct SettingsView: View {
     @AppStorage(Prefs.perspectivePrefix + "psychologist") private var psych = true
     @AppStorage(Prefs.perspectivePrefix + "doctor") private var doctor = true
     @AppStorage(Prefs.perspectivePrefix + "interlocutor") private var interlocutor = true
+    @AppStorage(Prefs.feelsStages) private var feelsStages = true
     @AppStorage(Prefs.followUps) private var followUps = true
-    @AppStorage(Prefs.autoPicture) private var autoPicture = false
+    @AppStorage(Prefs.autoPicture) private var autoPicture = true
     @AppStorage(Prefs.pictureStyle) private var pictureStyle = PictureStyle.squares.rawValue
     @AppStorage(Prefs.speechModel) private var speechID = ModelCatalog.defaultSpeechID
     @AppStorage(Prefs.languageModel) private var languageID = ModelCatalog.defaultLanguageID
@@ -31,6 +32,9 @@ struct SettingsView: View {
         #endif
         if let url = URL(string: link) { openURL(url) }
     }
+
+    /// Chosen for Murmeow alone; the system keeps it under this name and reads it when the app starts.
+    @State private var appLanguage = UILanguage.chosen
 
     var body: some View {
         @Bindable var blocks = Blocks.shared
@@ -59,6 +63,19 @@ struct SettingsView: View {
             }
 
             Section {
+                Picker(selection: $appLanguage) {
+                    Text("Как в системе").tag("")
+                    Text(verbatim: "Русский").tag("ru")
+                    Text(verbatim: "English").tag("en")
+                } label: {
+                    Label("Язык приложения", systemImage: "character.book.closed")
+                }
+                .onChange(of: appLanguage) { UILanguage.chosen = appLanguage }
+            } footer: {
+                if appLanguage != UILanguage.atStart { Text("Закройте Murmeow и откройте снова: язык сменится везде, кроме виджетов.") }
+            }
+
+            Section {
                 Picker(selection: $language) {
                     ForEach(SpeechLanguage.allCases) { Text($0.label).tag($0.rawValue) }
                 } label: {
@@ -67,6 +84,11 @@ struct SettingsView: View {
                 Toggle(isOn: $autoTranscribe) { Label("Расшифровывать сразу", systemImage: "text.bubble") }
                 Toggle(isOn: $autoAnalyze) { Label("Делать сводку и анализ", systemImage: "sparkles") }
                     .disabled(!autoTranscribe)
+                #if os(iOS)
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    Toggle(isOn: $feelsStages) { Label("Вибрация на каждом этапе", systemImage: "iphone.radiowaves.left.and.right") }
+                }
+                #endif
             } header: {
                 Text("Обработка")
             }
@@ -94,11 +116,11 @@ struct SettingsView: View {
                 } label: {
                     Label("Стиль", systemImage: "paintbrush")
                 }
-                Toggle(isOn: $autoPicture) { Label("Рисовать сразу после анализа", systemImage: "photo") }
+                Toggle(isOn: $autoPicture) { Label("Рисовать ко всем записям", systemImage: "photo") }
             } header: {
                 Text("Картинки")
             } footer: {
-                Text("Языковая модель придумывает сцену, модель рисования рисует её на устройстве. Сразу после анализа — только если модель рисования уже скачана.")
+                Text("Языковая модель придумывает сцену, модель рисования рисует её на устройстве. Записи без картинки получают её сами, по одной, пока приложение открыто. Модель рисования нужно один раз скачать.")
             }
 
             Section {
@@ -149,7 +171,10 @@ struct SettingsView: View {
             } header: {
                 Text("Записи")
             } footer: {
-                Text(FolderSync.shared.folderName.map { loc("Синхронизация с папкой «\($0)»") } ?? loc("Общая папка для iPhone, iPad и Mac, копии библиотеки, файлы, которые не прочитались."))
+                Text(FolderSync.shared.folderName.map { loc("Синхронизация с папкой «\($0)»") } 
+                    ?? FolderSync.server.account.map { loc("Синхронизация с сервером \($0.address.host() ?? "")") }
+                    ?? FolderSync.drive.driveOwner.map { loc("Синхронизация с Google Диском, \($0)") }
+                    ?? loc("Общая папка или свой сервер для iPhone, iPad и Mac, копии библиотеки, файлы, которые не прочитались."))
             }
 
             Section {

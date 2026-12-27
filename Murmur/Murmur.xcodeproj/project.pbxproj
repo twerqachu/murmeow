@@ -27,6 +27,7 @@
 		1AA943402B11140A091E37A9 /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17FD87F32A97991AAD5D7E25 /* SearchView.swift */; };
 		1B485C8453B90708B15810DE /* NotebookAdvisor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64A0BC775DCEA867DD7ABBF4 /* NotebookAdvisor.swift */; };
 		1CF9DCCF898A59ED7D01C22A /* ProfileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21F7F13DCCB857516ADDB72F /* ProfileStore.swift */; };
+		1E019112F3E267A3A3225208 /* SyncPlace.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA53ED9CDD15EB385F25DAC2 /* SyncPlace.swift */; };
 		1F7327914E0E26D7ABB85B29 /* AddModelSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89A4D309DD84C8B8EF1B2C44 /* AddModelSheet.swift */; };
 		1FACBAA8128A06F790C05C5D /* EntityLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74A40964859E8B4ADFFE5FFB /* EntityLinks.swift */; };
 		20C8CB1AB8CEACF24311B513 /* QuizView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CEA9EF512898C5DBC7D00F /* QuizView.swift */; };
@@ -63,6 +64,7 @@
 		3DBEF7D285026884FAA8DA35 /* FollowUp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 622400A0205F6D43ECAA7427 /* FollowUp.swift */; };
 		3DC12E2B44EDEAE4C0C76174 /* AudioImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C77597F0517B300C17369F19 /* AudioImporter.swift */; };
 		3F58357CEAEE47782E0B875D /* ItemControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = B24135382E8CE15297286675 /* ItemControls.swift */; };
+		3FA33748B1062AB7C092D1E7 /* DriveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC7DFAC2F4F6C7DF8B729B36 /* DriveTests.swift */; };
 		3FE2D997CEA7A3BEEC837620 /* EntityBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = B29D0B548B321C919F690125 /* EntityBench.swift */; };
 		401E69C34086611E96DC7885 /* CorrectionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3DF7B2CD411A48C91BC6FD8 /* CorrectionStore.swift */; };
 		40A0B89BA6CCDA5655F5812A /* PictureBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13F7C476FEE3CD7C37B2C216 /* PictureBench.swift */; };
@@ -106,7 +108,8 @@
 		72404FB9CA207528D56D9E52 /* Notebook.swift in Sources */ = {isa = PBXBuildFile; fileRef = 290205F52A2006211B034EB9 /* Notebook.swift */; };
 		761638207F9795D0648F587F /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 034C38755E80CFD0295527E6 /* SettingsView.swift */; };
 		7667CA70D0E614C25530D9E6 /* PixelWave.swift in Sources */ = {isa = PBXBuildFile; fileRef = F96B887B8CA750AC404B720B /* PixelWave.swift */; };
-		79169DD33A7CC47405FCAE92 /* PixelIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F730752D720175EB064D280 /* PixelIcon.swift */; };
+		7815AD6909D652358FDFC245 /* ServerPlace.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE8651D355F0D9F9A986CB34 /* ServerPlace.swift */; };
+		7E8CF8CA493B2A517975B065 /* GoogleAccount.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71B0E8E413AC8E7EA48FADFE /* GoogleAccount.swift */; };
 		80A6F8C1970B59A46C1EFA43 /* ViewBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = 608D311C19F87FB6A20E2682 /* ViewBench.swift */; };
 		80E7BC515B181CE6D39C9B82 /* Recording.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B052E4B8EC58630F846A7BB /* Recording.swift */; };
 		83B0FEF4F885E97F15E5FB99 /* PlayerBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50A72768C2AD7F5900663DBC /* PlayerBar.swift */; };
@@ -115,6 +118,7 @@
 		88672082E8ADDC66763A3121 /* EntityFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBA8FEE517702AA4EC68DE2D /* EntityFinder.swift */; };
 		8911F84D01277FE69298F568 /* BranchBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89B495C36F2F4E16ECC72413 /* BranchBench.swift */; };
 		8BD33CFB1AF43399FCF72418 /* ProcessingCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 865A43AFC63F7ECC543E387E /* ProcessingCenter.swift */; };
+		8C94C4B322AF3940D829CDD6 /* Feel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAABB8D2FF2BB99298F313F6 /* Feel.swift */; };
 		8D2E2F1494B6E7114B2A93D6 /* PixelWork.swift in Sources */ = {isa = PBXBuildFile; fileRef = B52317067C49AA105DF4240F /* PixelWork.swift */; };
 		8D5936B99017D434484D5904 /* GraphSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72115CE9313F5DF501B3C61E /* GraphSection.swift */; };
 		8D74F763C99D7E733544E97E /* AppModel+Notebooks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14DE8D86CD3D83F198966066 /* AppModel+Notebooks.swift */; };
@@ -198,6 +202,7 @@
 		F29736EA57BEDC8CA2DE6B76 /* Promise.swift in Sources */ = {isa = PBXBuildFile; fileRef = A82E5F1E445245014DAD6E4E /* Promise.swift */; };
 		F513171A01D286F11DC4C635 /* MurmurWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEC5F0263DF1F8E3EF12696B /* MurmurWidgets.swift */; };
 		F5B61A19907CDB8EDE68081E /* SpeakerSegmenter.mlmodelc in Resources */ = {isa = PBXBuildFile; fileRef = 7A7D23AC984D66ABF6830F49 /* SpeakerSegmenter.mlmodelc */; };
+		F7FF65D476A6A5E3F8D36FEB /* DrivePlace.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF419EDAC9831A41FF4B3E98 /* DrivePlace.swift */; };
 		F884A3196F0DA723277C597F /* RecordingActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07899A42A6EA160539CC030A /* RecordingActivity.swift */; };
 		FD55CAA0122D11075E055B3E /* AppModel+Widgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48F844B6E41D443C54080943 /* AppModel+Widgets.swift */; };
 		FD7A24C9A042BC06D84BD3FE /* ClipTokenizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FE349AD4AF53D5DF50B9A19 /* ClipTokenizer.swift */; };
@@ -333,6 +338,7 @@
 		6FE349AD4AF53D5DF50B9A19 /* ClipTokenizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipTokenizer.swift; sourceTree = "<group>"; };
 		71AA021CCC0A6324581A771F /* ModelsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelsView.swift; sourceTree = "<group>"; };
 		71AAE7C710ABEE6D47A2E73B /* RecordingLive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingLive.swift; sourceTree = "<group>"; };
+		71B0E8E413AC8E7EA48FADFE /* GoogleAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleAccount.swift; sourceTree = "<group>"; };
 		72115CE9313F5DF501B3C61E /* GraphSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GraphSection.swift; sourceTree = "<group>"; };
 		72F7924AE513E3684E49CB46 /* TextTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextTests.swift; sourceTree = "<group>"; };
 		738C8BF75F36BA551BC0DF3D /* NotebookStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotebookStore.swift; sourceTree = "<group>"; };
@@ -344,7 +350,6 @@
 		784C9C474D6D3FC9E235661F /* TranscriptionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptionEngine.swift; sourceTree = "<group>"; };
 		7A7D23AC984D66ABF6830F49 /* SpeakerSegmenter.mlmodelc */ = {isa = PBXFileReference; path = SpeakerSegmenter.mlmodelc; sourceTree = "<group>"; };
 		7C165EB31B619C3066E794AF /* PersonView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonView.swift; sourceTree = "<group>"; };
-		7F730752D720175EB064D280 /* PixelIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PixelIcon.swift; sourceTree = "<group>"; };
 		7FF6ACA6783BD464414BE984 /* ReminderBench.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderBench.swift; sourceTree = "<group>"; };
 		80332E9E5B6549386570682F /* PixelCover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PixelCover.swift; sourceTree = "<group>"; };
 		804641EF9C860B36151124CB /* NotebookSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotebookSettings.swift; sourceTree = "<group>"; };
@@ -385,6 +390,7 @@
 		ACAF7BA1AB533459E761E3D8 /* PixelScene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PixelScene.swift; sourceTree = "<group>"; };
 		AD92BD3E042A00F82A955D4D /* ReplySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplySheet.swift; sourceTree = "<group>"; };
 		AF01B496118F0D414AF572AE /* ChunkedDownloader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChunkedDownloader.swift; sourceTree = "<group>"; };
+		AF419EDAC9831A41FF4B3E98 /* DrivePlace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrivePlace.swift; sourceTree = "<group>"; };
 		B06E233692FCA9638ECC9E2B /* HuggingFaceClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HuggingFaceClient.swift; sourceTree = "<group>"; };
 		B24135382E8CE15297286675 /* ItemControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ItemControls.swift; sourceTree = "<group>"; };
 		B29D0B548B321C919F690125 /* EntityBench.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EntityBench.swift; sourceTree = "<group>"; };
@@ -395,6 +401,7 @@
 		BBA8FEE517702AA4EC68DE2D /* EntityFinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EntityFinder.swift; sourceTree = "<group>"; };
 		BC46683E71A8D32F7DD1E8A5 /* MurmurWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = MurmurWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		BDBDD0E9756DEFD47EACD713 /* CorrectionSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CorrectionSheet.swift; sourceTree = "<group>"; };
+		BE8651D355F0D9F9A986CB34 /* ServerPlace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerPlace.swift; sourceTree = "<group>"; };
 		BEC5F0263DF1F8E3EF12696B /* MurmurWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MurmurWidgets.swift; sourceTree = "<group>"; };
 		C1B031B7F738BCE2382157E2 /* ImageEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageEngine.swift; sourceTree = "<group>"; };
 		C4E97B9E7249C133EF1ED156 /* SpeechBench.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechBench.swift; sourceTree = "<group>"; };
@@ -403,6 +410,7 @@
 		C6D0453986F0956C6EB53C63 /* LicensesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LicensesView.swift; sourceTree = "<group>"; };
 		C77597F0517B300C17369F19 /* AudioImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioImporter.swift; sourceTree = "<group>"; };
 		C834EC374C4A986C47F46292 /* Murmur.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Murmur.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		CA53ED9CDD15EB385F25DAC2 /* SyncPlace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncPlace.swift; sourceTree = "<group>"; };
 		CBD98E97176B85F8E469DB21 /* WelcomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeView.swift; sourceTree = "<group>"; };
 		CE1FC16A928CCAC413D59563 /* Draft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Draft.swift; sourceTree = "<group>"; };
 		D2510928206D35752A7BB2BF /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
@@ -411,6 +419,8 @@
 		D36E2C2507A281F490C48070 /* FollowUpStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FollowUpStore.swift; sourceTree = "<group>"; };
 		D5BBD29F076DFFEF6A02EC4F /* AppModel+Voices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+Voices.swift"; sourceTree = "<group>"; };
 		D60C063DB89AA66A42DFA2BB /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		DAABB8D2FF2BB99298F313F6 /* Feel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Feel.swift; sourceTree = "<group>"; };
+		DC7DFAC2F4F6C7DF8B729B36 /* DriveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveTests.swift; sourceTree = "<group>"; };
 		DD5A515329D7E1FF998BB78C /* MurmurShare.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MurmurShare.entitlements; sourceTree = "<group>"; };
 		DD918426FB95A0D2BBA4D7DF /* Sheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sheets.swift; sourceTree = "<group>"; };
 		E0CBE3032A65454E75F3B8C0 /* StyleSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StyleSettingsView.swift; sourceTree = "<group>"; };
@@ -487,6 +497,7 @@
 		1482E923FA6F4B490BA9C727 /* Tests */ = {
 			isa = PBXGroup;
 			children = (
+				DC7DFAC2F4F6C7DF8B729B36 /* DriveTests.swift */,
 				13917C617FAC6624263D3551 /* StorageTests.swift */,
 				72F7924AE513E3684E49CB46 /* TextTests.swift */,
 			);
@@ -534,7 +545,11 @@
 		28D268853313B5CCF1E0E26F /* Sync */ = {
 			isa = PBXGroup;
 			children = (
+				AF419EDAC9831A41FF4B3E98 /* DrivePlace.swift */,
 				6A0ED0AD9AA6549AABE9EAB3 /* FolderSync.swift */,
+				71B0E8E413AC8E7EA48FADFE /* GoogleAccount.swift */,
+				BE8651D355F0D9F9A986CB34 /* ServerPlace.swift */,
+				CA53ED9CDD15EB385F25DAC2 /* SyncPlace.swift */,
 				0E7CD7A03CD0854D7633C808 /* SyncPlan.swift */,
 				3B6982410C7C26870CBC309B /* SyncShelf.swift */,
 			);
@@ -752,13 +767,13 @@
 			isa = PBXGroup;
 			children = (
 				BDBDD0E9756DEFD47EACD713 /* CorrectionSheet.swift */,
+				DAABB8D2FF2BB99298F313F6 /* Feel.swift */,
 				74AD8340B5AF6E8505487464 /* IconTabs.swift */,
 				B24135382E8CE15297286675 /* ItemControls.swift */,
 				04CB63A41B0EA54AB14408AA /* KeepAwake.swift */,
 				F37A95E3933497F604375169 /* LinkedText.swift */,
 				151106CAABA864974E89C8B3 /* MiniPlayer.swift */,
 				0ED44ED59FE9611866B06693 /* PageBar.swift */,
-				7F730752D720175EB064D280 /* PixelIcon.swift */,
 				F96B887B8CA750AC404B720B /* PixelWave.swift */,
 				AA2E15C47EA47117EA42CCD7 /* PromiseRow.swift */,
 				E7BD412FCD5F1C599F6D194D /* RecordingFacts.swift */,
@@ -1139,6 +1154,7 @@
 				BD06A4362452DCBD18BA346C /* Corrections.swift in Sources */,
 				20CA006EDD6DBB3618387FA2 /* CoverWriter.swift in Sources */,
 				00F95D58DBC15B0D1CA94FAE /* Draft.swift in Sources */,
+				F7FF65D476A6A5E3F8D36FEB /* DrivePlace.swift in Sources */,
 				2619281D1C417015BC180318 /* English.swift in Sources */,
 				5E95294DE13572D6B165420C /* EnglishBench.swift in Sources */,
 				D44E49122686BEF60C21109D /* EnglishNames.swift in Sources */,
@@ -1155,6 +1171,7 @@
 				9C4ABD9CE8FAEF554BFFC51C /* EntityTagger.swift in Sources */,
 				459B0DD49EDC8F46B1002747 /* EntityTrainer.swift in Sources */,
 				3B5610596630CFBED825E22B /* FeedbackLog.swift in Sources */,
+				8C94C4B322AF3940D829CDD6 /* Feel.swift in Sources */,
 				50F5814DFD3E63C078A8046B /* FileStore.swift in Sources */,
 				9E6BFBC7034224B2046A33A9 /* FolderSync.swift in Sources */,
 				3DBEF7D285026884FAA8DA35 /* FollowUp.swift in Sources */,
@@ -1163,6 +1180,7 @@
 				866649ED09C434E329D4BB3A /* FollowUpStore.swift in Sources */,
 				657B3F31DBD5F9818A88EC0A /* FollowUpWriter.swift in Sources */,
 				D54645A34BCB1A29454A73FB /* GigaAMEngine.swift in Sources */,
+				7E8CF8CA493B2A517975B065 /* GoogleAccount.swift in Sources */,
 				421E8F0DCDA60A392C537E80 /* GraphQuestion.swift in Sources */,
 				8D5936B99017D434484D5904 /* GraphSection.swift in Sources */,
 				EBD3D082E2ED6CAE8E7BEF39 /* GraphStore.swift in Sources */,
@@ -1212,7 +1230,6 @@
 				A8A782EB21C3EFBA17C24654 /* PixelCat.swift in Sources */,
 				E7B4337AF2C54AC115AB9241 /* PixelCover.swift in Sources */,
 				94AE4C3119D45C51DC1E3F3E /* PixelField.swift in Sources */,
-				79169DD33A7CC47405FCAE92 /* PixelIcon.swift in Sources */,
 				CF850A9E3786CF3C521C2D01 /* PixelImage.swift in Sources */,
 				471CFF4E14D24211F1A46450 /* PixelPull.swift in Sources */,
 				2CA7F78243763B08271D0AE0 /* PixelScene.swift in Sources */,
@@ -1248,6 +1265,7 @@
 				C47D42934D6CC8E3C3D85CC4 /* RootView.swift in Sources */,
 				6CB66AA6031FC51875DF4D7D /* SceneWriter.swift in Sources */,
 				1AA943402B11140A091E37A9 /* SearchView.swift in Sources */,
+				7815AD6909D652358FDFC245 /* ServerPlace.swift in Sources */,
 				761638207F9795D0648F587F /* SettingsView.swift in Sources */,
 				BA2AA42C814EEF83B287D55C /* Sheets.swift in Sources */,
 				2CF8E8637C840FD825492CF8 /* SpeechBench.swift in Sources */,
@@ -1257,6 +1275,7 @@
 				4BC94B6EC5722244D7F26716 /* SummarySection.swift in Sources */,
 				F000E961EA29D8BFBCA4B4B5 /* SwipeActions.swift in Sources */,
 				0B5F00D8A95A8487FB542547 /* SwipeBack.swift in Sources */,
+				1E019112F3E267A3A3225208 /* SyncPlace.swift in Sources */,
 				DDFC66A9F0AEEE9063B831C2 /* SyncPlan.swift in Sources */,
 				4DC5DA5A482D50778574F8C0 /* SyncShelf.swift in Sources */,
 				C02458B8DCE1FE5B09DAE74A /* TabSwipe.swift in Sources */,
@@ -1298,6 +1317,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				3FA33748B1062AB7C092D1E7 /* DriveTests.swift in Sources */,
 				878C740FDDC9223AEB309BA9 /* StorageTests.swift in Sources */,
 				B25B1887CCC13679A1EF6632 /* TextTests.swift in Sources */,
 			);
@@ -1351,7 +1371,7 @@
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../Frameworks";
 				"OTHER_LDFLAGS[sdk=iphoneos*]" = "-framework llama";
 				"OTHER_LDFLAGS[sdk=macosx*]" = "-framework llama";
-				PRODUCT_BUNDLE_IDENTIFIER = app.murmur.voice;
+				PRODUCT_BUNDLE_IDENTIFIER = app.murmeow.voice;
 				PRODUCT_NAME = Murmur;
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
@@ -1375,7 +1395,7 @@
 					"@executable_path/../Frameworks",
 					"@loader_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = app.murmur.voice.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = app.murmeow.voice.tests;
 				SDKROOT = macosx;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Murmur.app/Contents/MacOS/Murmur";
 			};
@@ -1391,7 +1411,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = app.murmur.voice.widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = app.murmeow.voice.widgets;
 				PRODUCT_NAME = MurmurWidgets;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -1419,7 +1439,7 @@
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../Frameworks";
 				"OTHER_LDFLAGS[sdk=iphoneos*]" = "-framework llama";
 				"OTHER_LDFLAGS[sdk=macosx*]" = "-framework llama";
-				PRODUCT_BUNDLE_IDENTIFIER = app.murmur.voice;
+				PRODUCT_BUNDLE_IDENTIFIER = app.murmeow.voice;
 				PRODUCT_NAME = Murmur;
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
@@ -1479,6 +1499,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
+				GOOGLE_CLIENT_ID = "79161210381-1qjjr8dmp3cur7vfdg0fmvt68si4namo.apps.googleusercontent.com";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 0.1.0;
@@ -1502,7 +1523,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = app.murmur.voice.share;
+				PRODUCT_BUNDLE_IDENTIFIER = app.murmeow.voice.share;
 				PRODUCT_NAME = MurmurShare;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -1519,7 +1540,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = app.murmur.voice.share;
+				PRODUCT_BUNDLE_IDENTIFIER = app.murmeow.voice.share;
 				PRODUCT_NAME = MurmurShare;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -1539,7 +1560,7 @@
 					"@executable_path/../Frameworks",
 					"@loader_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = app.murmur.voice.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = app.murmeow.voice.tests;
 				SDKROOT = macosx;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Murmur.app/Contents/MacOS/Murmur";
 			};
@@ -1600,6 +1621,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
+				GOOGLE_CLIENT_ID = "79161210381-1qjjr8dmp3cur7vfdg0fmvt68si4namo.apps.googleusercontent.com";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 0.1.0;
@@ -1624,7 +1646,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = app.murmur.voice.widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = app.murmeow.voice.widgets;
 				PRODUCT_NAME = MurmurWidgets;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";

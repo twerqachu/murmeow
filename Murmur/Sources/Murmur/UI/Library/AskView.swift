@@ -45,10 +45,10 @@ struct AskView: View {
                             .accessibilityLabel("Спросить").keyboardShortcut(.return, modifiers: .command)
                     }
                     .padding(14)
-                    .overlay { PixelRect.card.strokeBorder(Theme.outline, lineWidth: Theme.stroke) }
+                    .overlay { Theme.card.strokeBorder(Theme.outline, lineWidth: Theme.stroke) }
 
                     if work != nil {
-                        ShimmerText(text: loc("Читаю записи"))
+                        ShimmerText(text: app.processing.isPromptWaiting ? loc("Закончу с записью и отвечу") : loc("Читаю записи"))
                     } else if let error {
                         ErrorCard(message: error, retry: ask)
                     } else if let answer {

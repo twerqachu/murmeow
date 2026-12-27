@@ -10,6 +10,8 @@ struct TabSwipe<Item: Identifiable & Equatable, Content: View>: View {
     @ViewBuilder var content: Content
     @State private var offset: CGFloat = 0
     @State private var width: CGFloat = 0
+    /// The hand has been told that the page will turn, or that there is none.
+    @State private var told = false
     private let threshold: CGFloat = 70
 
     private var index: Int { items.firstIndex(of: selection) ?? 0 }
@@ -36,11 +38,17 @@ struct TabSwipe<Item: Identifiable & Equatable, Content: View>: View {
 
     private func move(_ x: CGFloat) {
         // With no tab on this side the page only gives a little.
-        offset = neighbour(x) == nil ? x * 0.15 : x
+        let next = neighbour(x)
+        offset = next == nil ? x * 0.15 : x
+        if x != 0, offset == x, abs(x) < 20 { Hand.shared.prepare() }
+        let far = abs(x) > threshold
+        if far, !told { Hand.shared.play(next == nil ? .wall : .notch) }
+        if far != told { told = far }
     }
 
     /// `ahead`: how much further the finger would have flown.
     private func end(_ ahead: CGFloat) {
+        told = false
         let far = offset + ahead
         guard abs(far) > threshold, far * offset > 0, let next = neighbour(offset) else {
             withAnimation(Theme.motion) { offset = 0 }

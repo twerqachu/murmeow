@@ -87,7 +87,7 @@ struct FollowUpSheet: View {
                 .lineLimit(3...8)
                 .focused($focused)
                 .padding(14)
-                .overlay { PixelRect.card.strokeBorder(Theme.outline, lineWidth: Theme.stroke) }
+                .overlay { Theme.card.strokeBorder(Theme.outline, lineWidth: Theme.stroke) }
             HStack(spacing: 10) {
                 if trimmed.isEmpty {
                     Button { focused = false; app.voiceReply = target; answered += 1; speaking = true } label: { Label("Голосом", systemImage: "mic") }.buttonStyle(.ink)

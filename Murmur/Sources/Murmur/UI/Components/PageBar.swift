@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The bar over every page that is opened from another one: hairline rings instead of the system's glass, and the title
+/// The bar over every page that is opened from another one: the system's buttons, and the title
 /// only once the big one has gone under the bar. The page marks its column with `pageColumn` and the big title with `pageTitle`.
-/// The Mac keeps the system's back button and title, with the same rings for the actions.
+/// The Mac keeps the system's back button and title.
 private struct PageBar<Actions: View>: ViewModifier {
     var title: String
     var isRoot: Bool
@@ -29,15 +29,11 @@ private struct PageBar<Actions: View>: ViewModifier {
             }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
-            .navigationBarBackButtonHidden()
             .background { SwipeBack() }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { dismiss() } label: { PixelIcon(isRoot ? "xmark" : "chevron.left") }
-                        .accessibilityLabel(isRoot ? "Закрыть" : "Назад")
-                        .modifier(BarButtons())
+                if isRoot {
+                    ToolbarItem(placement: .topBarLeading) { Button("Закрыть", systemImage: "xmark") { dismiss() } }
                 }
-                .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .principal) {
                     Text(title)
                         .font(.system(size: 15, weight: .semibold, design: StyleStore.shared.style.font.design))
@@ -47,37 +43,16 @@ private struct PageBar<Actions: View>: ViewModifier {
                         .accessibilityHidden(!titleInBar)
                 }
                 .sharedBackgroundVisibility(.hidden)
-                ToolbarItem(placement: .topBarTrailing) {
-                    HStack(spacing: 8) { actions }.modifier(BarButtons())
-                }
-                .sharedBackgroundVisibility(.hidden)
+                ToolbarItemGroup(placement: .topBarTrailing) { actions }
             }
         #else
         content
             .navigationTitle(title)
             .toolbar {
-                ToolbarItem(placement: .primaryAction) { HStack(spacing: 8) { actions }.modifier(BarButtons()) }
-                    .sharedBackgroundVisibility(.hidden)
+                ToolbarItemGroup(placement: .primaryAction) { actions }
             }
             .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         #endif
-    }
-}
-
-/// The buttons of a bar: pixel rings, smaller under a mouse than under a finger.
-struct BarButtons: ViewModifier {
-    #if os(iOS)
-    private let size: CGFloat = 38
-    #else
-    private let size: CGFloat = 30
-    #endif
-
-    func body(content: Content) -> some View {
-        content
-            .menuStyle(.button)
-            .font(.system(size: size * 0.37, weight: .medium))
-            .labelStyle(.iconOnly)
-            .buttonStyle(RingButtonStyle(size: size, solid: true))
     }
 }
 

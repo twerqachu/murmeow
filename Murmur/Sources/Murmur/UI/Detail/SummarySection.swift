@@ -125,7 +125,7 @@ struct SummarySection: View {
                     .frame(width: 90)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
-                    .overlay(PixelRect.pill.strokeBorder(Theme.outline, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+                    .overlay(Capsule(style: .circular).strokeBorder(Theme.outline, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
                     .onSubmit(addTag)
             }
         }

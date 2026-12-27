@@ -3,7 +3,7 @@ import SwiftData
 import XCTest
 @testable import Murmur
 
-private func folder() throws -> URL {
+func folder() throws -> URL {
     let u = FileManager.default.temporaryDirectory.appending(path: "murmur-test-\(UUID().uuidString)", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
     return u
@@ -96,20 +96,74 @@ final class StorageTests: XCTestCase {
         XCTAssertEqual(back.job, .transcribe(modelID: "x", language: .ru))
         XCTAssertNil(ProcessingCenter.Pending(ticket: UUID(), id: UUID(), .followUp))
     }
+
+    func testARecordingWithoutAPictureIsFoundUntilTheUserWantsNone() throws {
+        let kept = try library(try folder(), ["quiet", "told", "short"]), c = kept.mainContext
+        defer { withExtendedLifetime(kept) {} }
+        let all = try c.fetch(FetchDescriptor<Recording>())
+        func say(_ title: String, _ text: String) { all.first { $0.title == title }!.transcript = Transcript(engineName: "", modelID: "", language: "ru", segments: [.init(start: 0, end: 1, text: text)]) }
+        say("told", "Сегодня весь вечер чинили велосипед."); say("short", "Да.")
+        try c.save()
+        XCTAssertEqual(all.filter(ProcessingCenter.lacksPicture).map(\.title), ["told"])
+        let waiting = FetchDescriptor<Recording>(predicate: #Predicate { $0.pictureData == nil && $0.transcriptData != nil })
+        XCTAssertEqual(Set(try c.fetch(waiting).map(\.title)), ["told", "short"])
+        let told = all.first { $0.title == "told" }!
+        told.pictureData = Recording.noPicture
+        try c.save()
+        XCTAssertNil(told.picture)
+        XCTAssertFalse(ProcessingCenter.lacksPicture(told))
+        XCTAssertEqual(try c.fetch(waiting).map(\.title), ["short"])
+        // It goes to the other devices as well.
+        XCTAssertEqual(SyncRecord(told).make().pictureData, Recording.noPicture)
+    }
+
+    /// The models are only names here, so nothing can be drawn: every recording has its turn, and no one twice.
+    func testMissingPicturesAreTriedOnceEach() async throws {
+        let info = ProcessInfo.processInfo
+        try XCTSkipIf(info.isLowPowerModeEnabled || info.thermalState == .serious || info.thermalState == .critical, "the queue rests")
+        let registry = FileStore.modelsDir.appending(path: "registry.json"), before = try? Data(contentsOf: registry)
+        defer { if let before { try? before.write(to: registry) } else { try? FileManager.default.removeItem(at: registry) } }
+        let language = UserDefaults.standard.string(forKey: Prefs.languageModel) ?? ModelCatalog.defaultLanguageID
+        var entries: [String: Any] = [:]
+        for id in [ModelCatalog.defaultImageID, language] {
+            try Data("no model".utf8).write(to: FileStore.modelsDir.appending(path: "fake-\(id)"))
+            entries[id] = ["id": id, "relativePath": "fake-\(id)", "bytes": 1, "installedAt": 0]
+        }
+        try JSONSerialization.data(withJSONObject: ["installed": entries, "custom": []]).write(to: registry)
+        let center = ProcessingCenter(models: ModelManager()), c = try library(try folder(), ["a", "b", "none wanted"])
+        center.context = c.mainContext
+        let all = try c.mainContext.fetch(FetchDescriptor<Recording>())
+        for r in all { r.transcript = Transcript(engineName: "", modelID: "", language: "ru", segments: [.init(start: 0, end: 1, text: "Сегодня весь вечер чинили велосипед.")]) }
+        all.first { $0.title == "none wanted" }!.pictureData = Recording.noPicture
+        try c.mainContext.save()
+        XCTAssertTrue(center.drawsUnasked)
+        XCTAssertFalse(center.isBusy)
+        center.drawMissingPictures()
+        XCTAssertEqual(center.activeCount, 1, "one at a time")
+        XCTAssertFalse(center.catchingUp == nil && center.stages.isEmpty)
+        for _ in 0..<200 where center.isBusy { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertFalse(center.isBusy)
+        XCTAssertEqual(Set(center.pictureErrors.keys), Set(all.filter { $0.title != "none wanted" }.map(\.id)))
+        center.drawMissingPictures()
+        XCTAssertFalse(center.isBusy, "not again")
+    }
 }
 
 @MainActor
 final class SyncTests: XCTestCase {
     /// A device with a library of its own and the folder both see.
-    @MainActor private final class Device {
+    @MainActor final class Device {
         let root: URL, sync: FolderSync, container: ModelContainer
         var context: ModelContext { container.mainContext }
         var books: [String: Notebook] = [:], me = UserProfile(), health = SyncShelf.Health.good
 
-        init(_ shared: URL) throws {
-            root = try folder()
+        convenience init(_ shared: URL) throws { try self.init { _ in FolderPlace(shared) } }
+
+        init(_ place: @escaping (URL) -> any SyncPlace) throws {
+            let root = try folder()
+            self.root = root
             sync = FolderSync(root: root)
-            sync.folder = { shared }
+            sync.place = { place(root) }
             container = try ModelContainer(for: Recording.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
             sync.shelves = [
                 SyncShelf("Notebooks", health: { self.health }, all: { self.books }, merge: { Notebook.merged($0, $1, $2, mineIsLater: $3) }, put: { self.books[$0] = $1 }),
@@ -305,6 +359,97 @@ final class SyncTests: XCTestCase {
         a.me = .init(); a.sync.deleted("About you", "me")
         await a.run(); await b.run()
         XCTAssertTrue(b.me.isEmpty)
+    }
+
+    // MARK: The user's own server
+
+    /// Needs one: TEST_RUNNER_MURMEOW_SERVER=http://127.0.0.1:8080 TEST_RUNNER_MURMEOW_KEY=… xcodebuild test …
+    private func account() throws -> ServerPlace.Account {
+        let e = ProcessInfo.processInfo.environment
+        guard let a = e["MURMEOW_SERVER"], let k = e["MURMEOW_KEY"] else { throw XCTSkip("no server") }
+        return .init(address: try ServerPlace.address(a), key: k)
+    }
+
+    func testAServerDoesWhatAFolderDoes() async throws {
+        let s = try account(), a = try Device { ServerPlace(s, root: $0) }, b = try Device { ServerPlace(s, root: $0) }
+        // Others may have left something on the server: only what is made here counts.
+        await a.run(allow: true); await b.run(allow: true)
+        let before = Set(a.titles)
+        func new(_ d: Device) -> [String] { d.titles.filter { !before.contains($0) } }
+        let x = try a.add("x \(UUID())"), y = try a.add("y \(UUID())"), big = Data((0..<7_000_000).map { UInt8(truncatingIfNeeded: $0 &* 31 >> 3) })
+        x.transcript = Transcript(engineName: "t", modelID: "m", language: "ru", segments: [.init(start: 0.1, end: 2.7, text: "Привет, \u{0} мир", words: [.init(text: "Привет", start: 0.1, end: 0.30000000000000004, confidence: 0.1)])])
+        x.picture = Picture(scene: "s", style: .ink, seed: .max, modelName: "m")
+        func file(_ d: Device, _ r: Recording, _ name: String) -> URL { d.root.appending(path: "Recordings/\(r.id.uuidString)/\(name)") }
+        try big.write(to: file(a, x, "audio.m4a")); try Data("picture".utf8).write(to: file(a, x, "picture.png"))
+        await a.run(); await b.run()
+        XCTAssertNil(a.sync.error); XCTAssertNil(b.sync.error)
+        XCTAssertEqual(new(b), new(a))
+        XCTAssertEqual(try Data(contentsOf: file(b, x, "audio.m4a")), big)
+        XCTAssertEqual(try Data(contentsOf: file(b, x, "picture.png")), Data("picture".utf8))
+        let twin = try XCTUnwrap(b.get(x.id))
+        XCTAssertEqual(SyncRecord(twin).fingerprint, SyncRecord(x).fingerprint)
+        // Nothing left to say.
+        let still = try await ServerPlace.revision(s)
+        await a.run(); await b.run()
+        let after = try await ServerPlace.revision(s)
+        XCTAssertEqual(still, after)
+        // A change, a conflict, a deletion.
+        twin.title = "renamed"
+        await b.run(); await a.run()
+        XCTAssertEqual(x.title, "renamed")
+        x.title = "from a"
+        await a.run()
+        try await Task.sleep(for: .milliseconds(20))
+        twin.title = "from b, later"
+        await b.run(); await a.run()
+        XCTAssertEqual(x.title, "from b, later")
+        try a.delete(y)
+        await a.run(); await b.run()
+        XCTAssertEqual(new(b), ["from b, later"])
+        // Changed in the browser.
+        var r = URLRequest(url: s.address.appending(path: "api/recording").appending(queryItems: [.init(name: "id", value: x.id.uuidString)]))
+        r.httpMethod = "PATCH"
+        r.setValue("Bearer \(s.key)", forHTTPHeaderField: "Authorization")
+        let title = "from the page \(UUID())"
+        r.httpBody = Data(#"{"title":"\#(title)","favorite":true,"done":{"kind":"action","text":"Call","value":true}}"#.utf8)
+        _ = try await URLSession.shared.data(for: r)
+        await a.run(); await b.run()
+        XCTAssertEqual([x.title, twin.title], [title, title])
+        XCTAssertTrue(x.isFavorite && x.hasCustomTitle && x.state(.action, "Call").done)
+        XCTAssertEqual(x.transcript?.segments.first?.words?.first?.confidence, 0.1)
+        // A lost library empties nothing.
+        try a.context.delete(model: Recording.self); try a.context.save()
+        await a.run()
+        XCTAssertEqual(new(a), [title])
+        // Notebooks.
+        let n = book("Trip", x.id), k = n.id.uuidString
+        a.books[k] = n
+        await a.run(); await b.run()
+        XCTAssertEqual(b.books[k], n)
+        a.books[k]?.name = "Istanbul"; b.books[k]?.entries.append(.init(recording: y.id))
+        await a.run(); await b.run(); await a.run()
+        XCTAssertEqual(a.books[k], b.books[k])
+        XCTAssertEqual(a.books[k]?.name, "Istanbul"); XCTAssertEqual(a.books[k]?.entries.count, 2)
+        for d in [a, b] { XCTAssertNil(d.sync.error) }
+    }
+
+    func testAWrongKeyIsSaid() async throws {
+        var s = try account()
+        s.key = "not the key"
+        let a = try Device { [s] in ServerPlace(s, root: $0) }
+        try a.add("one")
+        await a.run()
+        XCTAssertEqual(a.sync.error, ServerPlace.Failure.key.errorDescription)
+        XCTAssertEqual(a.titles, ["one"])
+    }
+
+    func testPlainHTTPOnlyAtHome() throws {
+        XCTAssertEqual(try ServerPlace.address(" notes.example.com/ ").absoluteString, "https://notes.example.com")
+        for a in ["http://192.168.1.5:8080", "http://localhost:8080", "http://nas.local", "http://10.0.0.2", "http://172.20.1.1", "https://1.2.3.4"] { XCTAssertNoThrow(try ServerPlace.address(a), a) }
+        for a in ["http://notes.example.com", "http://8.8.8.8", "http://172.32.0.1", "http://192.168.1.5.evil.com", "http://10.evil.com"] {
+            XCTAssertThrowsError(try ServerPlace.address(a), a) { XCTAssertEqual($0 as? ServerPlace.Failure, .insecure) }
+        }
+        for a in ["", "ftp://x", "https://"] { XCTAssertThrowsError(try ServerPlace.address(a), a) { XCTAssertEqual($0 as? ServerPlace.Failure, .address) } }
     }
 
     func testAnAnsweredReminderIsNotAskedAgain() {

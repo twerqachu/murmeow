@@ -1,6 +1,6 @@
 name: Murmur
 options:
-  bundleIdPrefix: app.murmur
+  bundleIdPrefix: app.murmeow
   deploymentTarget:
     iOS: "26.0"
     macOS: "26.0"
@@ -15,6 +15,7 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: XMG92D8835
     CODE_SIGN_STYLE: Automatic
+    GOOGLE_CLIENT_ID: 79161210381-1qjjr8dmp3cur7vfdg0fmvt68si4namo.apps.googleusercontent.com
     ENABLE_USER_SCRIPT_SANDBOXING: NO
     SWIFT_EMIT_LOC_STRINGS: YES
 
@@ -41,7 +42,7 @@ targets:
     entitlements:
       path: Sources/Murmur/Murmur.entitlements
       properties:
-        com.apple.security.application-groups: [group.app.murmur.voice]
+        com.apple.security.application-groups: [group.app.murmeow.voice]
         com.apple.developer.kernel.increased-memory-limit: true
     info:
       path: Sources/Murmur/Info.plist
@@ -50,7 +51,13 @@ targets:
         CFBundleName: Murmeow
         CFBundleLocalizations: [en, ru]
         LSApplicationCategoryType: public.app-category.productivity
+        # See README, "Google Диск". Empty: Google is not offered.
+        GoogleClientID: $(GOOGLE_CLIENT_ID)
         NSMicrophoneUsageDescription: Murmeow records voice notes.
+        NSLocalNetworkUsageDescription: Murmeow syncs with your own server when it is in your home network.
+        # A server at home may have no certificate. Everything else must be https.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         NSSpeechRecognitionUsageDescription: Murmeow turns speech into text.
         UIBackgroundModes: [audio]
         NSSupportsLiveActivities: true
@@ -79,7 +86,7 @@ targets:
               public.mime-type: [audio/opus]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.murmur.voice
+        PRODUCT_BUNDLE_IDENTIFIER: app.murmeow.voice
         PRODUCT_NAME: Murmur
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
@@ -125,7 +132,7 @@ targets:
     entitlements:
       path: Sources/MurmurShare/MurmurShare.entitlements
       properties:
-        com.apple.security.application-groups: [group.app.murmur.voice]
+        com.apple.security.application-groups: [group.app.murmeow.voice]
     info:
       path: Sources/MurmurShare/Info.plist
       properties:
@@ -140,7 +147,7 @@ targets:
               NSExtensionActivationSupportsMovieWithMaxCount: 5
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.murmur.voice.share
+        PRODUCT_BUNDLE_IDENTIFIER: app.murmeow.voice.share
         PRODUCT_NAME: MurmurShare
         TARGETED_DEVICE_FAMILY: "1,2"
 
@@ -155,7 +162,7 @@ targets:
     entitlements:
       path: Sources/MurmurWidgets/MurmurWidgets.entitlements
       properties:
-        com.apple.security.application-groups: [group.app.murmur.voice]
+        com.apple.security.application-groups: [group.app.murmeow.voice]
     info:
       path: Sources/MurmurWidgets/Info.plist
       properties:
@@ -165,7 +172,7 @@ targets:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.murmur.voice.widgets
+        PRODUCT_BUNDLE_IDENTIFIER: app.murmeow.voice.widgets
         PRODUCT_NAME: MurmurWidgets
         TARGETED_DEVICE_FAMILY: "1,2"
 
@@ -178,7 +185,7 @@ targets:
       - target: Murmur
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.murmur.voice.tests
+        PRODUCT_BUNDLE_IDENTIFIER: app.murmeow.voice.tests
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_IDENTITY: "-"
         FRAMEWORK_SEARCH_PATHS: $(SRCROOT)/Vendor/llama.xcframework/macos-arm64_x86_64

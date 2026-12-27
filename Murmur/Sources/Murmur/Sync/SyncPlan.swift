@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-/// A recording as it lies in the folder: everything the library knows about it except sound and picture.
+/// A recording as it lies in the folder or on the server: everything the library knows about it except sound and picture.
 struct SyncRecord: Codable, Equatable, Sendable {
     var id: UUID
     var title: String

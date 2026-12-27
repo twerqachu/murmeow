@@ -80,6 +80,7 @@ struct LinkedText: View {
         let key = settled.map { Key(text: String(text.characters), settled: $0, head: EntityLearner.shared.report?.date.hashValue ?? 0) }
         let links = key.flatMap { k in found?.key == k ? found?.links : LinkCache.shared[k] } ?? []
         Text(links.isEmpty ? text : linked(links))
+            .tint(Theme.ink)
             .task(id: key) {
                 guard let key, LinkCache.shared[key] == nil else { return }
                 let head = EntityLearner.shared.head

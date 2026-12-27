@@ -32,7 +32,7 @@ struct PromiseRow: View {
                 }
                 Spacer(minLength: 0)
                 if state.rating == 1, !state.done {
-                    PixelIcon("checkmark", small: true).foregroundStyle(.secondary).accessibilityLabel("Подтверждено")
+                    Image(systemName: "checkmark").imageScale(.small).foregroundStyle(.secondary).accessibilityLabel("Подтверждено")
                 }
             }
             .padding(.vertical, 12)
@@ -67,12 +67,9 @@ struct PromiseRow: View {
         return Button {
             if on { player.pause() } else { player.playClip(recording.audioURL, id: promise.id, from: start, to: promise.end ?? start + 8) }
         } label: {
-            PixelIcon(on ? "stop.fill" : "play.fill", small: true)
-                .frame(width: 30, height: 30)
-                .overlay(PixelRect.round.strokeBorder(on ? Theme.ink : Theme.outline, lineWidth: Theme.stroke))
-                .contentShape(.circle)
+            Image(systemName: on ? "stop.fill" : "play.fill").font(.system(size: 10))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RingButtonStyle(size: 30))
         .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
         .accessibilityLabel(on ? "Остановить" : "Послушать обещание")
     }
@@ -123,7 +120,7 @@ struct SpeakerPicker: View {
                     .textFieldStyle(.plain)
                     .font(.reading)
                     .padding(12)
-                    .overlay { PixelRect.card.strokeBorder(Theme.outline, lineWidth: Theme.stroke) }
+                    .overlay { Theme.card.strokeBorder(Theme.outline, lineWidth: Theme.stroke) }
                     .onSubmit { if !trimmed.isEmpty { pick(.person(trimmed)) } }
                 if !trimmed.isEmpty {
                     Button("Готово") { pick(.person(trimmed)) }.buttonStyle(.ink)
@@ -135,18 +132,8 @@ struct SpeakerPicker: View {
 
     private func choice(_ title: String, _ s: Speaker) -> some View {
         let on = recording.speaker == s
-        return Button { pick(s) } label: {
-            Text(title)
-                .font(.subheadline)
-                .lineLimit(1)
-                .foregroundStyle(on ? Theme.paper : Theme.ink)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(on ? Theme.ink : .clear, in: PixelRect.pill)
-                .overlay(PixelRect.pill.strokeBorder(on ? .clear : Theme.outline, lineWidth: Theme.stroke))
-                .contentShape(.capsule)
-        }
-        .buttonStyle(.plain)
+        return Button(title) { pick(s) }
+            .buttonStyle(FacetButtonStyle(on: on))
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 

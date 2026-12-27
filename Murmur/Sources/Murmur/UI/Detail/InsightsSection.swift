@@ -108,13 +108,13 @@ struct PerspectiveCard: View {
                 withAnimation(Theme.motion) { expanded.toggle() }
             } label: {
                 HStack(alignment: .top, spacing: 12) {
-                    PixelIcon(perspective.kind.symbol).frame(width: 22)
+                    Image(systemName: perspective.kind.symbol).frame(width: 22)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(perspective.kind.title).font(.headline)
                         Text(subtitle).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    PixelIcon("chevron.down", small: true)
+                    Image(systemName: "chevron.down").imageScale(.small)
                         .frame(height: 20)
                         .foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(expanded ? 0 : -90))

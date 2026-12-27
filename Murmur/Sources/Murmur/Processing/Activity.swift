@@ -51,6 +51,8 @@ extension AppModel {
                             subject: models.descriptor(id)?.name ?? "", more: downloads.count - 1)
         }
         if FolderSync.shared.isRunning { return Activity(kind: .sync, title: loc("Синхронизирую с папкой")) }
+        if FolderSync.server.isRunning { return Activity(kind: .sync, title: loc("Синхронизирую с сервером")) }
+        if FolderSync.drive.isRunning { return Activity(kind: .sync, title: loc("Синхронизирую с Google Диском")) }
         return stages.isEmpty ? nil : Activity(kind: .load, title: loc("В очереди"))
     }
 }

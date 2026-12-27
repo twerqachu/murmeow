@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Monochrome pixel design: ink on paper, lines and corners drawn in squares, a cat that keeps company,
-/// restrained motion. Colour never carries meaning — position, weight and shape do.
+/// Monochrome design: ink on paper, a cat that keeps company, restrained motion. Pictures are made of squares (the cat,
+/// the sound, the covers); buttons, switches and tabs are the system's own. Colour never carries meaning — position, weight and shape do.
 @MainActor
 enum Theme {
     /// Accent ink: the user's accent colour if they set one, otherwise plain primary.
@@ -16,7 +16,8 @@ enum Theme {
     /// Hairline stroke colour.
     static let line = Color.primary.opacity(0.13)
     /// Width of the outline of cards and buttons.
-    static let stroke: CGFloat = 2
+    static let stroke: CGFloat = 1
+    static let card = RoundedRectangle(cornerRadius: 14, style: .continuous)
     static let outline = Color.primary.opacity(0.2)
     static let faint = Color.primary.opacity(0.06)
 
@@ -69,7 +70,7 @@ extension View {
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay {
-                PixelRect.card.strokeBorder(Theme.outline, lineWidth: Theme.stroke)
+                Theme.card.strokeBorder(Theme.outline, lineWidth: Theme.stroke)
             }
             .contentShape(.rect(cornerRadius: min(cornerRadius, 14)))
     }
@@ -84,102 +85,57 @@ extension View {
     }
 }
 
-/// Solid ink button: the one primary action on a screen.
-struct InkButtonStyle: ButtonStyle {
+/// The one primary action on a screen: the system's prominent button. The Mac's is left as it is; on the iPhone it takes
+/// the app's ink, and the label the colour of paper, or it would be white on white in dark mode.
+struct InkButtonStyle: PrimitiveButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Theme.paper)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 9)
-            .background(Theme.ink, in: PixelRect.pill)
-            .opacity(enabled ? (configuration.isPressed ? 0.75 : 1) : 0.35)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .contentShape(.capsule)
-            .animation(Theme.motion, value: configuration.isPressed)
+        #if os(iOS)
+        Button(role: configuration.role, action: configuration.trigger) {
+            configuration.label.foregroundStyle(enabled ? AnyShapeStyle(Theme.paper) : AnyShapeStyle(.secondary))
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(Theme.ink)
+        #else
+        Button(configuration).buttonStyle(.borderedProminent)
+        #endif
     }
 }
 
-/// Outlined secondary button.
-struct LineButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var enabled
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.subheadline.weight(.medium))
-            .foregroundStyle(Theme.ink)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 9)
-            .background(configuration.isPressed ? Theme.faint : .clear, in: PixelRect.pill)
-            .overlay(PixelRect.pill.strokeBorder(Theme.outline, lineWidth: Theme.stroke))
-            .opacity(enabled ? 1 : 0.35)
-            .contentShape(.capsule)
-            .animation(Theme.motion, value: configuration.isPressed)
-    }
-}
-
-/// Round icon button with a hairline ring; the whole circle is clickable.
-struct RingButtonStyle: ButtonStyle {
+/// The system's round button with an icon.
+struct RingButtonStyle: PrimitiveButtonStyle {
     var size: CGFloat = 36
     var filled = false
-    /// Over scrolling text: paper inside the ring.
-    var solid = false
-    @Environment(\.isEnabled) private var enabled
+
+    /// What the system adds around the label by itself.
+    #if os(iOS)
+    private let margin: CGFloat = 14
+    #else
+    private let margin: CGFloat = 8
+    #endif
+
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .foregroundStyle(filled ? Theme.paper : Theme.ink)
-            .frame(width: size, height: size)
-            .background(filled ? Theme.ink : (configuration.isPressed ? Theme.faint : .clear), in: PixelRect.round)
-            .background(solid ? Theme.paper : .clear, in: PixelRect.round)
-            .overlay(PixelRect.round.strokeBorder(filled ? .clear : Theme.outline, lineWidth: Theme.stroke))
-            .contentShape(.circle)
-            .opacity(enabled ? 1 : 0.35)
-            .scaleEffect(configuration.isPressed ? 0.94 : 1)
-            .animation(Theme.motion, value: configuration.isPressed)
+        let button = Button(role: configuration.role, action: configuration.trigger) {
+            configuration.label.frame(width: size - margin, height: size - margin)
+        }
+        if filled { button.buttonStyle(.ink).buttonBorderShape(.circle) } else { button.buttonStyle(.bordered).buttonBorderShape(.circle) }
     }
 }
 
-extension ButtonStyle where Self == InkButtonStyle {
+extension PrimitiveButtonStyle where Self == InkButtonStyle {
     static var ink: InkButtonStyle { .init() }
 }
 
-extension ButtonStyle where Self == LineButtonStyle {
-    static var line: LineButtonStyle { .init() }
-}
-
-/// Switch in the app's ink. The system one keeps a white knob, which disappears on a
-/// white track in dark mode; here the knob is always the opposite of the track.
-struct InkToggleStyle: ToggleStyle {
-    @Environment(\.isEnabled) private var enabled
+#if os(iOS)
+/// The system's switch without its green: black in the light, grey in the dark, where the white knob would be lost on white.
+struct SystemSwitch: ToggleStyle {
+    private static let track = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.56, alpha: 1) : .black })
 
     func makeBody(configuration: Configuration) -> some View {
-        let on = configuration.isOn
-        LabeledContent {
-            Button { configuration.isOn.toggle() } label: {
-                PixelRect.pill
-                    .fill(on ? Theme.ink : .clear)
-                    .strokeBorder(on ? .clear : Color.primary.opacity(0.35), lineWidth: 1.5)
-                    .frame(width: 50, height: 30)
-                    .overlay(alignment: on ? .trailing : .leading) {
-                        PixelRect.round
-                            .fill(on ? Theme.paper : Color.primary.opacity(0.55))
-                            .frame(width: on ? 22 : 16, height: on ? 22 : 16)
-                            .padding(.horizontal, on ? 4 : 7)
-                    }
-                    .contentShape(.capsule)
-            }
-            .buttonStyle(.plain)
-            .opacity(enabled ? 1 : 0.35)
-            .animation(Theme.motion, value: on)
-            .sensoryFeedback(.selection, trigger: on)
-        } label: {
-            configuration.label
-        }
-        .accessibilityRepresentation {
-            Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
-        }
+        Toggle(configuration).toggleStyle(.switch).tint(StyleStore.shared.accent ?? Self.track)
     }
 }
+#endif
 
 struct Chip: View {
     var text: String
@@ -195,7 +151,7 @@ struct Chip: View {
         .foregroundStyle(.secondary)
         .padding(.horizontal, 9)
         .padding(.vertical, 4)
-        .overlay(PixelRect.pill.strokeBorder(Theme.outline, lineWidth: Theme.stroke))
+        .overlay(Capsule(style: .circular).strokeBorder(Theme.outline, lineWidth: Theme.stroke))
     }
 }
 
@@ -258,8 +214,8 @@ struct ToastView: View {
         }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background(Theme.paper, in: PixelRect.pill)
-            .overlay(PixelRect.pill.strokeBorder(Theme.outline, lineWidth: Theme.stroke))
+            .background(Theme.paper, in: Capsule())
+            .overlay(Capsule(style: .circular).strokeBorder(Theme.outline, lineWidth: Theme.stroke))
             .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }

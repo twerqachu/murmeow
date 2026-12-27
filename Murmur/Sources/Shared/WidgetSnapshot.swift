@@ -45,7 +45,7 @@ struct WidgetSnapshot: Codable, Equatable {
     var due: [Due] = []
     var playback: Playback?
 
-    static let appGroupID = "group.app.murmur.voice"
+    static let appGroupID = "group.app.murmeow.voice"
 
     private static var url: URL? {
         #if os(iOS)

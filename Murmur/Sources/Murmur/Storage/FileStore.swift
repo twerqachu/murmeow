@@ -13,10 +13,20 @@ import Foundation
 ///     Models/gguf/<model-id>/<file>.gguf
 ///     Models/registry.json
 enum FileStore {
-    static let appGroupID = "group.app.murmur.voice"
+    static let appGroupID = "group.app.murmeow.voice"
 
     /// Unit tests run inside the app: they must never see the real library.
     static let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+
+    /// A copy started with a home of its own for a look at the app. It still finds the user's settings and Keychain,
+    /// so without this it would sync its made-up recordings into their real library. (On iOS the variable is always set.)
+    static let isCopy: Bool = {
+        #if os(macOS)
+        ProcessInfo.processInfo.environment["CFFIXED_USER_HOME"] != nil
+        #else
+        false
+        #endif
+    }()
 
     private static let testRoot = FileManager.default.temporaryDirectory.appending(path: "MurmurTests-\(UUID().uuidString)", directoryHint: .isDirectory)
 

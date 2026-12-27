@@ -6,7 +6,7 @@
 	<true/>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.app.murmur.voice</string>
+		<string>group.app.murmeow.voice</string>
 	</array>
 </dict>
 </plist>

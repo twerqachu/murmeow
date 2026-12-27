@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Bottom player: ink play button, line waveform you can scrub, rate toggle.
+/// Bottom player: the system's buttons around a waveform of squares you can scrub.
 struct PlayerBar: View {
     var recording: Recording
     var tint: Color
@@ -20,7 +20,7 @@ struct PlayerBar: View {
     var body: some View {
         HStack(spacing: 14) {
             Button { player.toggle(recording.audioURL) } label: {
-                PixelIcon(isPlaying ? "pause.fill" : "play.fill")
+                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
             }
             .buttonStyle(RingButtonStyle(size: 42, filled: true))
             .keyboardShortcut(.space, modifiers: [])
@@ -57,17 +57,17 @@ struct PlayerBar: View {
                 Text(rateLabel)
                     .font(.caption.weight(.semibold).monospacedDigit())
                     .frame(minWidth: 30)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 6)
-                    .overlay(PixelRect.pill.strokeBorder(Theme.outline, lineWidth: Theme.stroke))
-                    .contentShape(.capsule)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
+            .accessibilityLabel("Скорость")
+            .accessibilityValue(rateLabel)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(Theme.paper, in: PixelRect.card)
-        .overlay(PixelRect.card.strokeBorder(Theme.outline, lineWidth: Theme.stroke))
+        .background(Theme.paper, in: Theme.card)
+        .overlay(Theme.card.strokeBorder(Theme.outline, lineWidth: Theme.stroke))
     }
 
     private var rateLabel: String {

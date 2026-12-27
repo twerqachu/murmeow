@@ -95,7 +95,7 @@ enum ViewBench {
 
     /// Steps of `-MurmurScript`: "say" prints who says what, "ask:…" asks the library, "sync:<folder>" syncs with it, "views:<folder>" draws the new screens.
     static func step(_ step: String, _ app: AppModel) async {
-        guard ProcessInfo.processInfo.environment["CFFIXED_USER_HOME"] != nil, Bundle.main.bundleIdentifier != "app.murmur.voice" else { return }
+        guard ProcessInfo.processInfo.environment["CFFIXED_USER_HOME"] != nil, Bundle.main.bundleIdentifier != "app.murmeow.voice" else { return }
         let rest = step.split(separator: ":", maxSplits: 1).last.map(String.init) ?? ""
         let all = (try? app.context.fetch(FetchDescriptor<Recording>())) ?? []
         if step == "say" { for r in all { print("[Murmur] ==", r.title, Int(r.duration), "s |", r.analysis?.tldr ?? "-", "\n" + (r.transcript?.timestampedText ?? "no text")) } }
@@ -172,7 +172,7 @@ enum ViewBench {
         let w = Window(contentRect: .init(x: 0, y: 0, width: 780, height: 1500), styleMask: [.titled], backing: .buffered, defer: false)
         w.isReleasedWhenClosed = false
         w.acceptsMouseMovedEvents = true
-        w.contentView = Host(rootView: view.frame(width: 780, height: 1500).background(Theme.paper).tint(.primary)
+        w.contentView = Host(rootView: view.frame(width: 780, height: 1500).background(Theme.paper).tint(StyleStore.shared.accent)
             .environment(app).environment(app.models).environment(app.processing).environment(app.player).environment(app.recorder).modelContainer(app.container))
         w.setFrameOrigin(.init(x: 0, y: 0)); w.makeKeyAndOrderFront(nil)
         return w

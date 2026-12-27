@@ -1,6 +1,9 @@
 import Foundation
 import Observation
 import SwiftData
+#if os(iOS)
+import UIKit
+#endif
 #if canImport(FoundationModels)
 import FoundationModels
 #endif
@@ -13,9 +16,9 @@ enum Prefs {
     static let autoTranscribe = "autoTranscribe"
     static let autoAnalyze = "autoAnalyze"
     static let summaryLanguage = "summaryLanguage"
-    /// Not "pictureStyle": what was chosen before there were squares does not count.
-    static let pictureStyle = "pictureStyle.2"
-    /// Draw as soon as the analysis is ready.
+    /// Not "pictureStyle.2": trying a style on one picture used to change it for all.
+    static let pictureStyle = "pictureStyle.3"
+    /// Every recording gets a picture without being asked, those from before as well.
     static let autoPicture = "autoPicture"
     /// Set after the first swipe, which hides the hint.
     /// Tasks copied between recordings by earlier versions are gone.
@@ -27,6 +30,9 @@ enum Prefs {
     static let downloadsAgreed = "downloads.agreed"
     /// Models are large: over mobile data only when asked to.
     static let cellularDownloads = "downloads.cellular"
+    /// Every stage of the work is felt.
+    static let feelsStages = "feels.stages"
+    static let playbackRate = "player.rate"
     static let perspectivePrefix = "perspective."
 
     static func perspectives() -> [RecordingAnalysis.PerspectiveKind] {
@@ -60,6 +66,7 @@ enum Prefs {
             autoAnalyze: true,
             cellularDownloads: false,
             followUps: true,
+            autoPicture: true,
             summaryLanguage: start == "ru" ? "ru" : "same",
         ])
     }
@@ -95,7 +102,10 @@ final class ProcessingCenter {
         }
     }
 
-    enum JobKind: Equatable { case transcribe(modelID: String?, language: SpeechLanguage?), analyze, full, chapter, followUp, picture(PictureStyle, newScene: Bool), cover(CoverWish) }
+    enum JobKind: Equatable { case transcribe(modelID: String?, language: SpeechLanguage?), analyze, full, chapter, followUp, place, picture(PictureStyle, newScene: Bool), missingPicture, cover(CoverWish)
+        /// Nobody is waiting for it.
+        var canWait: Bool { self == .followUp || self == .place || self == .missingPicture }
+    }
 
     /// What a notebook wants on its cover.
     enum CoverWish: Equatable { case content, another, words(String) }
@@ -121,7 +131,7 @@ final class ProcessingCenter {
             case .full: kind = .full
             case .chapter: kind = .chapter
             // Pictures and thoughts about the past are asked for again when they are wanted.
-            case .followUp, .picture, .cover: return nil
+            case .followUp, .place, .picture, .missingPicture, .cover: return nil
             }
         }
 
@@ -152,6 +162,13 @@ final class ProcessingCenter {
 
     private var queue: [Job] = []
     private var running = false
+    /// Questions being answered: until then no new job begins.
+    private var prompts = 0
+    /// A question waits until a recording is done.
+    var isPromptWaiting: Bool { prompts > 0 && running && !isUnasked }
+    @ObservationIgnored private var current: (kind: JobKind, task: Task<Void, Never>)?
+    /// What is being done now is Murmeow's own idea: nobody waits for it.
+    private(set) var isUnasked = false
     private var speechEngine: (id: String, engine: TranscriptionEngine)?
     private var languageEngine: (id: String, engine: LLMEngine)?
 
@@ -245,6 +262,8 @@ final class ProcessingCenter {
 
     /// Recordings waiting to be thought over, or being thought over.
     private(set) var thinking: Set<UUID> = []
+    /// Recordings a notebook has been looked for, and the notebooks there were.
+    @ObservationIgnored private var searched: [UUID: String] = [:]
 
     /// Reads new answers and decides whether anything is left to ask.
     func think(about recording: Recording) {
@@ -272,17 +291,27 @@ final class ProcessingCenter {
     }
 
     private func pump() {
-        guard !running, !queue.isEmpty else { return }
+        guard !running, prompts == 0 else { return }
+        if queue.isEmpty { lineUpMissingPicture() }
+        guard !queue.isEmpty else { return }
         running = true
         // What the user is waiting for goes before thinking about the past.
-        let job = queue.remove(at: queue.firstIndex { $0.kind != .followUp } ?? 0)
-        Task {
+        let job = queue.remove(at: queue.firstIndex { !$0.kind.canWait } ?? 0)
+        isUnasked = job.kind.canWait
+        let task = Task {
             if let i = pending.firstIndex(where: { $0.ticket == job.ticket }) { pending[i].begun += 1; pendingFile.save(pending) }
             await run(job)
             settle(job.ticket)
+            // Had to make way for a question: it has its turn again afterwards.
+            if Task.isCancelled {
+                if job.kind == .place, recording(job.id) != nil { stages[job.id] = .queued; queue.append(job) }
+                if job.kind == .missingPicture { tried.remove(job.id) }
+            }
             running = false
+            current = nil
             pump()
         }
+        current = (job.kind, task)
     }
 
     private func recording(_ id: UUID) -> Recording? {
@@ -310,6 +339,19 @@ final class ProcessingCenter {
             stages[job.id] = queue.contains { $0.id == job.id } ? .queued : nil
             return
         }
+        if job.kind == .missingPicture {
+            catchingUp = job.id
+            await drawIfWanted(rec)
+            try? context?.save()
+            catchingUp = nil
+            stages[job.id] = queue.contains { $0.id == job.id } ? .queued : nil
+            return
+        }
+        if job.kind == .place {
+            do { if let engine = try await loadLanguageEngine(for: rec.id, language: rec.transcript?.language ?? "ru") { await guessNotebook(rec, engine) } } catch { print("[Murmur] no place found:", error) }
+            stages[job.id] = queue.contains { $0.id == job.id } ? .queued : nil
+            return
+        }
         switch job.kind {
         case .transcribe, .full, .analyze: await onStart?(rec)
         default: break
@@ -329,7 +371,7 @@ final class ProcessingCenter {
                 try await writeChapters(rec)
             case .picture(let style, let newScene):
                 try await draw(rec, style: style, newScene: newScene)
-            case .cover, .followUp: break
+            case .cover, .followUp, .place, .missingPicture: break
             }
             stages[job.id] = queue.contains { $0.id == job.id } ? .queued : nil
         } catch is CancellationError {
@@ -459,10 +501,25 @@ final class ProcessingCenter {
         pendingAfterDownload = []
     }
 
-    /// Loads the current language model for a one-off prompt (e.g. the style editor).
-    /// Refuses while a recording is being processed so two generations never share a model.
+    /// Answers something the user waits for: before everything in the queue, and with the model to itself until the end.
+    func prompt<T>(_ body: (LLMEngine) async throws -> T) async throws -> T {
+        prompts += 1
+        defer {
+            prompts -= 1
+            quietUntil = Date().addingTimeInterval(180)
+            pump()
+        }
+        return try await body(languageEngineForPrompt())
+    }
+
+    /// Loads the current language model for a one-off prompt. Waits for the job under way, so two generations never share a model.
     func languageEngineForPrompt() async throws -> LLMEngine {
-        guard !running else { throw LLMError.unavailable(loc("Подождите: сейчас обрабатывается запись.")) }
+        // What nobody is waiting for steps aside. Follow-ups are short and keep what they have found, so they may end.
+        quietUntil = Date().addingTimeInterval(180)
+        while running {
+            if let current, current.kind == .place || current.kind == .missingPicture { current.task.cancel() }
+            try await Task.sleep(for: .milliseconds(100))
+        }
         let mid = UserDefaults.standard.string(forKey: Prefs.languageModel) ?? ModelCatalog.defaultLanguageID
         guard var model = models.descriptor(mid) else { throw LLMError.unavailable(Self.noModelMessage) }
         #if canImport(llama)
@@ -542,10 +599,88 @@ final class ProcessingCenter {
 
     // MARK: Picture
 
+    /// The drawing model is large: it is downloaded once, when the user agrees to it, and never unasked.
+    var drawsUnasked: Bool {
+        UserDefaults.standard.bool(forKey: Prefs.autoPicture) && !StyleStore.shared.isHidden(.picture)
+            && models.descriptor(ModelCatalog.defaultImageID).map(models.isReady) == true && (canThink || usesSystemModel)
+    }
+
+    /// Chosen in the settings: nothing to download for it.
+    private var usesSystemModel: Bool {
+        UserDefaults.standard.string(forKey: Prefs.languageModel).flatMap(models.descriptor)?.runtime == .appleFoundation
+    }
+
+    /// The recording that gets its missing picture right now.
+    private(set) var catchingUp: UUID?
+    /// Something the user waits for, not only a picture for an older recording.
+    var isNeeded: Bool { stages.keys.contains { $0 != catchingUp } }
+    /// Off until the app has started and done what is more urgent.
+    @ObservationIgnored private var catchesUp = false
+    /// The recording on screen goes first.
+    @ObservationIgnored private var opened: UUID?
+    /// Not again until the app is started anew.
+    @ObservationIgnored private var tried: Set<UUID> = []
+    @ObservationIgnored private var quietUntil = Date.distantPast
+    @ObservationIgnored private var nextLook: Task<Void, Never>?
+
+    /// Draws for every recording without a picture, one after another, whenever there is nothing else to do.
+    func drawMissingPictures() {
+        catchesUp = true
+        pump()
+    }
+
+    /// A page without a picture is on screen.
+    func drawNext(_ rec: Recording) {
+        guard Self.lacksPicture(rec) else { return }
+        opened = rec.id
+        pump()
+    }
+
+    static func lacksPicture(_ rec: Recording) -> Bool {
+        rec.pictureData == nil && rec.transcriptData != nil && SceneWriter.material(transcript: rec.transcript, analysis: rec.analysis).filter(\.isLetter).count >= 10
+    }
+
+    private func lineUpMissingPicture() {
+        guard catchesUp, drawsUnasked, Self.isInFront else { return }
+        // Waiting for the end of an answer, for a cooler device or for the charger.
+        let info = ProcessInfo.processInfo
+        guard Date() >= quietUntil, !info.isLowPowerModeEnabled, info.thermalState != .serious, info.thermalState != .critical else {
+            nextLook?.cancel()
+            nextLook = Task { try? await Task.sleep(for: .seconds(30)); if !Task.isCancelled { pump() } }
+            return
+        }
+        guard let rec = nextWithoutPicture() else { return }
+        stages[rec.id] = .queued
+        queue.append(Job(id: rec.id, kind: .missingPicture))
+    }
+
+    private func nextWithoutPicture() -> Recording? {
+        if let id = opened, !tried.contains(id), let r = recording(id), Self.lacksPicture(r) { return r }
+        let all = FetchDescriptor<Recording>(predicate: #Predicate { $0.pictureData == nil && $0.transcriptData != nil }, sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
+        for r in (try? context?.fetch(all)) ?? [] where !tried.contains(r.id) {
+            if Self.lacksPicture(r) { return r }
+            tried.insert(r.id)
+        }
+        return nil
+    }
+
+    /// The system lets nobody use the graphics chip from behind.
+    private static var isInFront: Bool {
+        #if os(iOS)
+        UIApplication.shared.applicationState != .background
+        #else
+        true
+        #endif
+    }
+
     private func drawIfWanted(_ rec: Recording) async {
-        guard UserDefaults.standard.bool(forKey: Prefs.autoPicture), !StyleStore.shared.isHidden(.picture), rec.analysis != nil, rec.picture == nil,
-              let m = models.descriptor(ModelCatalog.defaultImageID), models.isReady(m) else { return }
-        do { try await draw(rec, style: .preferred, newScene: true) } catch is CancellationError {} catch { pictureErrors[rec.id] = error.localizedDescription }
+        guard drawsUnasked, Self.lacksPicture(rec) else { return }
+        tried.insert(rec.id)
+        do { try await draw(rec, style: .preferred, newScene: true) } catch is CancellationError {} catch {
+            print("[Murmur] no picture:", error)
+            // Cut off because the user left the app: it has its turn when they are back.
+            if Self.isInFront { pictureErrors[rec.id] = error.localizedDescription } else { tried.remove(rec.id) }
+        }
     }
 
     /// The language model thinks of a scene, then makes room for the one that draws it.
@@ -731,13 +866,28 @@ final class ProcessingCenter {
         for (q, spare) in missing { words.keep(await FollowUpWriter.translate(q, russian: russian, engine: engine) ?? spare, for: q) }
     }
 
-    /// Which notebook the recording fits by meaning; the model is in memory already.
+    /// Which notebook the recording fits by what it is about.
     private func guessNotebook(_ rec: Recording, _ engine: LLMEngine) async {
         let store = NotebookStore.shared
-        guard rec.replyTo == nil, !store.isPlaced(rec.id), store.notebooks.contains(where: { !$0.isLife }) else { return }
+        guard rec.replyTo == nil, rec.transcript != nil, !store.isPlaced(rec.id) else { return }
+        let id = rec.id
+        stages[id] = .analyzing(0.95, .views, loc("Подбираю блокнот"))
         let pages = Dictionary(uniqueKeysWithValues: Set(store.notebooks.flatMap(\.entries).map(\.recording)).compactMap(recording).map { ($0.id, NotebookAdvisor.Page($0)) })
-        if case .existing? = NotebookAdvisor.advise(.init(rec), notebooks: store.notebooks, pages: pages) { return }
-        if let found = try? await NotebookAdvisor.ask(.init(rec), notebooks: store.notebooks, pages: pages, engine: engine) { store.guess(found, for: rec.id) }
+        do {
+            let g = try await NotebookAdvisor.ask(.init(rec), notebooks: store.notebooks, pages: pages, russian: UILanguage.isRussian, engine: engine)
+            // Deleted while the model was thinking.
+            if recording(id) != nil { store.guess(g, for: id) }
+        } catch { print("[Murmur] no place found:", error) }
+    }
+
+    /// Looks for a notebook some time later, for recordings that were analysed before.
+    func findPlace(for recording: Recording) {
+        guard !queue.contains(where: { $0.id == recording.id && $0.kind == .place }), searched[recording.id] != NotebookAdvisor.shelves(NotebookStore.shared.notebooks) else { return }
+        // Whatever comes of it, not again until there are other notebooks or the app is started anew.
+        searched[recording.id] = NotebookAdvisor.shelves(NotebookStore.shared.notebooks)
+        if stages[recording.id] == nil { stages[recording.id] = .queued }
+        queue.append(Job(id: recording.id, kind: .place))
+        pump()
     }
 
     /// Turned down anywhere, or answered in this very recording.

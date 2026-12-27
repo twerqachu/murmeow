@@ -11,7 +11,7 @@ import UserNotifications
 enum ReminderBench {
     static func runIfAsked(_ app: AppModel) async {
         guard let dir = UserDefaults.standard.string(forKey: "MurmurReminders"),
-              ProcessInfo.processInfo.environment["CFFIXED_USER_HOME"] != nil, Bundle.main.bundleIdentifier != "app.murmur.voice" else { return }
+              ProcessInfo.processInfo.environment["CFFIXED_USER_HOME"] != nil, Bundle.main.bundleIdentifier != "app.murmeow.voice" else { return }
         func check(_ what: String, _ ok: Bool) { print("[Murmur]", ok ? "ok  " : "FAIL", what) }
         let cal = LibraryIndex.calendar, today = cal.startOfDay(for: .now)
         func at(_ day: Int, _ h: Int, _ m: Int = 0) -> Date { cal.date(bySettingHour: h, minute: m, second: 0, of: cal.date(byAdding: .day, value: day, to: today)!)! }

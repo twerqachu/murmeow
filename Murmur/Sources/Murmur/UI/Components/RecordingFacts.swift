@@ -38,7 +38,7 @@ struct RecordingFacts: View {
 
     private func fact(_ symbol: String, _ text: String, says: String) -> some View {
         HStack(spacing: 5) {
-            PixelIcon(symbol, small: true)
+            Image(systemName: symbol).imageScale(.small)
             Text(text)
         }
         .fixedSize()

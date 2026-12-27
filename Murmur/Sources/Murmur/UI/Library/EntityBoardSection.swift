@@ -234,7 +234,7 @@ struct EntityIcon: View {
         }
         .foregroundStyle(Theme.ink)
         .frame(width: 34, height: 34)
-        .overlay(PixelRect.round.strokeBorder(Theme.outline, lineWidth: Theme.stroke))
+        .overlay(Circle().strokeBorder(Theme.outline, lineWidth: Theme.stroke))
         .contentShape(.circle)
     }
 }
@@ -253,7 +253,7 @@ struct EntityAround: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Есть ещё «\(t.name)». Это одно и то же?").font(.subheadline).foregroundStyle(.secondary)
                 // The fuller name stays.
-                Button("Объединить") { withAnimation(Theme.motion) { app.merge(t.name.count > name.count ? [t.name, name] : [name, t.name]) } }.buttonStyle(.line)
+                Button("Объединить") { withAnimation(Theme.motion) { app.merge(t.name.count > name.count ? [t.name, name] : [name, t.name]) } }.buttonStyle(.bordered)
             }
         }
         SoonSection(days: app.board.days(of: name))

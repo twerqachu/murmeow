@@ -66,7 +66,7 @@ struct ReminderQuestion: View {
                 .environment(\.locale, LibraryIndex.locale)
                 .font(.subheadline)
             HStack(spacing: 10) {
-                Button("Не нужно") { withAnimation(Theme.motion) { app.reminders.decline(reminder) } }.buttonStyle(.line)
+                Button("Не нужно") { withAnimation(Theme.motion) { app.reminders.decline(reminder) } }.buttonStyle(.bordered)
                 Spacer()
                 Button("Да, напомнить") {
                     PixelStage.shared.show(.check)
@@ -103,7 +103,7 @@ struct ReminderSheet: View {
                     Button { on ? player.pause() : player.play(reminder, of: rec) } label: {
                         Label(on ? "Остановить" : "Послушать", systemImage: on ? "stop.fill" : "play.fill")
                     }
-                    .buttonStyle(.line)
+                    .buttonStyle(.bordered)
                 }
                 Spacer()
                 Button("Выполнено") { app.reminders.finish(reminder); dismiss() }.buttonStyle(.ink)

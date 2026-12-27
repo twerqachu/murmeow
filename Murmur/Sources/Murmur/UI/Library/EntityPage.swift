@@ -38,7 +38,7 @@ private struct ThingView: View {
                     #endif
                 }
                 if kind == .place, let url = mapURL {
-                    Button { openURL(url) } label: { Label("Открыть в Картах", systemImage: "map") }.buttonStyle(.line)
+                    Button { openURL(url) } label: { Label("Открыть в Картах", systemImage: "map") }.buttonStyle(.bordered)
                 }
                 if ref.kind != .date { EntityAround(name: name) }
                 MentionList(ref: EntityRef(kind: kind, name: name, said: ref.said, recordingID: ref.recordingID))

@@ -34,7 +34,7 @@ struct ModelsView: View {
                         items: models.languageModels, selected: $languageID)
                 section(title: loc("Рисование"), subtitle: loc("Картинка по смыслу записи"), symbol: "paintbrush", tint: Theme.violet,
                         items: ModelCatalog.image + [ModelCatalog.retiredImage].filter(models.isReady), selected: .constant(ModelCatalog.defaultImageID))
-                NavigationLink { LicensesView() } label: { Label("Лицензии и правила моделей", systemImage: "doc.text") }.buttonStyle(.line)
+                NavigationLink { LicensesView() } label: { Label("Лицензии и правила моделей", systemImage: "doc.text") }.buttonStyle(.bordered)
                 Text("Чей голос в записи, определяют модели pyannote и SpeakerKit (Argmax), лицензия CC BY 4.0. Они уже в приложении.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
@@ -187,7 +187,7 @@ struct ModelCard: View {
                 .accessibilityLabel("Приостановить загрузку")
         } else if !ready {
             Button { models.download(model) } label: { Text(partial.map { loc("Продолжить · \($0.percent) %") } ?? loc("Скачать · \(model.sizeLabel)")) }
-                .buttonStyle(.line)
+                .buttonStyle(.bordered)
         } else if isActive {
             Text("Выбрана").eyebrow()
         } else {

@@ -127,7 +127,7 @@ private struct ChapterWaiting: View {
                 Button("Написать главу") {
                     if recording.transcript == nil { processing.enqueue(recording, .transcribe(modelID: nil, language: nil)) } else { processing.enqueue(recording, .chapter) }
                 }
-                .buttonStyle(.line)
+                .buttonStyle(.bordered)
             }
         }
         .glassCard(padding: 16)
@@ -169,7 +169,7 @@ struct QuestionBlock: View {
 
     @ViewBuilder private func answers(_ target: ReplyTarget) -> some View {
         Button { app.voiceReply = target; app.showRecorder = true } label: { Label("Ответить", systemImage: "mic") }.buttonStyle(.ink).fixedSize()
-        Button("Написать") { app.replying = target }.buttonStyle(.line).fixedSize()
+        Button("Написать") { app.replying = target }.buttonStyle(.bordered).fixedSize()
     }
 
     private var skip: some View {

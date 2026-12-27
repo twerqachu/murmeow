@@ -63,6 +63,8 @@ struct MurmurApp: App {
                     await app.drainShareInbox()
                     await app.listenToAll()
                     app.thinkOver()
+                    app.findPlaces()
+                    app.processing.drawMissingPictures()
                     #if DEBUG
                     // Testing hook: `Murmur -MurmurImport /path/to/file.ogg`
                     if let path = UserDefaults.standard.string(forKey: "MurmurImport") {
@@ -106,7 +108,7 @@ struct MurmurApp: App {
                     if phase == .active {
                         app.models.resumeInterrupted()
                         app.reminders.sync()
-                        Task { await app.drainShareInbox(); app.thinkOver() }
+                        Task { await app.drainShareInbox(); app.thinkOver(); app.findPlaces(); app.processing.drawMissingPictures() }
                     }
                 }
                 #if os(macOS)

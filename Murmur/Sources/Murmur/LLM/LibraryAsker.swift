@@ -37,9 +37,11 @@ enum LibraryAsker {
     private static let empty = Set("""
     а без бы был была были было быть в вам вас ваш весь во вот все всё вы где да для до его ее её если есть еще ещё же за и из или им их к как какая какие какой какую когда кого кому \
     которая которые который кто куда ли мне меня мной мой моя мои мы на над нас не него нее неё нет ни них но ну о об обо он она они оно от по под при про с сам себе себя со так там то того \
-    тоже только ты у уже чего чем через что чтобы эта эти это этот я расскажи скажи говорил говорила говорили сказал сказала записи записях запись помнишь напомни \
+    тоже только ты у уже чего чем через что чтобы эта эти это этот я расскажи скажи говорил говорила говорили сказал сказала записи записях запись записей помнишь напомни \
+    говорю говорим рассказываю рассказывал рассказывала обсуждаю обсуждал обсуждала думаю чаще часто обычно вообще всего больше главное главные тема темы темах общем кратко итог итоги \
     a about all am an and any are as at be been by can could did do does for from had has have he her him his how i if in into is it its me my of on or our said say she should so tell that the \
-    their them then there they this to us was we were what when where which who whom why will with would you your notes note recordings recording remind
+    their them then there they this to us was we were what when where which who whom why will with would you your notes note recordings recording remind \
+    talk talking talked speak often mostly most usually topic topics theme themes main overall summary summarize summarise mention mentioned
     """.split(whereSeparator: \.isWhitespace).map(String.init))
 
     static func words(_ s: String) -> [String] {
@@ -76,20 +78,19 @@ enum LibraryAsker {
 
     private static let time = ["сегодня", "вчера", "недел", "месяц", "прошл", "today", "yesterday", "week", "month", "last"]
 
-    static func find(_ question: String, in all: [Doc], now: Date = .now, room: Int = 8000) -> [Source] {
+    static func find(_ question: String, in all: [Doc], also: [String] = [], now: Date = .now, room: Int = 8000) -> [Source] {
         let span = days(question, now: now)
         let docs = all.filter { span?.contains($0.date) ?? true }.sorted { $0.date > $1.date }
         let asked = words(question).filter { w in !empty.contains(w) && !time.contains { w.hasPrefix($0) } }
         let promising = asked.contains { w in ["обещ", "долж", "догов", "promis", "owe", "agree"].contains { w.hasPrefix($0) } }
         let names = Set(asked.filter { w in all.contains { $0.people.contains { isName(w, $0) } } })
-        let stems = Set(asked.filter { !names.contains($0) }.map(stem))
+        let stems = Set((asked.filter { !names.contains($0) } + also.flatMap(words).filter { $0.count > 2 && !empty.contains($0) }).map(stem))
 
         typealias Hit = (score: Double, doc: Int, line: Int?, text: String, start: Double?)
         var hits: [Hit] = []
 
-        // A question of time alone: what these days were about.
+        // A question of time alone, or of everything: what the recordings were about.
         if stems.isEmpty, names.isEmpty {
-            guard span != nil else { return [] }
             for (d, doc) in docs.prefix(20).enumerated() {
                 let text = doc.tldr.isEmpty ? doc.lines.prefix(3).map(\.text).joined(separator: " ") : doc.tldr
                 if !text.isEmpty { hits.append((1, d, nil, text, nil)) }
@@ -153,12 +154,31 @@ enum LibraryAsker {
 
     // MARK: Asking
 
+    private static let maxSentences = 6
+
     static func ask(_ question: String, in docs: [Doc], engine: LLMEngine, now: Date = .now) async throws -> Answer {
-        let sources = find(question, in: docs, now: now, room: min(9000, engine.maxInputChars - 2500))
+        let room = min(9000, engine.maxInputChars - 2500)
+        var sources = find(question, in: docs, now: now, room: room)
+        // Asked in another language than most of the recordings are in, or in other words than they use.
+        let russian = docs.count { FollowUpWriter.isCyrillic($0.title + $0.tldr) } * 2 >= docs.count
+        if !docs.isEmpty, sources.isEmpty || russian != FollowUpWriter.isCyrillic(question) {
+            let also = try await otherWords(question, russian: russian, engine: engine)
+            if !also.isEmpty { sources = find(question, in: docs, also: also, now: now, room: room) }
+        }
         guard !sources.isEmpty else { return Answer(text: nil, sources: []) }
         let (system, user) = prompt(question, sources, now: now)
         let raw = try await engine.complete(system: system, user: user, json: false, maxTokens: 400, onProgress: { _ in })
         return read(raw, sources)
+    }
+
+    /// What a recording about this would say, in the language of the recordings. Nothing when the question is about everything.
+    private static func otherWords(_ question: String, russian: Bool, engine: LLMEngine) async throws -> [String] {
+        guard words(question).contains(where: { w in !empty.contains(w) && !time.contains { w.hasPrefix($0) } }) else { return [] }
+        let letter = russian ? "[а-яё]" : "[a-z]"
+        let raw = try await engine.complete(
+            system: "You help to search voice notes. Reply with 3 to 6 single \(russian ? "Russian" : "English") words: first the exact translation of the subject of the question, then its closest synonyms.",
+            user: question, grammar: "root ::= w (\", \" w){2,5}\nw ::= \(letter){3,20}", maxTokens: 60)
+        return words(raw)
     }
 
     static func prompt(_ question: String, _ sources: [Source], now: Date) -> (system: String, user: String) {
@@ -182,15 +202,23 @@ enum LibraryAsker {
     /// Keeps the sources the answer names. An answer that names none is not shown as one. Small models often name the
     /// wrong number, so every sentence is compared with what the excerpts say, and gets the one that says it.
     static func read(_ raw: String, _ sources: [Source]) -> Answer {
-        let text = AnalysisService.cleanThink(raw).trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = AnalysisService.cleanThink(raw).trimmingCharacters(in: .whitespacesAndNewlines)
+        // "[1] Tiles arrive. [2] …": the numbers belong behind what they stand before.
+        if text.prefixMatch(of: /\[\d/) != nil {
+            text = text.replacing(/(\[[\d,\s]+\])\s*([^\[]+)/) { "\($0.output.2.trimmingCharacters(in: .whitespacesAndNewlines)) \($0.output.1) " }.trimmingCharacters(in: .whitespaces)
+        }
         let bare = text.replacing(/\[[\d,\s]+\]/, with: "").trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)).uppercased()
         if bare.isEmpty || bare.hasPrefix("НЕТ ОТВЕТА") || bare.hasPrefix("NO ANSWER") { return Answer(text: nil, sources: sources) }
         func content(_ s: String) -> Set<String> { Set(words(s).filter { !empty.contains($0) && ($0.count > 2 || $0.first!.isNumber) }.map(stem)) }
         let said = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, content($0.title + " " + $0.text)) })
-        var named = Set<Int>(), out = "", any = false
+        var named = Set<Int>(), out = "", any = false, count = 0
         // A sentence with the numbers that follow it.
         for m in text.matches(of: /((?:[^.!?\n\[]|[.!?](?=\S)(?!\s*\[))+[.!?]*)((?:\s*\[[\d,\s]+\])*)([.!?]*\s*)/) {
             let sentence = String(m.output.1), mine = content(sentence)
+            // Small models go on and on; what was cut off in the middle is no sentence.
+            if count == maxSentences { break }
+            if count > 0, m.range.upperBound == text.endIndex, m.output.2.isEmpty, sentence.last.map({ !".!?".contains($0) }) ?? true { break }
+            count += 1
             var ids = m.output.2.split { !$0.isNumber }.compactMap { Int($0) }.filter { said[$0] != nil }
             any = any || !ids.isEmpty
             func shared(_ id: Int) -> Int { mine.count { w in said[id]!.contains { $0.hasPrefix(w) || w.hasPrefix($0) } } }
@@ -224,7 +252,6 @@ extension AppModel {
     }
 
     func ask(_ question: String) async throws -> LibraryAsker.Answer {
-        let docs = askable(), engine = try await processing.languageEngineForPrompt()
-        return try await LibraryAsker.ask(question, in: docs, engine: engine)
+        try await processing.prompt { try await LibraryAsker.ask(question, in: askable(), engine: $0) }
     }
 }

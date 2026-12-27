@@ -41,7 +41,7 @@ struct AddModelSheet: View {
                             ForEach(suggestions, id: \.self) { s in
                                 Button(s) { repo = s; Task { await fetch() } }
                                     .font(.caption)
-                                    .buttonStyle(.line)
+                                    .buttonStyle(.bordered)
                             }
                         }
                     }

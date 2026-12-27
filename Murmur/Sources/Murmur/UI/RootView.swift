@@ -9,11 +9,10 @@ struct RootView: View {
     @Environment(ProcessingCenter.self) private var processing
     @State private var tab: AppTab = .library
     @State private var searchText = ""
-    @State private var showAdd = false
 
-    /// "Добавить" sits in the tab bar but is an action: picking it never changes the screen.
+    /// "Записать" sits in the tab bar but is an action: picking it starts a recording and never changes the screen.
     private var selection: Binding<AppTab> {
-        Binding(get: { tab }, set: { if $0 == .add { showAdd = true } else { tab = $0 } })
+        Binding(get: { tab }, set: { if $0 == .add { app.showRecorder = true } else { tab = $0 } })
     }
 
     var body: some View {
@@ -34,7 +33,7 @@ struct RootView: View {
             }
             #if os(iOS)
             // The search role is what gives a tab the separate round slot.
-            Tab("Добавить", systemImage: "plus", value: AppTab.add, role: .search) {
+            Tab("Записать", systemImage: "plus", value: AppTab.add, role: .search) {
                 Theme.paper.ignoresSafeArea()
             }
             #endif
@@ -74,10 +73,7 @@ struct RootView: View {
         #endif
         #if os(iOS)
         .tabBarMinimizeBehavior(.onScrollDown)
-        .confirmationDialog("Добавить", isPresented: $showAdd) {
-            Button("Записать голос") { app.showRecorder = true }
-            Button("Импортировать аудио") { app.showImporter = true }
-        }
+        .feelsWork()
         .fullScreenCover(isPresented: $app.showRecorder) {
             RecorderView()
         }
@@ -97,7 +93,7 @@ struct RootView: View {
         .sheet(item: $reminders.asking) { ReminderAskSheet(recording: $0.id) }
         .sheet(item: $app.correcting) { CorrectionSheet(target: $0, others: app.names(like: $0)) }
         .onChange(of: app.showRecorder) { _, open in if !open { app.voiceReply = nil; NotebookStore.shared.recordingInto = nil } }
-        .fileImporter(isPresented: $app.showImporter, allowedContentTypes: [.audio, .movie, .mpeg4Audio], allowsMultipleSelection: true) { result in
+        .fileImporter(isPresented: $app.showImporter, allowedContentTypes: AudioImporter.types, allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { Task { await app.importFiles(urls) } }
         }
         .background { GraphKeeper() }
@@ -113,8 +109,13 @@ struct RootView: View {
             }
         }
         .animation(Theme.motion, value: app.toast)
+        #if os(iOS)
         .tint(.primary)
-        .toggleStyle(InkToggleStyle())
+        .toggleStyle(SystemSwitch())
+        #else
+        // The Mac's controls keep the colour chosen in its settings.
+        .tint(StyleStore.shared.accent)
+        #endif
     }
 
     private func dismissToast() {

@@ -1,56 +1,5 @@
 import SwiftUI
 
-/// A rectangle whose corners are cut in steps, as if the round corner were drawn with squares.
-/// With a radius of half the side it is a pixel circle.
-struct PixelRect: InsettableShape {
-    var radius: CGFloat
-    /// Side of one square of the steps.
-    var cell: CGFloat
-    var inset: CGFloat = 0
-
-    /// Cards and panels.
-    static let card = PixelRect(radius: 9, cell: 3)
-    /// Buttons with a label, chips.
-    static let pill = PixelRect(radius: 6, cell: 2)
-    /// Buttons with an icon.
-    static let round = PixelRect(radius: .infinity, cell: 3)
-
-    func inset(by amount: CGFloat) -> PixelRect {
-        var s = self
-        s.inset += amount
-        return s
-    }
-
-    func path(in full: CGRect) -> Path {
-        let r = full.insetBy(dx: inset, dy: inset)
-        guard r.width > 0, r.height > 0 else { return Path() }
-        let half = min(full.width, full.height) / 2
-        // A big circle gets bigger squares, or its steps would be lost.
-        let cell = radius == .infinity ? max(cell, (half / 7).rounded()) : cell
-        let count = Int((min(radius, half) / cell).rounded(.down))
-        let round = CGFloat(count) * cell
-        // How far each row of squares stands back from the side.
-        let steps = (0..<count).map { i -> CGFloat in
-            let up = round - (CGFloat(i) + 0.5) * cell
-            return ((round - (round * round - up * up).squareRoot()) / cell).rounded() * cell
-        }
-        // The top left corner, from the left side up to the top.
-        var corner: [CGPoint] = []
-        for i in steps.indices.reversed() {
-            corner.append(CGPoint(x: steps[i], y: CGFloat(i + 1) * cell))
-            corner.append(CGPoint(x: steps[i], y: CGFloat(i) * cell))
-        }
-        if corner.isEmpty { corner = [.zero] }
-        var p = Path()
-        p.addLines(corner.map { CGPoint(x: r.minX + $0.x, y: r.minY + $0.y) }
-            + corner.reversed().map { CGPoint(x: r.maxX - $0.x, y: r.minY + $0.y) }
-            + corner.map { CGPoint(x: r.maxX - $0.x, y: r.maxY - $0.y) }
-            + corner.reversed().map { CGPoint(x: r.minX + $0.x, y: r.maxY - $0.y) })
-        p.closeSubpath()
-        return p
-    }
-}
-
 /// Squares from a drawing in text: `#` is ink, anything else is empty.
 struct PixelDrawing: View {
     var rows: [String]

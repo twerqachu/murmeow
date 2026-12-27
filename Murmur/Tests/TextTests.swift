@@ -54,6 +54,24 @@ final class AskTests: XCTestCase {
         XCTAssertTrue(LibraryAsker.find("что про Казань вчера", in: library, now: now).isEmpty)
     }
 
+    func testAQuestionAboutEverythingGetsEveryRecording() {
+        let all = library.map { d in var d = d; d.tldr = "О чём: " + d.title; return d }
+        for q in ["О чём я чаще всего говорю?", "What are my recordings about?"] { XCTAssertEqual(LibraryAsker.find(q, in: all, now: now).count, 3, q) }
+    }
+
+    func testWordsInTheLanguageOfTheRecordingsAreFound() {
+        XCTAssertTrue(LibraryAsker.find("What about the estimate?", in: library, now: now).isEmpty)
+        XCTAssertTrue(LibraryAsker.find("What about the estimate?", in: library, also: ["смета", "расчёт"], now: now).contains { $0.text.contains("двести тысяч") })
+    }
+
+    func testNumbersInFrontAndEndlessAnswersArePutRight() {
+        let s = [source(1, "Плитку везут в среду."), source(2, "Смета вышла на двести тысяч.")]
+        XCTAssertEqual(LibraryAsker.read("[1] Плитку везут в среду. [2] Смета вышла на двести тысяч.", s).text, "Плитку везут в среду. [1] Смета вышла на двести тысяч. [2]")
+        XCTAssertEqual(LibraryAsker.read("Плитку везут в среду [1]. Смета вышла на", s).text, "Плитку везут в среду [1].")
+        let long = LibraryAsker.read(String(repeating: "Плитку везут в среду [1]. ", count: 12), s).text ?? ""
+        XCTAssertEqual(long.components(separatedBy: "[1]").count - 1, 6)
+    }
+
     private func source(_ id: Int, _ text: String) -> LibraryAsker.Source { .init(id: id, recording: UUID(), title: "Talk", date: now, start: nil, text: text) }
 
     func testAnAnswerNeedsASource() {
@@ -138,5 +156,32 @@ final class RulesTests: XCTestCase {
     func testJSONSurvivesChatter() {
         XCTAssertEqual(JSONExtractor.object(from: "<think>x</think> Sure: ```json\n{\"a\": [1,2,],}\n```")?["a"] as? [Int], [1, 2])
         XCTAssertNil(JSONExtractor.object(from: "no json"))
+    }
+}
+
+final class FeelTests: XCTestCase {
+    /// What the hand can tell apart: when each beat comes, and whether it is a tap or a hum, strong or weak, dull or crisp.
+    private func shape(_ f: Feel) -> [String] {
+        f.beats.map { "\(Int(($0.at * 20).rounded())) \($0.length > 0 ? "hum" : "tap") \(Int(($0.strength * 3).rounded())) \(Int(($0.sharpness * 2).rounded()))" }
+    }
+
+    func testEveryStageHasARhythmOfItsOwn() {
+        let feels = WorkKind.allCases.compactMap(Feel.work) + [.failed]
+        XCTAssertEqual(feels.count, WorkKind.allCases.count)
+        XCTAssertEqual(Set(feels.map(shape)).count, feels.count)
+        XCTAssertNil(Feel.work(.sync))
+    }
+
+    func testFeelsAreShortAndPlayable() {
+        let swipes: [Feel] = [.grain, .shown, .notch, .armed, .grave, .released, .yes, .no, .wall]
+        for f in WorkKind.allCases.compactMap(Feel.work) + [.failed] + swipes {
+            XCTAssertFalse(f.beats.isEmpty, f.name)
+            XCTAssertLessThan(f.duration, 0.9, f.name)
+            XCTAssertTrue(f.beats.allSatisfy { (0...1).contains($0.strength) && (0...1).contains($0.sharpness) && $0.at >= 0 && $0.length >= 0 }, f.name)
+        }
+        // The grain stays under the button coming out.
+        XCTAssertLessThan(Feel.grain.beats[0].strength * 2, Feel.shown.beats[0].strength)
+        // Under a finger there is no time for a tune.
+        for f in swipes { XCTAssertLessThan(f.duration, 0.2, f.name) }
     }
 }

@@ -54,7 +54,7 @@ final class Reminders: NSObject {
     /// A test copy with a home of its own shares notifications with the real app and would wipe them.
     private static var isAllowedHere: Bool {
         #if DEBUG
-        ProcessInfo.processInfo.environment["CFFIXED_USER_HOME"] == nil || Bundle.main.bundleIdentifier != "app.murmur.voice"
+        ProcessInfo.processInfo.environment["CFFIXED_USER_HOME"] == nil || Bundle.main.bundleIdentifier != "app.murmeow.voice"
         #else
         true
         #endif

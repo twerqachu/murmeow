@@ -172,7 +172,7 @@ struct RecordingDetailView: View {
             if let speaker = recording.speaker, recording.source != .typed {
                 Button { app.askingSpeaker = recording } label: {
                     HStack(spacing: 5) {
-                        PixelIcon(speaker == .several ? "person.2" : "person", small: true)
+                        Image(systemName: speaker == .several ? "person.2" : "person").imageScale(.small)
                         Text((speaker == .me ? loc("Мой голос") : speaker.label) + (VoiceStore.shared.isGuessed(recording.id) ? loc(" · узнал сам") : ""))
                     }
                     .font(.subheadline)
@@ -207,7 +207,7 @@ struct RecordingDetailView: View {
             recording.isFavorite.toggle()
             PixelStage.shared.show(recording.isFavorite ? .star : .unstar)
         } label: {
-            PixelIcon("star", filled: recording.isFavorite)
+            Image(systemName: "star").symbolVariant(recording.isFavorite ? .fill : .none)
         }
         .sensoryFeedback(.selection, trigger: recording.isFavorite)
         .accessibilityLabel(recording.isFavorite ? "Убрать из избранного" : "В избранное")
@@ -232,7 +232,7 @@ struct RecordingDetailView: View {
                 Label("Скопировать Markdown", systemImage: "doc.on.doc")
             }
         } label: {
-            PixelIcon("square.and.arrow.up")
+            Image(systemName: "square.and.arrow.up")
         }
         .accessibilityLabel("Поделиться")
     }
@@ -248,7 +248,7 @@ struct RecordingDetailView: View {
             Divider()
             Button(role: .destructive) { confirmDelete = true } label: { Label("Удалить", systemImage: "trash") }
         } label: {
-            PixelIcon("ellipsis")
+            Image(systemName: "ellipsis")
         }
         .accessibilityLabel("Ещё")
     }
@@ -297,7 +297,7 @@ struct MisrecognizedCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                PixelIcon("exclamationmark.triangle")
+                Image(systemName: "exclamationmark.triangle")
                     .foregroundStyle(Theme.amber)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Похоже, речь распознана неверно").font(.headline)
@@ -318,7 +318,7 @@ struct MisrecognizedCard: View {
                     .tint(Theme.violet)
                 }
                 Button("Другой язык или модель…", action: chooseOther)
-                    .buttonStyle(.line)
+                    .buttonStyle(.bordered)
             }
         }
         .glassCard(tint: Theme.amber)
@@ -334,7 +334,7 @@ struct NeedsModelCard: View {
         let download = models.downloads[ModelCatalog.defaultLanguageID]
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                PixelIcon("brain.head.profile")
+                Image(systemName: "brain.head.profile")
                     .foregroundStyle(Theme.violet)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Нужна языковая модель").font(.headline)
@@ -370,10 +370,10 @@ struct ErrorCard: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            PixelIcon("exclamationmark.triangle")
+            Image(systemName: "exclamationmark.triangle")
             Text(message).font(.subheadline)
             Spacer()
-            Button("Повторить", action: retry).buttonStyle(.line)
+            Button("Повторить", action: retry).buttonStyle(.bordered)
         }
         .glassCard(tint: .orange)
     }

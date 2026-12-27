@@ -12,7 +12,7 @@ private struct KeepAwake: ViewModifier {
     @Environment(\.scenePhase) private var scenePhase
 
     func body(content: Content) -> some View {
-        let busy = app.importing > 0 || !models.downloads.isEmpty || !processing.stages.isEmpty
+        let busy = app.importing > 0 || !models.downloads.isEmpty || processing.isNeeded
         content
             .task(id: Key(busy: busy, active: scenePhase == .active)) {
                 guard scenePhase == .active else { return }

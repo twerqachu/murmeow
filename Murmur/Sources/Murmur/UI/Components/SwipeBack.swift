@@ -2,8 +2,8 @@
 import SwiftUI
 import UIKit
 
-/// Hiding the system's back button also switches off the swipe back. A page with a back button of its own
-/// puts this in its background to keep the gesture.
+/// iOS 26 goes back on a swipe anywhere on the page. A page with a waveform and rows that slide puts this in its
+/// background, so that only the edge goes back.
 struct SwipeBack: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> Keeper { Keeper() }
     func updateUIViewController(_ controller: Keeper, context: Context) {}

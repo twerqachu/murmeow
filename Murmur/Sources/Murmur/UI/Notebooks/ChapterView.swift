@@ -37,7 +37,7 @@ struct ChapterView: View {
                             if c.openQuestions.count > 1 { Text("И ещё \(c.openQuestions.count - 1)").font(.caption).foregroundStyle(.secondary) }
                         } else if stage == nil {
                             Text("Вопросов пока нет. Можно остановиться здесь или вспомнить что-то ещё.").foregroundStyle(.secondary)
-                            Button("Спросить ещё") { processing.enqueue(r, .chapter) }.buttonStyle(.line)
+                            Button("Спросить ещё") { processing.enqueue(r, .chapter) }.buttonStyle(.bordered)
                         }
                     }
                     let answered = c.questions.filter { $0.answer != nil }

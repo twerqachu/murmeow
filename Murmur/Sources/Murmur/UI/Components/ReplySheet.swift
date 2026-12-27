@@ -26,14 +26,14 @@ struct ReplySheet: View {
                 .lineLimit(3...8)
                 .focused($focused)
                 .padding(14)
-                .overlay { PixelRect.card.strokeBorder(Theme.outline, lineWidth: Theme.stroke) }
+                .overlay { Theme.card.strokeBorder(Theme.outline, lineWidth: Theme.stroke) }
             HStack(spacing: 10) {
                 Button {
                     // The recorder opens once this sheet is gone (see RootView).
                     app.voiceReply = target
                     dismiss()
                 } label: { Label("Голосом", systemImage: "mic") }
-                    .buttonStyle(.line)
+                    .buttonStyle(.bordered)
                 Spacer()
                 Button("Ответить") {
                     app.saveReply(trimmed, to: target)

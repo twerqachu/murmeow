@@ -23,7 +23,7 @@ struct RatingButtons: View {
             }
             if !on { FeedbackLog.log(kind, text, value > 0 ? .useful : .notUseful, recording: recording) }
         } label: {
-            PixelIcon(symbol, small: true, filled: on)
+            Image(systemName: symbol).symbolVariant(on ? .fill : .none).imageScale(.small)
                 .foregroundStyle(on ? .primary : .secondary)
                 .frame(width: compact ? 22 : 26, height: compact ? 22 : 26)
                 .contentShape(.rect)
@@ -60,7 +60,7 @@ struct TaskRow: View {
                 }
                 Spacer(minLength: 0)
                 if let rating = state.rating {
-                    PixelIcon(rating > 0 ? "hand.thumbsup" : "hand.thumbsdown", small: true, filled: true)
+                    Image(systemName: rating > 0 ? "hand.thumbsup" : "hand.thumbsdown").symbolVariant(.fill).imageScale(.small)
                         .foregroundStyle(.secondary)
                         .accessibilityLabel(rating > 0 ? "Полезно" : "Бесполезно")
                 }
@@ -110,6 +110,8 @@ struct SwipeToRate<Content: View>: View {
     var rate: (Int) -> Void
     @ViewBuilder var content: Content
     @State private var offset: CGFloat = 0
+    /// The finger is still on it.
+    @State private var held = false
     private let threshold: CGFloat = 84
 
     private var armed: Bool { abs(offset) >= threshold }
@@ -126,7 +128,7 @@ struct SwipeToRate<Content: View>: View {
                 }
             }
             .clipped()
-            .sensoryFeedback(.impact(weight: .medium), trigger: armed) { _, now in now }
+            .onChange(of: armed) { _, now in if now { Hand.shared.play(offset > 0 ? .yes : .no) } else if held { Hand.shared.play(.released) } }
             #if os(iOS)
             .gesture(HorizontalPan(onChange: move, onEnd: end))
             #else
@@ -138,7 +140,7 @@ struct SwipeToRate<Content: View>: View {
 
     private func verdict(_ title: String, _ symbol: String, on: Bool) -> some View {
         VStack(spacing: 3) {
-            PixelIcon(symbol, filled: armed)
+            Image(systemName: symbol).symbolVariant(armed ? .fill : .none)
             Text(title).font(.caption2)
         }
         .foregroundStyle(armed ? .primary : .secondary)
@@ -147,13 +149,17 @@ struct SwipeToRate<Content: View>: View {
     }
 
     private func move(_ x: CGFloat) {
+        if !held { held = true; Hand.shared.prepare() }
         // Past the threshold the row resists: there is nothing further to reach.
         let over = max(0, abs(x) - threshold)
-        offset = (x < 0 ? -1 : 1) * (min(abs(x), threshold) + over * 0.25)
+        let now = (x < 0 ? -1 : 1) * (min(abs(x), threshold) + over * 0.25)
+        Hand.shared.drag(from: offset, to: now)
+        offset = now
     }
 
     private func end() {
         let value = armed ? (offset > 0 ? 1 : -1) : 0
+        held = false
         withAnimation(Theme.motion) { offset = 0 }
         if value != 0 { rate(value) }
     }
@@ -246,7 +252,7 @@ struct RemovableChip: View {
         .padding(.leading, 10)
         .padding(.trailing, 5)
         .padding(.vertical, 4)
-        .overlay(PixelRect.pill.strokeBorder(hovering ? Theme.ink.opacity(0.35) : Theme.outline, lineWidth: Theme.stroke))
+        .overlay(Capsule(style: .circular).strokeBorder(hovering ? Theme.ink.opacity(0.35) : Theme.outline, lineWidth: Theme.stroke))
         .onHover { hovering = $0 }
         .help(help ?? "")
         .transition(.opacity.combined(with: .scale(scale: 0.9)))

@@ -12,7 +12,7 @@ struct MiniPlayer: View {
         if player.isUnderWay, let id = player.recordingID, id != page, let rec = app.recording(id) {
             HStack(spacing: 12) {
                 Button { player.toggle() } label: {
-                    PixelIcon(player.isPlaying ? "pause.fill" : "play.fill")
+                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                 }
                 .buttonStyle(RingButtonStyle(size: 34, filled: true))
                 .accessibilityLabel(player.isPlaying ? "Пауза" : "Воспроизвести")
@@ -30,7 +30,7 @@ struct MiniPlayer: View {
                 .accessibilityHint("Открыть запись")
 
                 Button { player.stop() } label: {
-                    PixelIcon("xmark", small: true)
+                    Image(systemName: "xmark").imageScale(.small)
                         .frame(width: 34, height: 34).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -39,17 +39,17 @@ struct MiniPlayer: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
-            .background(Theme.paper, in: PixelRect.card)
+            .background(Theme.paper, in: Theme.card)
             .overlay(alignment: .bottomLeading) {
                 GeometryReader { g in
                     Rectangle().fill(Theme.ink)
                         .frame(width: g.size.width * (player.duration > 0 ? player.currentTime / player.duration : 0), height: 1.5)
                         .frame(maxHeight: .infinity, alignment: .bottom)
                 }
-                .clipShape(PixelRect.card)
+                .clipShape(Theme.card)
                 .allowsHitTesting(false)
             }
-            .overlay(PixelRect.card.strokeBorder(Theme.outline, lineWidth: Theme.stroke))
+            .overlay(Theme.card.strokeBorder(Theme.outline, lineWidth: Theme.stroke))
             .frame(maxWidth: 760)
             .padding(.horizontal, 14)
             .padding(.bottom, 6)

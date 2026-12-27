@@ -15,8 +15,9 @@ final class AudioPlayer: NSObject, AVAudioPlayerDelegate {
     /// The short piece being played from outside the player, e.g. a promise.
     private(set) var clipID: UUID?
     private var clipEnd: TimeInterval?
-    var rate: Float = 1 {
-        didSet { player?.rate = rate; changed() }
+    /// Stays as it was left, for every recording and after a restart.
+    var rate: Float = AudioPlayer.savedRate {
+        didSet { player?.rate = rate; UserDefaults.standard.set(rate, forKey: Prefs.playbackRate); changed() }
     }
 
     /// Filled in by the app.
@@ -179,8 +180,15 @@ final class AudioPlayer: NSObject, AVAudioPlayerDelegate {
 
     func skip(_ delta: TimeInterval) { seek(to: (player?.currentTime ?? currentTime) + delta) }
 
+    private static let rates: [Float] = [1, 1.25, 1.5, 2, 0.75]
+
+    static var savedRate: Float {
+        let r = UserDefaults.standard.float(forKey: Prefs.playbackRate)
+        return rates.contains(r) ? r : 1
+    }
+
     func cycleRate() {
-        let rates: [Float] = [1, 1.25, 1.5, 2, 0.75]
+        let rates = Self.rates
         let idx = rates.firstIndex(of: rate) ?? 0
         rate = rates[(idx + 1) % rates.count]
     }

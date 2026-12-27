@@ -1,0 +1,42 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: murmeow
+      POSTGRES_DB: murmeow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U murmeow"]
+      interval: 5s
+      retries: 20
+
+  web:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      MURMEOW_KEY: ${MURMEOW_KEY:?set it in .env}
+      PGHOST: db
+      PGUSER: murmeow
+      PGDATABASE: murmeow
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "8080:8080"
+
+  # HTTPS with a certificate of its own: `docker compose --profile https up -d`.
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${MURMEOW_DOMAIN:-localhost} --to web:8080
+    ports: ["80:80", "443:443"]
+    volumes:
+      - caddy:/data
+
+volumes:
+  db:
+  caddy:

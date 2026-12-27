@@ -64,14 +64,10 @@ struct LibraryView: View {
                 #if os(macOS)
                 // Without a title nothing else pushes the buttons to the right.
                 ToolbarSpacer(.flexible)
-                ToolbarItem(placement: .primaryAction) {
-                    HStack(spacing: 8) {
-                        Button { app.showRecorder = true } label: { Label("Записать", systemImage: "mic") }
-                        Button { app.showImporter = true } label: { Label("Импорт", systemImage: "square.and.arrow.down") }
-                    }
-                    .modifier(BarButtons())
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button { app.showRecorder = true } label: { Label("Записать", systemImage: "mic") }
+                    Button { app.showImporter = true } label: { Label("Импорт", systemImage: "square.and.arrow.down") }
                 }
-                .sharedBackgroundVisibility(.hidden)
                 #endif
             }
             #if os(macOS)
@@ -226,7 +222,7 @@ struct EmptyLibraryView: View {
                 Button { app.showRecorder = true } label: { Label("Записать", systemImage: "mic") }
                     .buttonStyle(.ink)
                 Button { app.showImporter = true } label: { Label("Импортировать", systemImage: "square.and.arrow.down") }
-                    .buttonStyle(.line)
+                    .buttonStyle(.bordered)
             }
         }
         .padding(.vertical, 40)

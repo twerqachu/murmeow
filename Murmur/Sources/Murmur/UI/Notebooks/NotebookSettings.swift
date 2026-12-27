@@ -42,8 +42,8 @@ struct NotebookSettings: View {
                         .padding(.bottom, 8)
                         .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
                         FlowLayout(spacing: 8) {
-                            Button("Другая идея") { draw(.another) }.buttonStyle(.line)
-                            if cover.isChosen { Button("По содержанию") { followContent(n) }.buttonStyle(.line) }
+                            Button("Другая идея") { draw(.another) }.buttonStyle(.bordered)
+                            if cover.isChosen { Button("По содержанию") { followContent(n) }.buttonStyle(.bordered) }
                         }
                         if !app.canDrawCovers, let m = app.models.descriptor(ModelCatalog.defaultImageID) {
                             Text("Рисует модель на устройстве. Сначала она скачается: \(m.sizeLabel).").font(.caption).foregroundStyle(.secondary)
@@ -53,8 +53,8 @@ struct NotebookSettings: View {
                     VStack(alignment: .leading, spacing: 14) {
                         SectionTitle(title: loc("Своя"), symbol: "")
                         FlowLayout(spacing: 8) {
-                            Button("По квадратикам") { isDrawing = true }.buttonStyle(.line)
-                            PhotosPicker(selection: $photo, matching: .images) { Text("Из фото") }.buttonStyle(.line)
+                            Button("По квадратикам") { isDrawing = true }.buttonStyle(.bordered)
+                            PhotosPicker(selection: $photo, matching: .images) { Text("Из фото") }.buttonStyle(.bordered)
                         }
                     }
                     .disabled(stage != nil)
@@ -154,7 +154,7 @@ struct CoverEditor: View {
                 ForEach([("#", loc("Яркий")), ("+", loc("Тусклый")), (".", loc("Ластик"))] as [(Character, String)], id: \.0) { mark, title in
                     Button { brush = mark } label: {
                         RoundedRectangle(cornerRadius: 3).fill(Theme.ink.opacity(mark == "#" ? 1 : mark == "+" ? 0.45 : 0.09)).frame(width: 22, height: 22).padding(9)
-                            .overlay { PixelRect.round.strokeBorder(brush == mark ? Theme.ink : .clear, lineWidth: 1.5) }
+                            .overlay { Circle().strokeBorder(brush == mark ? Theme.ink : .clear, lineWidth: 1.5) }
                             .contentShape(.circle)
                     }
                     .buttonStyle(.plain)

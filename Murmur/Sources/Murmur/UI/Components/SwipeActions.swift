@@ -31,6 +31,10 @@ struct SwipeActions<Content: View>: View {
     private func actions(_ side: CGFloat) -> [SwipeAction] { side > 0 ? leading : trailing }
     private var room: CGFloat { CGFloat(actions(offset).count) * width }
     private var armed: Bool { room > 0 && abs(offset) >= room + further }
+    /// How many buttons are out whole.
+    private var shown: Int { min(actions(offset).count, Int(abs(offset) / width)) }
+    /// Far enough for the buttons to stay.
+    private var stays: Bool { room > 0 && abs(offset) > room / 2 }
 
     var body: some View {
         content
@@ -47,7 +51,12 @@ struct SwipeActions<Content: View>: View {
                 }
             }
             .clipped()
-            .sensoryFeedback(.impact(weight: .medium), trigger: armed) { _, now in now }
+            .onChange(of: armed) { _, now in
+                guard side != 0 else { return }
+                // Deleting is told from the rest before the finger lets go.
+                Hand.shared.play(!now ? .released : actions(side).first?.symbol == "trash" ? .grave : .armed)
+            }
+            .onChange(of: shown) { old, now in if now > old, side != 0 { Hand.shared.play(.shown) } }
             .onChange(of: open) { _, now in if now != id, offset != 0 || rest != 0 { settle(0) } }
             #if os(iOS)
             .gesture(HorizontalPan(onChange: move, onEnd: end))
@@ -102,14 +111,17 @@ struct SwipeActions<Content: View>: View {
             guard x != 0 else { return }
             side = rest != 0 ? (rest > 0 ? 1 : -1) : (x > 0 ? 1 : -1)
             open = id
+            Hand.shared.prepare()
         }
         let reach = max(0, (rest + x) * side)
         // With nothing on this side the row only gives a little.
-        offset = side * (actions(side).isEmpty ? reach * 0.1 : reach)
+        let now = side * (actions(side).isEmpty ? reach * 0.1 : reach)
+        Hand.shared.drag(from: offset, to: now)
+        offset = now
     }
 
     private func end() {
-        let doing = armed ? actions(side).first : nil, isOpen = doing == nil && room > 0 && abs(offset) > room / 2
+        let doing = armed ? actions(side).first : nil, isOpen = doing == nil && stays
         let target = isOpen ? side * room : 0
         settle(target)
         if !isOpen, open == id { open = nil }

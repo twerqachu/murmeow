@@ -1,12 +1,12 @@
 import ImageIO
 import SwiftUI
 
-/// The main idea of the recording as a small drawing, or a button that makes one.
+/// The main idea of the recording as a small drawing. It comes by itself; a button is there only while the drawing
+/// model is not downloaded, or when the picture was taken away or did not work out.
 struct PictureSection: View {
     var recording: Recording
     @Environment(ProcessingCenter.self) private var processing
     @Environment(ModelManager.self) private var models
-    @AppStorage(Prefs.pictureStyle) private var preferred = PictureStyle.squares.rawValue
     @State private var image: CGImage?
 
     #if os(iOS)
@@ -35,6 +35,7 @@ struct PictureSection: View {
                 Text(error).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
+        .task(id: [recording.id.uuidString, processing.drawsUnasked.description]) { processing.drawNext(recording) }
         .task(id: recording.pictureData) {
             let url = recording.pictureURL
             guard let p = recording.picture, p.squares == nil else { image = nil; return }
@@ -46,6 +47,11 @@ struct PictureSection: View {
     private var invitation: String {
         guard let m = models.descriptor(ModelCatalog.defaultImageID), !models.isReady(m) else { return loc("Нарисовать") }
         return loc("Нарисовать · скачать \(m.sizeLabel)")
+    }
+
+    /// Nothing to press while the picture is on its way, or when there is too little text for one.
+    private var needsAsking: Bool {
+        !processing.drawsUnasked || recording.pictureData != nil || processing.pictureErrors[recording.id] != nil
     }
 
     private struct Look: Hashable { var made: Date?; var isDrawing: Bool; var step: Double? }
@@ -73,8 +79,8 @@ struct PictureSection: View {
             }
         }
         .overlay {
-            if picture == nil, !busy {
-                Button { draw(PictureStyle(rawValue: preferred) ?? .squares, newScene: true) } label: { Label { Text(invitation) } icon: { PixelIcon("paintbrush", small: true) } }
+            if picture == nil, !busy, needsAsking {
+                Button { draw(.preferred, newScene: true) } label: { Label(invitation, systemImage: "paintbrush") }
                     .buttonStyle(.ink)
                     .transition(.opacity)
             }
@@ -96,14 +102,14 @@ struct PictureSection: View {
         HStack(spacing: 16) {
             Menu {
                 ForEach(PictureStyle.allCases) { s in
-                    Button { preferred = s.rawValue; draw(s, newScene: false) } label: { Label(s.title, systemImage: s.symbol) }
+                    Button { draw(s, newScene: false) } label: { Label(s.title, systemImage: s.symbol) }
                 }
             } label: {
-                Label { Text(picture.style.title) } icon: { PixelIcon(picture.style.symbol, small: true) }
+                Label(picture.style.title, systemImage: picture.style.symbol)
             }
             .menuStyle(.button)
             .accessibilityHint("Нарисовать то же самое в другом стиле")
-            Button { draw(picture.style, newScene: true) } label: { Label { Text("Другая идея") } icon: { PixelIcon("arrow.clockwise", small: true) } }
+            Button { draw(picture.style, newScene: true) } label: { Label("Другая идея", systemImage: "arrow.clockwise") }
         }
         .buttonStyle(.plain)
         .font(.subheadline)
@@ -115,7 +121,7 @@ struct PictureSection: View {
 
     private func remove() {
         try? FileManager.default.removeItem(at: recording.pictureURL)
-        withAnimation(Theme.motion) { recording.picture = nil }
+        withAnimation(Theme.motion) { recording.pictureData = Recording.noPicture }
     }
 
     nonisolated private static func load(_ url: URL) -> CGImage? {

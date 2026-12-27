@@ -31,11 +31,8 @@ struct PlayQuote: View {
                 Image(systemName: on ? "stop.fill" : "play.fill")
                     .font(.system(size: 10))
                     .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 30, height: 30)
-                    .overlay(PixelRect.round.strokeBorder(on ? Theme.ink : Theme.outline, lineWidth: Theme.stroke))
-                    .contentShape(.circle)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(RingButtonStyle(size: 30))
             .accessibilityLabel(on ? "Остановить" : "Послушать")
         }
     }
@@ -67,14 +64,14 @@ struct QuestionCard: View {
                         WhoField(question: q)
                     } else {
                         Button("Да") { app.answer(q, .yes) }.buttonStyle(.ink)
-                        Button(q.kind == .done ? "Ещё нет" : "Нет") { app.answer(q, .no) }.buttonStyle(.line)
+                        Button(q.kind == .done ? "Ещё нет" : "Нет") { app.answer(q, .no) }.buttonStyle(.bordered)
                     }
                     Spacer()
                     Button("Позже") { app.answer(q, .later) }.buttonStyle(.plain).font(.subheadline).foregroundStyle(.secondary)
                 }
             }
             .padding(18)
-            .overlay { PixelRect.card.strokeBorder(Theme.outline, lineWidth: Theme.stroke) }
+            .overlay { Theme.card.strokeBorder(Theme.outline, lineWidth: Theme.stroke) }
             .id(q.id)
             .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
         }
@@ -94,9 +91,9 @@ struct WhoField: View {
             .submitLabel(.done)
             .onSubmit(save)
             .padding(.horizontal, 14).padding(.vertical, 9)
-            .overlay { PixelRect.pill.strokeBorder(Theme.outline, lineWidth: Theme.stroke) }
+            .overlay { Capsule(style: .circular).strokeBorder(Theme.outline, lineWidth: Theme.stroke) }
         if role.trimmingCharacters(in: .whitespaces).isEmpty {
-            Button("Неважно") { app.answer(question, .no); done() }.buttonStyle(.line)
+            Button("Неважно") { app.answer(question, .no); done() }.buttonStyle(.bordered)
         } else {
             Button("Готово", action: save).buttonStyle(.ink)
         }
@@ -187,7 +184,7 @@ struct GraphSection: View {
             .accessibilityHidden(true)
             if let me = at[PeopleGraph.me] {
                 Text("Вы").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.paper)
-                    .frame(width: 46, height: 46).background(Theme.ink, in: PixelRect.round).position(me)
+                    .frame(width: 46, height: 46).background(Theme.ink, in: Circle()).position(me)
             }
             ForEach(nodes) { n in
                 if let p = at[n.id] { bubble(n, links).position(x: p.x, y: p.y + 9) }
@@ -199,7 +196,7 @@ struct GraphSection: View {
         let on = selected == n.id
         let near = selected == nil || on || links.contains { ($0.a == n.id && $0.b == selected) || ($0.b == n.id && $0.a == selected) }
         let side = 32 + min(12, Double(n.recordings) * 2)
-        let shape = PixelRect(radius: n.kind == .person ? .infinity : 6, cell: 3)
+        let shape = RoundedRectangle(cornerRadius: n.kind == .person ? side / 2 : 8, style: .continuous)
         return Button { selected = on ? nil : n.id } label: {
             VStack(spacing: 3) {
                 Text(n.name.prefix(1).uppercased())
@@ -268,9 +265,9 @@ struct LinkRow: View {
 
     private func mark(_ symbol: String, _ label: String, _ v: GraphAnswer.Verdict) -> some View {
         Button { app.answerLink(link, v) } label: {
-            Image(systemName: symbol).font(.caption).frame(width: 30, height: 30).overlay(PixelRect.round.strokeBorder(Theme.outline, lineWidth: Theme.stroke)).contentShape(.circle)
+            Image(systemName: symbol).font(.caption)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RingButtonStyle(size: 30))
         .accessibilityLabel(label)
     }
 

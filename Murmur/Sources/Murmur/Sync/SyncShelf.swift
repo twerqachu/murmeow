@@ -75,7 +75,7 @@ extension UserProfile {
     }
 }
 
-/// Small things beside the recordings, one file each: `Murmeow/<name>/<key>.json`.
+/// Small things beside the recordings, one file each: `Murmeow/<name>/<key>.json`, or one row each on a server.
 @MainActor
 struct SyncShelf {
     let name: String
@@ -118,7 +118,7 @@ struct SyncShelf {
     }
 
     /// What lies in the folder. Without a value it was deleted by the user.
-    struct Paper: Codable { var version = 1; var modified: Date; var value: Data? }
+    struct Paper: Codable, Sendable { var version = 1; var modified: Date; var value: Data? }
 
     struct Known: Codable { var base: Data?; var seen: String?; var seenAt: Date? }
 
@@ -128,8 +128,8 @@ struct SyncShelf {
 extension AppModel {
     static let notebookShelf = "Notebooks", placeShelf = "No notebook", reminderShelf = "Reminders", profileShelf = "About you"
 
-    /// "About you" only when the user has asked for it: the rest of the folder is about recordings, this is about them.
-    var shelves: [SyncShelf] {
+    /// "About you" only when the user has asked for it: the rest is about recordings, this is about them.
+    func shelves(profile: Bool) -> [SyncShelf] {
         let books = NotebookStore.shared, reminding = ReminderStore.shared, me = ProfileStore.shared
         var out = [
             SyncShelf(Self.notebookShelf, health: { books.health },
@@ -146,7 +146,7 @@ extension AppModel {
                       put: { k, r in if let id = UUID(uuidString: k) { reminding.adopt(r ?? [], for: id) } },
                       changed: { [weak self] in self?.reminders.sync() }),
         ]
-        if FolderSync.shared.takesProfile {
+        if profile {
             out.append(SyncShelf(Self.profileShelf, health: { me.health }, all: { me.profile.isEmpty ? [:] : ["me": me.profile] },
                                  merge: { UserProfile.merged($0, $1, $2, mineIsLater: $3) }, put: { _, p in me.save(p ?? UserProfile(), told: false) },
                                  changed: { [weak self] in self?.profileChanged() }))

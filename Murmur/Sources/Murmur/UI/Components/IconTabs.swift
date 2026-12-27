@@ -1,39 +1,21 @@
 import SwiftUI
 
-/// Row of icon tabs with a sliding underline. The names stay available to VoiceOver and as tooltips.
-struct IconTabs<Item: Identifiable & Equatable>: View {
+/// The system's segmented control with icons. The names stay available to VoiceOver and as tooltips.
+struct IconTabs<Item: Identifiable & Hashable>: View {
     var items: [Item]
     @Binding var selection: Item
     var symbol: (Item) -> String
     var title: (Item) -> String
-    @Namespace private var ns
 
     var body: some View {
-        HStack(spacing: 0) {
+        Picker("Раздел", selection: $selection.animation(Theme.motion)) {
             ForEach(items) { item in
-                let on = selection == item
-                Button {
-                    withAnimation(Theme.motion) { selection = item }
-                } label: {
-                    PixelIcon(symbol(item), filled: on)
-                        .foregroundStyle(on ? AnyShapeStyle(Theme.ink) : AnyShapeStyle(.secondary))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 44)
-                        .overlay(alignment: .bottom) {
-                            if on {
-                                Rectangle().fill(Theme.ink).frame(height: 2)
-                                    .matchedGeometryEffect(id: "underline", in: ns)
-                            }
-                        }
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .help(title(item))
-                .accessibilityLabel(title(item))
-                .accessibilityAddTraits(on ? .isSelected : [])
+                Image(systemName: symbol(item)).accessibilityLabel(title(item)).help(title(item)).tag(item)
             }
         }
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .controlSize(.large)
         .sensoryFeedback(.selection, trigger: selection)
     }
 }

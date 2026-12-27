@@ -54,27 +54,27 @@ struct TranscriptSection: View {
                         .font(.caption)
                 }
                 .menuStyle(.button)
-                .buttonStyle(.line)
+                .buttonStyle(.bordered)
                 .fixedSize()
 
                 Spacer()
 
                 if editing {
                     Button("Отмена") { withAnimation { editing = false } }
-                        .buttonStyle(.line)
+                        .buttonStyle(.bordered)
                     Button("Готово") { save() }
                         .buttonStyle(.ink)
                         .tint(tint)
                 } else {
-                    Button { showRetranscribe = true } label: { PixelIcon("arrow.triangle.2.circlepath", small: true) }
+                    Button { showRetranscribe = true } label: { Image(systemName: "arrow.triangle.2.circlepath").imageScale(.small) }
                         .disabled(!recording.hasAudio)
-                        .buttonStyle(.line)
+                        .buttonStyle(.bordered)
                         .help("Распознать заново другой моделью")
                     Button {
                         draft = t.segments
                         withAnimation { editing = true }
-                    } label: { Label { Text("Править") } icon: { PixelIcon("pencil", small: true) } }
-                        .buttonStyle(.line)
+                    } label: { Label("Править", systemImage: "pencil") }
+                        .buttonStyle(.bordered)
                 }
             }
         }

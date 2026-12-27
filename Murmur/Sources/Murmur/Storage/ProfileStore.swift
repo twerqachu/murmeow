@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// The user's answers about themselves, on disk. Leaves the device only for the shared folder, and only when the user has asked for it.
+/// The user's answers about themselves, on disk. Leaves the device only for the shared folder, the user's own server or their Google Drive, and only when the user has asked for it.
 @MainActor
 @Observable
 final class ProfileStore {
@@ -21,7 +21,7 @@ final class ProfileStore {
     func save(_ p: UserProfile, told: Bool = true) {
         profile = p.tidy
         write()
-        guard told, FolderSync.shared.takesProfile else { return }
+        guard told, FolderSync.all.contains(where: \.takesProfile) else { return }
         if profile.isEmpty { FolderSync.shared.deleted(AppModel.profileShelf, "me") }
         FolderSync.shared.touched()
     }

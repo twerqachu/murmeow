@@ -18,10 +18,10 @@ struct RescueView: View {
                 Text(error).font(.footnote.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
                 Button("Попробовать ещё раз", action: reopen).buttonStyle(.ink)
                 if let copy {
-                    Button("Вернуть копию от \(copy.lastPathComponent)") { attempt { try Backups.restore(from: copy, in: FileStore.root) } }.buttonStyle(.line)
+                    Button("Вернуть копию от \(copy.lastPathComponent)") { attempt { try Backups.restore(from: copy, in: FileStore.root) } }.buttonStyle(.bordered)
                     Text("Тексты и анализ будут как в тот день. Звук более новых записей вернётся в список без текста.").font(.footnote).foregroundStyle(.secondary)
                 }
-                Button("Собрать список заново из звука") { confirmEmpty = true }.buttonStyle(.line)
+                Button("Собрать список заново из звука") { confirmEmpty = true }.buttonStyle(.bordered)
                 if let trouble { Text(trouble).font(.footnote) }
             }
             .padding(28)
