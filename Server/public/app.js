@@ -96,15 +96,14 @@ function list() {
     if (!out.length) out.push(empty(state.query ? t("Nothing found", "Ничего не нашлось") : t("Nothing here yet. In Murmeow open Settings → Storage and connect this server.", "Пока пусто. В Murmeow откройте «Настройки» → «Хранение» и подключите этот сервер.")));
   } else if (state.tab === "notebooks") {
     for (const n of state.shelves.notebooks.toSorted((a, b) => a.name.localeCompare(b.name))) {
-      out.push(el("button", { class: "row", onclick: () => { location.hash = `book-${n.id}`; } }, el("b", {}, n.name), el("span", { class: "quiet" }, t(`Recordings: ${n.entries.length}`, `Записей: ${n.entries.length}`))));
+      out.push(el("button", { class: "row", onclick: () => { location.hash = `book-${n.id}`; } }, el("b", {}, n.name), el("span", { class: "quiet" }, [t(`Recordings: ${n.entries.length}`, `Записей: ${n.entries.length}`), n.notes.length && t(`notes: ${n.notes.length}`, `заметок: ${n.notes.length}`)].filter(Boolean).join(" · "))));
     }
     if (!out.length) out.push(empty(t("No notebooks", "Блокнотов нет")));
   } else if (state.tab === "notes") {
     const words = state.query.toLowerCase().split(/\s+/).filter(Boolean);
     for (const n of state.notes.notes.toSorted((a, b) => b.pinned - a.pinned || b.modified.localeCompare(a.modified))) {
       const all = `${n.title}\n${n.body}\n${n.folder}`.toLowerCase();
-      if (!words.every((w) => all.includes(w))) continue;
-      out.push(el("button", { class: "row", onclick: () => { location.hash = `note-${n.id}`; } }, el("b", {}, (n.pinned ? "★ " : "") + (n.title || t("Untitled", "Без названия"))), el("span", { class: "quiet" }, [when(n.modified), n.folder].filter(Boolean).join(" · "))));
+      if (words.every((w) => all.includes(w))) out.push(noteRow(n));
     }
     if (!out.length) out.push(empty(state.query ? t("Nothing found", "Ничего не нашлось") : t("No notes", "Заметок нет")));
     if (state.notes.locked) out.push(empty(t(`Locked notes: ${state.notes.locked}. They open only in Murmeow, the server cannot read them.`, `Закрытых заметок: ${state.notes.locked}. Они открываются только в Murmeow, сервер прочитать их не может.`)));
@@ -118,6 +117,8 @@ function list() {
   ui.list.replaceChildren(...out);
   ui.list.scrollTop = top;
 }
+
+const noteRow = (n) => el("button", { class: "row", onclick: () => { location.hash = `note-${n.id}`; } }, el("b", {}, (n.pinned ? "★ " : "") + (n.title || t("Untitled", "Без названия"))), el("span", { class: "quiet" }, [when(n.modified), n.folder].filter(Boolean).join(" · ")));
 
 const back = () => el("button", { class: "pill back", onclick: () => { location.hash = ""; } }, t("← Back", "← Назад"));
 
@@ -187,9 +188,12 @@ function book(id) {
   const n = state.shelves.notebooks.find((x) => x.id === id);
   if (!n) { location.hash = ""; return; }
   const known = new Map(state.recordings.map((r) => [r.id, r]));
+  // Locked ones are not among the notes the page gets.
+  const notes = state.notes.notes.filter((x) => n.notes.includes(x.id));
   const chapters = n.entries.filter((e) => e.chapter).sort((a, b) => (a.chapter.year ?? Infinity) - (b.chapter.year ?? Infinity) || 0);
   ui.page.replaceChildren(el("div", { class: "sheet" }, back(), el("h1", {}, n.name),
     chapters.map((e) => [e.chapter.time && el("h2", {}, e.chapter.time), el("p", { class: "chapter" }, e.chapter.text)]),
+    notes.length > 0 && [el("h2", {}, t("Notes", "Заметки")), notes.map(noteRow)],
     el("h2", {}, t("Recordings", "Записи")), n.entries.map((e) => known.get(e.recording)).filter(Boolean).map(row)));
   list();
 }

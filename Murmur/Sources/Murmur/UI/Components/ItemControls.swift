@@ -41,11 +41,19 @@ struct TaskRow: View {
     var recording: Recording
     var kind: ItemKind
     var text: String
+    /// With a box to tick.
+    var ticks = false
 
     var body: some View {
         let state = recording.state(kind, text)
         SwipeToRate(rating: state.rating, rate: rate) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
+                if ticks {
+                    TickBox(done: state.done) {
+                        recording.updateState(kind, text) { $0.done = !state.done; $0.replyID = nil }
+                        FeedbackLog.log(kind, text, state.done ? .undone : .done, recording: recording)
+                    }
+                }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(text)
                         .font(.reading)
@@ -70,8 +78,8 @@ struct TaskRow: View {
             .contentShape(.rect)
             // A tap, not a Button: a button would also fire when a swipe ends on it.
             .onTapGesture(perform: reply)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isButton)
+            .accessibilityElement(children: ticks ? .contain : .combine)
+            .accessibilityAddTraits(ticks ? [] : .isButton)
             .accessibilityAction(.default, reply)
             .accessibilityHint("Открывает ответ")
         }
@@ -99,6 +107,19 @@ struct TaskRow: View {
         guard let id = state.replyID, let reply = app.recording(id) else { return loc("Сделано") }
         let said = reply.transcript?.plainText ?? ""
         return "→ " + (said.isEmpty ? loc("голосовой ответ") : said)
+    }
+}
+
+struct TickBox: View {
+    var done: Bool
+    var toggle: () -> Void
+
+    var body: some View {
+        Button { withAnimation(Theme.motion) { toggle() } } label: {
+            Image(systemName: done ? "checkmark.square" : "square").frame(minWidth: 28, minHeight: 28).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(done ? "Вернуть в список" : "Выполнено")
     }
 }
 

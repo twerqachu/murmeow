@@ -10,12 +10,20 @@ struct Notebook: Codable, Hashable, Identifiable {
         var chapter: Chapter?
     }
 
+    struct Page: Codable, Hashable, Identifiable {
+        var id: UUID { note }
+        var note: UUID
+        var added = Date()
+    }
+
     var id = UUID()
     var name: String
     var isLife = false
     var created = Date()
     var entries: [Entry] = []
     var cover: NotebookCover?
+    /// Notes beside the recordings. nil from a Murmeow that does not know of them.
+    var notes: [Page]?
 
     /// The book reads from the beginning of the life; what has no year yet comes last, in the order it was told.
     var chapters: [Entry] {

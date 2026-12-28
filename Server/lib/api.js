@@ -8,6 +8,8 @@ import { change, columns, fold, open, toISO, unpack } from "./record.js";
 /** Files are kept in parts of this size, each a request of its own: Vercel takes no more than 4.5 MB at once. */
 export const PART = 3 * 1024 * 1024;
 const MOST = 64 * 1024 * 1024;
+/** From somebody who has not signed in: a key or a proof is all they have to say. */
+const LITTLE = 4096;
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const HASH = /^[0-9a-f]{64}$/;
 const MIME = { audio: "audio/mp4", picture: "image/png" };
@@ -17,6 +19,8 @@ class Refusal extends Error { constructor(status, message) { super(message); thi
 const refuse = (status, message) => { throw new Refusal(status, message); };
 
 async function body(req, most = MOST) {
+  // Said beforehand, it is not even read.
+  if (Number(req.headers["content-length"]) > most) refuse(413, "Too large");
   const all = [];
   let size = 0;
   for await (const b of req) {
@@ -25,12 +29,12 @@ async function body(req, most = MOST) {
   }
   const raw = Buffer.concat(all);
   // What `NSData.compressed(using: .zlib)` makes has no header.
-  if (req.headers["x-packed"] === "deflate") return inflate(raw, { maxOutputLength: MOST }).catch(() => refuse(400, "Cannot be unpacked"));
+  if (most === MOST && req.headers["x-packed"] === "deflate") return inflate(raw, { maxOutputLength: MOST }).catch(() => refuse(400, "Cannot be unpacked"));
   return raw;
 }
 
-async function json(req) {
-  try { return JSON.parse((await body(req)).toString("utf8")); } catch (e) { if (e.status) throw e; refuse(400, "Not JSON"); }
+async function json(req, most) {
+  try { return JSON.parse((await body(req, most)).toString("utf8")); } catch (e) { if (e.status) throw e; refuse(400, "Not JSON"); }
 }
 
 async function send(req, res, value, status = 200) {
@@ -256,7 +260,7 @@ const alive = `(expires IS NULL OR expires > now()) AND (most IS NULL OR views <
 /** The one thing anybody may ask for. What is missing, too old or used up looks the same from outside. A plain visit to
     the address counts nothing, as programs that make previews of links come too. */
 async function openShare(req, res, q) {
-  const s = id(q), proof = (await json(req)).proof ?? null;
+  const s = id(q), proof = (await json(req, LITTLE))?.proof ?? null;
   // The row is held while it is looked at, or guesses made at once would be counted as one.
   const data = await tx(async (c) => {
     const { rows } = await c.query(`SELECT data, proof FROM murmeow.shares WHERE id = $1 AND ${alive} FOR UPDATE`, [s]);
@@ -351,6 +355,7 @@ const web = {
     await send(req, res, {
       notebooks: all("Notebooks").map((n) => ({
         id: n.id, name: n.name, life: !!n.isLife,
+        notes: (n.notes ?? []).map((e) => String(e.note).toLowerCase()),
         entries: (n.entries ?? []).map((e) => ({ recording: String(e.recording).toLowerCase(), chapter: e.chapter ? { text: e.chapter.text, time: e.chapter.time, year: e.chapter.year ?? null } : null })),
       })),
       reminders: all("Reminders").flat().filter((r) => r.status === "on" || r.status === "done")
@@ -364,7 +369,7 @@ export default async function handler(req, res) {
     const url = new URL(req.url, "http://localhost"), route = url.pathname.replace(/^\/api\//, "").replace(/\/$/, ""), name = `${req.method} ${route}`;
     res.setHeader("Cache-Control", "no-store");
     if (name === "POST login") {
-      if (!isKey((await json(req)).key)) refuse(401, "Wrong key");
+      if (!isKey((await json(req, LITTLE))?.key)) refuse(401, "Wrong key");
       res.setHeader("Set-Cookie", session(req, true));
       return await send(req, res, {});
     }
@@ -381,6 +386,8 @@ export default async function handler(req, res) {
     if (!e.status) console.error(req.method, req.url.split("?")[0], e);
     if (res.headersSent) return res.destroy();
     for (const h of ["Content-Length", "Content-Disposition", "ETag"]) res.removeHeader(h);
+    // What is still on its way is not waited for.
+    if (e.status === 413) res.setHeader("Connection", "close");
     await send(req, res, { error: e.status ? e.message : "Something went wrong on the server" }, e.status ?? 500);
   }
 }

@@ -103,10 +103,11 @@ struct NotebooksView: View {
 }
 
 extension Notebook {
-    var deletionNote: String { isLife ? loc("Тексты глав удалятся. Записи и ответы останутся в «Записях».") : loc("Записи останутся в «Записях».") }
+    var deletionNote: String { isLife ? loc("Тексты глав удалятся. Записи и ответы останутся в «Записях».") : loc("Записи останутся в «Записях», заметки в «Заметках».") }
 
-    var countLabel: String {
-        let n = entries.count
+    @MainActor var countLabel: String {
+        let n = entries.count, pages = Set(NotesStore.shared.notes.map(\.id)).intersection(notes?.map(\.note) ?? []).count
+        if !isLife, pages > 0 { return n == 0 ? loc("\(pages) заметок") : loc("\(n) записей") + " · " + loc("\(pages) заметок") }
         if n == 0 { return isLife ? loc("Пока ни одной главы") : loc("Пусто") }
         return isLife ? loc("\(n) глав") : loc("\(n) записей")
     }

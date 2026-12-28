@@ -11,6 +11,9 @@ struct NotebookView: View {
     @Query(sort: \Recording.createdAt, order: .reverse) private var recordings: [Recording]
     @State private var showSettings = false
     @State private var confirmDelete = false
+    @State private var choosing = false
+    @State private var written: NoteRef?
+    @State private var door = VaultDoor()
 
     var body: some View {
         if let n = NotebookStore.shared[ref.id] {
@@ -25,8 +28,14 @@ struct NotebookView: View {
                             Text(n.name).pageTitle()
                         }
                     }
-                    Button { app.tell(into: n.id) } label: { Label(n.isLife ? "Рассказать воспоминание" : "Записать сюда", systemImage: "mic") }.buttonStyle(.ink)
-                    if n.isLife { book(n, mine) } else { list(n, mine) }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 10) { add(n) }
+                        VStack(alignment: .leading, spacing: 10) { add(n) }
+                    }
+                    if !mine.isEmpty || !(n.notes ?? []).isEmpty { AskInvitation(query: "", notebook: n.id) }
+                    if n.isLife { book(n, mine) } else { NotebookTasks(notebook: n, recordings: mine) }
+                    NotebookNotes(notebook: n, door: door)
+                    if !n.isLife { list(n, mine) }
                 }
                 .padding(.horizontal, 28)
                 .padding(.top, 12)
@@ -41,13 +50,17 @@ struct NotebookView: View {
             #endif
             .pageBar(n.name) {
                 Menu {
-                    if !n.entries.isEmpty { ShareLink(item: NotebookExporter.file(n, mine)) { Label("Поделиться", systemImage: "square.and.arrow.up") } }
+                    Button { choosing = true } label: { Label("Выбрать заметки…", systemImage: "note.text") }
+                    if !n.entries.isEmpty || !(n.notes ?? []).isEmpty { ShareLink(item: NotebookExporter.file(n, mine)) { Label("Поделиться", systemImage: "square.and.arrow.up") } }
                     Button { showSettings = true } label: { Label("Настройки блокнота", systemImage: "slider.horizontal.3") }
                     Button(role: .destructive) { confirmDelete = true } label: { Label("Удалить блокнот", systemImage: "trash") }
                 } label: { Image(systemName: "ellipsis") }
                 .accessibilityLabel("Ещё")
             }
             .sheet(isPresented: $showSettings) { NotebookSettings(ref: ref) }
+            .sheet(isPresented: $choosing) { NotebookNotePicker(ref: ref) }
+            .navigationDestination(item: $written) { NoteView(ref: $0) }
+            .opensVault(door)
             .confirmationDialog("Удалить «\(n.name)»?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Удалить", role: .destructive) { dismiss(); NotebookStore.shared.delete(n.id) }
             } message: {
@@ -58,11 +71,22 @@ struct NotebookView: View {
         }
     }
 
+    @ViewBuilder private func add(_ n: Notebook) -> some View {
+        Button { app.tell(into: n.id) } label: { Label(n.isLife ? "Рассказать воспоминание" : "Записать сюда", systemImage: "mic") }.buttonStyle(.ink)
+        Button {
+            let id = NotesStore.shared.create()
+            NotebookStore.shared.put(note: id, into: n.id)
+            written = NoteRef(id: id, editing: true)
+        } label: { Label("Новая заметка", systemImage: "square.and.pencil") }
+            .buttonStyle(.bordered)
+    }
+
     // MARK: Plain
 
     @ViewBuilder private func list(_ n: Notebook, _ mine: [Recording]) -> some View {
         if mine.isEmpty { Text("Запишите что-нибудь сюда или выберите этот блокнот на странице записи.").foregroundStyle(.secondary) }
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
+            if !mine.isEmpty { SectionTitle(title: loc("Записи"), symbol: "") }
             ForEach(mine) { r in
                 NavigationLink { RecordingPage(id: r.id) } label: { RecordingCard(recording: r) }
                     .buttonStyle(RowButtonStyle())
@@ -188,12 +212,14 @@ struct QuestionBlock: View {
 @MainActor
 enum NotebookExporter {
     static func markdown(_ n: Notebook, _ recordings: [Recording]) -> String {
-        guard n.isLife else { return "# \(n.name)\n\n" + recordings.map { MarkdownExporter.markdown(for: $0) }.joined(separator: "\n\n---\n\n") }
+        // What is locked does not leave this way.
+        let pages = Set(n.notes?.map(\.note) ?? []), notes = NotesStore.shared.plain.filter { pages.contains($0.id) }.map { "# \(NotesStore.shared.title($0.id))\n\n" + ($0.text?.body ?? "") }
+        guard n.isLife else { return "# \(n.name)\n\n" + (recordings.map { MarkdownExporter.markdown(for: $0) } + notes).joined(separator: "\n\n---\n\n") }
         let byID = Dictionary(recordings.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        return "# \(n.name)\n\n" + n.chapters.compactMap { e in
+        return "# \(n.name)\n\n" + (n.chapters.compactMap { e -> String? in
             guard let c = e.chapter, let r = byID[e.recording] else { return nil }
             return "## \(r.title)\n\n" + (c.time.isEmpty ? "" : "*\(c.time.capitalizedFirst)*\n\n") + c.text
-        }.joined(separator: "\n\n")
+        } + notes).joined(separator: "\n\n")
     }
 
     static func file(_ n: Notebook, _ recordings: [Recording]) -> URL {

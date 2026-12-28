@@ -12,12 +12,15 @@ struct PromiseRow: View {
     var promise: Promise
     /// Off on the person's own page.
     var showsPerson = true
+    /// With a box to tick.
+    var ticks = false
     @State private var asking = false
 
     var body: some View {
         let state = recording.state(promise)
         SwipeToRate(rating: state.rating, yes: (loc("Верно"), "checkmark"), no: (loc("Не обещание"), "xmark"), rate: rate) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
+                if ticks { TickBox(done: state.done, toggle: tick) }
                 if let start = promise.start, recording.hasAudio { play(from: start) }
                 VStack(alignment: .leading, spacing: 4) {
                     if showsPerson { Text(promise.who).font(.caption).foregroundStyle(.secondary) }
@@ -77,12 +80,17 @@ struct PromiseRow: View {
     @ViewBuilder
     private func actions(_ state: ItemState) -> some View {
         Button(state.done ? "Ещё не выполнено" : "Выполнено") {
-            withAnimation(Theme.motion) { recording.updateState(promise) { $0.done = !state.done } }
-            FeedbackLog.log(.promise, promise.text, state.done ? .undone : .done, recording: recording)
+            withAnimation(Theme.motion) { tick() }
         }
         if !state.done, state.rating != -1, !ReminderStore.shared.isOn(promise: promise.id) { Button("Напомнить…") { app.reminders.ask(about: promise, in: recording) } }
         Button(promise.mine ? "Наоборот, обещали мне" : "Наоборот, это обещание моё") { app.flip(promise, in: recording) }
         Button(state.rating == -1 ? "Всё-таки обещание" : "Это не обещание") { rate(-1) }
+    }
+
+    private func tick() {
+        let done = recording.state(promise).done
+        recording.updateState(promise) { $0.done = !done }
+        FeedbackLog.log(.promise, promise.text, done ? .undone : .done, recording: recording)
     }
 
     /// Rating the same way twice takes the rating back.

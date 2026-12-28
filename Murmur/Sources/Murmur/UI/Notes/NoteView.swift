@@ -19,6 +19,7 @@ struct NoteView: View {
     @State private var sharing = false
     @FocusState private var naming: Bool
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
 
     init(ref: NoteRef) {
         self.ref = ref
@@ -126,6 +127,15 @@ struct NoteView: View {
         let store = NotesStore.shared
         return Menu {
             Button(n.pinned ? "Открепить" : "Закрепить", systemImage: n.pinned ? "pin.slash" : "pin") { store.pin(n.id) }
+            let books = NotebookStore.shared.notebooks
+            if !books.isEmpty {
+                Menu("Блокнот", systemImage: "book.closed") {
+                    ForEach(books) { b in
+                        Toggle(b.name, isOn: Binding(get: { NotebookStore.shared[b.id]?.notes?.contains { $0.note == n.id } == true },
+                                                     set: { if $0 { NotebookStore.shared.put(note: n.id, into: b.id) } else { NotebookStore.shared.take(note: n.id, from: b.id) } }))
+                    }
+                }
+            }
             if n.isLocked {
                 Button("Снять защиту…", systemImage: "lock.open") { confirmReveal = true }
             } else {
@@ -148,6 +158,14 @@ struct NoteView: View {
 
     private func follow(_ target: String) {
         if let id = NotesStore.shared.resolve(target) { if id != ref.id { next = NoteRef(id: id) } } else { missing = target }
+    }
+
+    private func open(_ link: MarkdownSyntax.Link) {
+        switch link {
+        case .note(let s): follow(NoteMarks.links("[[\(s)]]").first?.target ?? s)
+        // Nothing but pages and letters: the text may have come from elsewhere.
+        case .address(let s): if let u = URL(string: s), ["http", "https", "mailto"].contains(u.scheme?.lowercased()) { openURL(u) }
+        }
     }
 
     /// Next to this one, unless the link names a folder.
@@ -184,8 +202,11 @@ struct NoteView: View {
                 .autocorrectionDisabled(n.isLocked)
                 .padding(.horizontal, 28)
                 .padding(.vertical, 12)
+                .frame(maxWidth: 680)
+                .frame(maxWidth: .infinity)
             MarkdownEditor(text: t.body, editor: editor, secret: n.isLocked, current: { store.text(n.id)?.body }) { s in store.write(n.id) { $0.body = s } }
         }
+        .focusedSceneValue(\.noteEditor, editor)
         .safeAreaInset(edge: .bottom, spacing: 0) { NoteKeys(editor: editor, note: n.id).background(Theme.paper) }
         .inlineTitle()
         .toolbar {
@@ -197,6 +218,7 @@ struct NoteView: View {
         // The tabs would take the room the keyboard leaves.
         .toolbar(.hidden, for: .tabBar)
         #endif
+        .onAppear { editor.opens = open }
         .task { if t.title.isEmpty { naming = true } else { editor.focus() } }
     }
 }

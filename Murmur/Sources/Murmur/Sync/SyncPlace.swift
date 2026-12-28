@@ -1,9 +1,11 @@
 import CryptoKit
 import Foundation
 
-/// Where the libraries of the user's devices meet: a folder in any cloud, a server of their own, or their Google Drive.
+/// Where the libraries of the user's devices meet: a folder in any cloud, a server of their own, their Google Drive, or their Neon database.
 /// What is decided about each recording is the same for both, see `SyncPlan`.
 protocol SyncPlace: Sendable {
+    /// Not every place is for recordings.
+    var holdsRecordings: Bool { get }
     /// Which library is there; made when there is none. Called first.
     func open() async throws -> UUID
     /// Always called last.
@@ -42,6 +44,7 @@ struct SyncPictures {
 }
 
 extension SyncPlace {
+    var holdsRecordings: Bool { true }
     func twins(_ shelf: String, _ key: String) async -> [SyncShelf.Paper] { [] }
 }
 

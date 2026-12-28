@@ -14,6 +14,8 @@ enum NoteVault {
         var codeSaved = false
         /// Two devices may each have made one before they met: the first of them is used from then on.
         var created: Date?
+        /// Vaults whose notes have moved into this one, under a key of its own. Nothing is sealed for them any more.
+        var replaces: [UUID]?
 
         static func order(_ a: Header, _ b: Header) -> Bool {
             (a.created ?? .distantPast, a.id.uuidString) < (b.created ?? .distantPast, b.id.uuidString)

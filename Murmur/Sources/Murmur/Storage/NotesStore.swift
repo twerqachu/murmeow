@@ -25,6 +25,8 @@ final class NotesStore {
     @ObservationIgnored private var later: Task<Void, Never>?
     /// Being typed in: what comes from other devices waits.
     @ObservationIgnored private(set) var editing: Set<UUID> = []
+    /// Changed since they were last handed out to be sent: what they say now nobody else has seen.
+    @ObservationIgnored private var unseen: Set<UUID> = []
     @ObservationIgnored private var editedPictures: [UUID: Set<UUID>] = [:]
     /// Grows with every locking: an answer to Face ID that comes after it no longer counts.
     @ObservationIgnored private var locks = 0
@@ -46,17 +48,22 @@ final class NotesStore {
     var isOpen: Bool { !keys.isEmpty }
     /// The one new notes go into. Only one whose key is here: what another device or a server says cannot make this one
     /// seal anything under a key it has not got from the user.
-    var vault: NoteVault.Header? { vaults.first { keys[$0.id] != nil } ?? vaults.first }
+    var vault: NoteVault.Header? { current.first { keys[$0.id] != nil } ?? current.first ?? vaults.first }
+    /// Those a newer code has not put out of use.
+    private var current: [NoteVault.Header] { let old = retired; return vaults.filter { !old.contains($0.id) } }
+    private var retired: Set<UUID> { Set(vaults.flatMap { $0.replaces ?? [] }) }
+    /// Other versions of locked notes that wait for the key.
+    var waiting: [Note] { notes.filter { $0.waits == true } }
     /// Locked on another device under a key that is not here.
     var foreign: [Note] { isOpen ? locked.filter { n in n.vault.map { keys[$0] == nil } ?? true } : [] }
     var locked: [Note] { notes.filter(\.isLocked).sorted(by: Self.order) }
-    var plain: [Note] { notes.filter { !$0.isLocked }.sorted(by: Self.order) }
+    var plain: [Note] { notes.filter { !$0.isLocked && $0.waits != true }.sorted(by: Self.order) }
     private static func order(_ a: Note, _ b: Note) -> Bool { a.pinned != b.pinned ? a.pinned : a.modified > b.modified }
 
     subscript(id: UUID) -> Note? { notes.first { $0.id == id } }
 
     /// nil for a locked note while the vault is closed, or when it cannot be opened.
-    func text(_ id: UUID) -> NoteText? { opened[id] ?? self[id]?.text }
+    func text(_ id: UUID) -> NoteText? { opened[id] ?? self[id].flatMap { $0.waits == true ? nil : $0.text } }
 
     func title(_ id: UUID) -> String {
         let t = text(id)?.title.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -88,11 +95,13 @@ final class NotesStore {
         let was = t
         change(&t)
         guard t != was else { return }
-        if notes[i].isLocked { opened[id] = t; dirty.insert(id) } else { notes[i].text = t }
+        if notes[i].isLocked { opened[id] = t; dirty.insert(id) } else { leaveStep(i); notes[i].text = t }
         notes[i].pictures = Self.pictures(t)
         notes[i].modified = .now
         touch()
     }
+
+    private func leaveStep(_ i: Int) { if unseen.insert(notes[i].id).inserted { notes[i].leaveStep() } }
 
     private static func pictures(_ t: NoteText) -> [UUID]? { let p = NoteMarks.pictures(t.body); return p.isEmpty ? nil : p }
 
@@ -124,6 +133,7 @@ final class NotesStore {
         flush()
         release(gone)
         ShareStore.shared.close(note: id)
+        NotebookStore.shared.forget(note: id)
     }
 
     /// Its pictures, which may be of no use any longer.
@@ -142,7 +152,7 @@ final class NotesStore {
     }
 
     /// " Work / Plans/" → "Work/Plans".
-    static func path(_ s: String) -> String {
+    nonisolated static func path(_ s: String) -> String {
         s.split(separator: "/").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: "/")
     }
 
@@ -299,8 +309,9 @@ final class NotesStore {
         let turn = locks
         let asked = try await safe.ask(loc("Открыть закрытые заметки"))
         var found: [UUID: SymmetricKey] = [:]
-        for v in vaults { if let d = try await safe.read(v.id, asked) { found[v.id] = SymmetricKey(data: d) } }
-        guard !found.isEmpty else { throw NoteVault.Failure.needsCode }
+        for v in retired.union(vaults.map(\.id)) { if let d = try await safe.read(v, asked) { found[v] = SymmetricKey(data: d) } }
+        // An old key alone is not enough: the code was changed so that it would not be.
+        guard current.contains(where: { found[$0.id] != nil }) else { throw NoteVault.Failure.needsCode }
         guard turn == locks else { throw NoteVault.Failure.cancelled }
         unseal(found)
     }
@@ -308,11 +319,15 @@ final class NotesStore {
     /// On a new device, or after the passcode was switched off: that takes the key out of the Keychain.
     func recover(_ code: String) async throws {
         let turn = locks
-        guard let (id, k) = vaults.lazy.filter({ self.keys[$0.id] == nil }).compactMap({ v in (try? NoteVault.unwrap(v, code: code)).map { (v.id, $0) } }).first else { throw NoteVault.Failure.wrongCode }
-        _ = try await safe.ask(loc("Открыть закрытые заметки"))
+        guard let (id, k) = current.lazy.filter({ self.keys[$0.id] == nil }).compactMap({ v in (try? NoteVault.unwrap(v, code: code)).map { (v.id, $0) } }).first else { throw NoteVault.Failure.wrongCode }
+        let asked = try await safe.ask(loc("Открыть закрытые заметки"))
+        var found = [id: k]
+        // What was locked here before the code was changed moves over.
+        for v in retired { if let d = try await safe.read(v, asked) { found[v] = SymmetricKey(data: d) } }
         guard turn == locks else { throw NoteVault.Failure.cancelled }
         try safe.save(k.withUnsafeBytes { Data($0) }, for: id)
-        unseal([id: k])
+        unseal(found)
+        if found.count > 1 { resealCopies() }
     }
 
     private func unseal(_ found: [UUID: SymmetricKey]) {
@@ -329,6 +344,9 @@ final class NotesStore {
     /// move into the first.
     private func settle() {
         guard let vault, keys[vault.id] != nil else { return }
+        for n in waiting {
+            if let o = n.origin, opened[o]?.body == n.text?.body { release(remove(n.id)); touch() } else { try? hide(n.id) }
+        }
         for n in notes {
             guard n.isLocked, let t = opened[n.id] else { continue }
             if let o = n.origin, o != n.id, opened[o] == t {
@@ -339,14 +357,48 @@ final class NotesStore {
         }
     }
 
-    /// The old code stops working.
+    /// The old code stops working, and with it the old key: a new code around the same key would leave the notes open to
+    /// whoever has the old one and a copy of its header. Other devices need the new code too.
     func newCode() throws -> String {
-        guard let v = vault, let key = keys[v.id], let i = vaults.firstIndex(where: { $0.id == v.id }) else { throw NoteVault.Failure.needsCode }
-        let code = NoteVault.newCode()
-        vaults[i].wrapped = try NoteVault.wrap(key, code: code, vault: v.id)
-        vaults[i].codeSaved = false
-        guard save() else { vaults[i] = v; throw NoteVault.Failure.notSaved }
+        guard let v = vault, keys[v.id] != nil else { throw NoteVault.Failure.needsCode }
+        flush()
+        let key = SymmetricKey(size: .bits256), id = UUID(), code = NoteVault.newCode(), was = (notes, vaults, dirty)
+        let header = NoteVault.Header(id: id, wrapped: try NoteVault.wrap(key, code: code, vault: id), created: .now,
+                                      replaces: retired.union(vaults.map(\.id).filter { keys[$0] != nil }).sorted { $0.uuidString < $1.uuidString })
+        var moved = notes
+        for i in moved.indices where moved[i].isLocked {
+            guard let t = opened[moved[i].id] else { continue }
+            moved[i].leaveStep()
+            moved[i].sealed = try NoteVault.seal(t, note: moved[i].origin ?? moved[i].id, vault: id, key: key)
+            moved[i].vault = id
+        }
+        try safe.save(key.withUnsafeBytes { Data($0) }, for: id)
+        (notes, dirty) = (moved, [])
+        vaults.append(header)
+        vaults.sort(by: NoteVault.Header.order)
+        keys[id] = key
+        guard save() else { (notes, vaults, dirty) = was; keys[id] = nil; throw NoteVault.Failure.notSaved }
+        resealCopies()
         return code
+    }
+
+    /// The daily copies move under the present key as well, or they would ask for a code that is no longer kept.
+    private func resealCopies() {
+        guard let vault, let key = keys[vault.id] else { return }
+        try? copies { f in
+            var changed = false
+            for i in f.notes.indices {
+                guard let s = f.notes[i].sealed, let v = f.notes[i].vault ?? f.vault?.id, v != vault.id, let old = keys[v] else { continue }
+                let n = f.notes[i].origin ?? f.notes[i].id
+                guard let t = try? NoteVault.open(s, note: n, vault: v, key: old), let new = try? NoteVault.seal(t, note: n, vault: vault.id, key: key) else { continue }
+                (f.notes[i].sealed, f.notes[i].vault) = (new, vault.id)
+                changed = true
+            }
+            guard changed || (f.vaults ?? f.vault.map { [$0] } ?? []).contains(where: { retired.contains($0.id) }) else { return false }
+            let used = Set(f.notes.compactMap(\.vault)), left = (f.vaults ?? f.vault.map { [$0] } ?? []).filter { used.contains($0.id) && $0.id != vault.id }
+            (f.vaults, f.vault) = (left + [vault], nil)
+            return true
+        }
     }
 
     func codeIsSaved() {
@@ -381,6 +433,8 @@ final class NotesStore {
         notes[i].vault = vault.id
         notes[i].origin = nil
         notes[i].text = nil
+        notes[i].waits = nil
+        notes[i].steps = nil
         notes[i].folder = ""
         notes[i].pictures = Self.pictures(t)
         notes[i].modified = .now
@@ -405,7 +459,7 @@ final class NotesStore {
         t.body = NoteMarks.swap(t.body, names)
         t.pictureKeys = nil
         notes[i].text = t
-        (notes[i].sealed, notes[i].vault, notes[i].origin) = (nil, nil, nil)
+        (notes[i].sealed, notes[i].vault, notes[i].origin, notes[i].steps) = (nil, nil, nil, nil)
         notes[i].pictures = Self.pictures(t)
         notes[i].modified = .now
         opened[id] = nil
@@ -416,12 +470,20 @@ final class NotesStore {
     }
 
     private func scrub(_ sealed: Note) throws {
+        try copies { f in
+            guard let i = f.notes.firstIndex(where: { $0.id == sealed.id && $0.text != nil }) else { return false }
+            f.notes[i] = sealed
+            // It needs its header there, and the others keep theirs.
+            f.vaults = vaults + (f.vaults ?? []).filter { v in !vaults.contains { $0.id == v.id } }
+            return true
+        }
+    }
+
+    /// Goes through the daily copies and writes those that `change` has changed.
+    private func copies(_ change: (inout File) -> Bool) throws {
         for day in Backups.days(in: root.appending(path: Backups.folder)) {
             let url = day.appending(path: file.url.lastPathComponent)
-            guard let d = try? Data(contentsOf: url), var f = try? JSONDecoder().decode(File.self, from: d), let i = f.notes.firstIndex(where: { $0.id == sealed.id && $0.text != nil }) else { continue }
-            f.notes[i] = sealed
-            // Notes sealed there under the same key need its header, and an older code may be in it.
-            f.vaults = vaults
+            guard let d = try? Data(contentsOf: url), var f = try? JSONDecoder().decode(File.self, from: d), change(&f) else { continue }
             try JSONEncoder().encode(f).write(to: url, options: .atomic)
         }
     }
@@ -430,17 +492,21 @@ final class NotesStore {
 
     var shelves: [SyncShelf] {
         [SyncShelf(AppModel.lockShelf, health: { self.file.health },
-                   all: { Dictionary(self.vaults.map { ($0.id.uuidString, $0) }) { a, _ in a } },
+                   all: { Dictionary(self.current.map { ($0.id.uuidString, $0) }) { a, _ in a } },
                    merge: { NoteVault.Header.merged($0, $1, $2, mineIsLater: $3) },
                    put: { _, h in if let h { self.adopt(h) } },
                    changed: { self.keep() }),
          SyncShelf(AppModel.noteShelf, health: { self.file.health },
-                   all: { self.flush(); return Dictionary(self.notes.map { ($0.id.uuidString, $0) }) { a, _ in a } },
-                   one: { k in UUID(uuidString: k).flatMap { self[$0] } },
+                   all: { self.flush(); self.unseen = []; return Dictionary(self.notes.filter { $0.waits != true }.map { ($0.id.uuidString, $0) }) { a, _ in a } },
+                   one: { k in UUID(uuidString: k).flatMap { self[$0] }.flatMap { $0.waits == true ? nil : $0 } },
                    busy: { k in UUID(uuidString: k).map { self.editing.contains($0) || self.dirty.contains($0) } ?? false },
                    merge: { base, mine, theirs, later in
                        let r = Self.merged(base, mine, theirs, mineIsLater: later)
-                       if let c = r.other, self[c.id] == nil { self.notes.append(c); self.read(c); self.touch() }
+                       if let c = r.other, self[c.id] == nil, c.waits != true || !self.waiting.contains(where: { $0.origin == c.origin && $0.text == c.text }) {
+                           self.notes.append(c); self.read(c); self.touch()
+                           // With the vault open there is nothing to wait for.
+                           if c.waits == true { try? self.hide(c.id) }
+                       }
                        return r.note
                    },
                    put: { k, n in if let id = UUID(uuidString: k) { self.adopt(n, id) } },
@@ -448,7 +514,10 @@ final class NotesStore {
     }
 
     var syncPictures: SyncPictures {
-        SyncPictures(needed: { Set(self.notes.flatMap { $0.pictures ?? [] }) }, file: { self.file(picture: $0) }, changed: { self.arrivals += 1 })
+        SyncPictures(needed: {
+            // What waits for the key is not sent, but it cannot be sealed before its pictures are here.
+            Set(self.notes.flatMap { n in (n.pictures ?? []).filter { n.waits != true || !FileManager.default.fileExists(atPath: self.file(picture: $0).path) } })
+        }, file: { self.file(picture: $0) }, changed: { self.arrivals += 1; self.settle() })
     }
 
     /// What has come is written at once, or an older text here would pass for the later one.
@@ -461,19 +530,22 @@ final class NotesStore {
     }
 
     private func adopt(_ n: Note?, _ id: UUID) {
-        let had = Set(self[id]?.pictures ?? [])
+        let had = Set(self[id]?.pictures ?? []), wasOpen = self[id]?.text != nil
         if let n {
             guard n.id == id else { return }
             if let i = notes.firstIndex(where: { $0.id == id }) { notes[i] = n } else { notes.append(n) }
             opened[id] = nil
+            unseen.remove(id)
             read(n)
+            // Locked elsewhere: the daily copies here hold its words too.
+            if n.isLocked, wasOpen { try? scrub(n) }
         } else { _ = remove(id) }
         unsaved = true
         release(had)
     }
 
     /// Nobody's words are lost: where both sides have changed the text, the later one stays and the other becomes a note
-    /// of its own. A lock wins over changes made to the open text.
+    /// of its own. A lock wins over changes made to the open text, and what becomes of them is locked too.
     static func merged(_ base: Note?, _ mine: Note, _ theirs: Note, mineIsLater later: Bool) -> (note: Note, other: Note?) {
         struct Words: Equatable { var text: NoteText?, sealed: Data? }
         func words(_ n: Note) -> Words { Words(text: n.text, sealed: n.sealed) }
@@ -483,11 +555,18 @@ final class NotesStore {
         out.modified = max(mine.modified, theirs.modified)
         out.pinned = Merge.value(base?.pinned, mine.pinned, theirs.pinned, mineIsLater: later)
         out.folder = Merge.value(base?.folder, mine.folder, theirs.folder, mineIsLater: later)
-        let b = base.map(words), m = words(mine), t = words(theirs)
-        if m == t || t == b {} else if m == b { take(theirs, into: &out) } else {
+        let m = words(mine), t = words(theirs)
+        // One of them was made from the other, whatever this place has seen of it. Both, where a text was taken back: the later one counts.
+        let newer = theirs.steps?.contains(mine.step) == true, older = mine.steps?.contains(theirs.step) == true
+        let b = m == t || mine.isLocked != theirs.isLocked || !(newer || older) ? base.map(words) : newer && !(older && later) ? m : t
+        // Settled alike on every device.
+        func rank(_ n: Note) -> String { String(format: "%03d", n.steps?.count ?? 0) + (n.steps ?? []).joined() }
+        if out.isLocked == theirs.isLocked, m == t { out.steps = max(rank(mine), rank(theirs)) == rank(mine) ? mine.steps : theirs.steps }
+        if m == t || t == b {} else if m == b { take(theirs, into: &out); out.steps = theirs.steps } else {
             let mineWins = mine.isLocked == theirs.isLocked ? later : mine.isLocked
             let winner = mineWins ? mine : theirs, loser = mineWins ? theirs : mine
             take(winner, into: &out)
+            out.steps = mine.isLocked == theirs.isLocked ? Note.steps(loser.steps, (winner.steps ?? []) + [loser.step, winner.step]) : winner.steps
             if let w = winner.text, let l = loser.text {
                 out.text?.title = Merge.value(base?.text?.title, mine.text!.title, theirs.text!.title, mineIsLater: later)
                 if l.body == w.body || l.body == base?.text?.body {}
@@ -496,15 +575,21 @@ final class NotesStore {
                 else if l.body.hasPrefix(w.body) { out.text?.body = l.body; out.pictures = loser.pictures }
                 else if w.body.hasPrefix(l.body) {}
                 else { other = loser; other?.text?.title = loc("\(l.title) (другая версия)") }
-            } else if loser.isLocked || loser.text?.body.isEmpty == false { other = loser }
+            } else if loser.isLocked { other = loser } else if let l = loser.text, !l.body.isEmpty, l != base?.text {
+                other = loser
+                other?.text?.title = loc("\(l.title) (другая версия)")
+                other?.waits = true
+                other?.folder = ""
+            }
         }
         if out.isLocked { out.folder = "" }
         if var o = other {
-            // The same on every device and at every try.
+            // The same on every device and at every try. Not where the words are to be locked: they could be guessed from it.
             let mark = (loserData(o) + Data(mine.id.uuidString.utf8)), h = Array(SHA256.hash(data: mark))
-            o.id = UUID(uuid: (h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], h[8], h[9], h[10], h[11], h[12], h[13], h[14], h[15]))
+            o.id = o.waits == true ? UUID() : UUID(uuid: (h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], h[8], h[9], h[10], h[11], h[12], h[13], h[14], h[15]))
             o.pinned = false
-            if o.isLocked { o.origin = o.origin ?? mine.id }
+            o.steps = nil
+            if o.isLocked || o.waits == true { o.origin = o.origin ?? mine.id }
             other = o
         }
         return (out, other)
@@ -530,17 +615,22 @@ final class NotesStore {
 
     @discardableResult
     private func save(told: Bool = true) -> Bool {
-        if let vault, let key = keys[vault.id] {
-            for id in dirty {
-                guard let i = notes.firstIndex(where: { $0.id == id }), let t = opened[id], let s = try? NoteVault.seal(t, note: notes[i].origin ?? id, vault: vault.id, key: key) else { continue }
-                notes[i].sealed = s
-                notes[i].vault = vault.id
-                dirty.remove(id)
-            }
+        for id in dirty {
+            guard let i = notes.firstIndex(where: { $0.id == id }), let t = opened[id] else { continue }
+            // Where the code was changed on another device the old key is the only one here: better that than nothing.
+            guard let v = [vault?.id, notes[i].vault].compactMap(\.self).first(where: { keys[$0] != nil }), let key = keys[v],
+                  let s = try? NoteVault.seal(t, note: notes[i].origin ?? id, vault: v, key: key) else { continue }
+            leaveStep(i)
+            notes[i].sealed = s
+            notes[i].vault = v
+            dirty.remove(id)
         }
+        let old = retired, gone = vaults.filter { v in old.contains(v.id) && !notes.contains { $0.vault == v.id } }
+        vaults.removeAll { v in gone.contains { $0.id == v.id } }
         let done = file.save(File(notes: notes, vaults: vaults))
         unsaved = !done
         if failed == done { failed = !done }
+        for v in gone { sync.deleted(AppModel.lockShelf, v.id.uuidString) }
         if done, told { sync.touched() }
         return done
     }

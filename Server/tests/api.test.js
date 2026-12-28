@@ -215,3 +215,25 @@ test("pictures of notes come and go", async () => {
   await call("DELETE", `picture?id=${id}`);
   assert.equal((await call("GET", `picture?id=${id}`)).status, 404);
 });
+
+test("somebody who has not signed in cannot send much", async () => {
+  const much = "a".repeat(200_000), bomb = zlib.deflateRawSync("a".repeat(5_000_000));
+  for (const p of ["login", `open?id=${crypto.randomUUID()}`]) {
+    assert.equal((await fetch(base + p, { method: "POST", body: JSON.stringify({ key: much, proof: much }) })).status, 413, p);
+    // Without saying how much it will be.
+    const sent = await fetch(base + p, { method: "POST", duplex: "half", body: new Blob([much]).stream() }).then((r) => r.status, () => 413);
+    assert.equal(sent, 413, p);
+    assert.equal((await fetch(base + p, { method: "POST", body: bomb, headers: { "X-Packed": "deflate" } })).status, bomb.length > 4096 ? 413 : 400, p);
+    assert.equal((await fetch(base + p, { method: "POST", body: zlib.deflateRawSync("a".repeat(100_000)), headers: { "X-Packed": "deflate" } })).status, 400, p);
+    assert.equal((await fetch(base + p, { method: "POST", body: "null" })).status, p === "login" ? 401 : 404, p);
+  }
+  assert.equal((await fetch(base + "login", { method: "POST", body: JSON.stringify({ key: KEY }) })).status, 200);
+});
+
+test("a notebook names its notes", async () => {
+  const id = crypto.randomUUID(), note = crypto.randomUUID().toUpperCase();
+  const paper = { version: 1, modified: 1, value: b64({ id, name: "Trip", entries: [], notes: [{ note, added: 1 }] }) };
+  assert.equal((await call("PUT", `paper?shelf=Notebooks&key=${id}`, paper, { "X-Seen": "0" })).status, 200);
+  const { notebooks } = await (await call("GET", "shelves")).json();
+  assert.deepEqual(notebooks.find((n) => n.id === id).notes, [note.toLowerCase()]);
+});

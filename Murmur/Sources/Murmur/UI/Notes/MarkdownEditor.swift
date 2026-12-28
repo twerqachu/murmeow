@@ -15,6 +15,8 @@ final class NoteEditor {
     @ObservationIgnored fileprivate(set) var isApplying = false
     /// A picture that was pasted or dropped into the text.
     @ObservationIgnored var takesPicture: ((Data) -> Void)?
+    /// A link was clicked with Command.
+    @ObservationIgnored var opens: ((MarkdownSyntax.Link) -> Void)?
     var ask: NoteEdit.Ask?
 
     var now: NoteEdit? { view.map(Self.state) }
@@ -65,9 +67,14 @@ struct MarkdownEditor {
         init(parent: MarkdownEditor) { self.parent = parent }
 
         #if os(macOS)
+        /// Locked notes are shown as they are: a password is no Markdown.
+        fileprivate lazy var painter: MarkdownPainter? = parent.secret ? nil : MarkdownPainter()
+
         /// The text view does not always tell of what was undone, and it would be lost.
         @objc fileprivate func undone(_ n: Notification) {
-            if let v = parent.editor.view, v.undoManager === n.object as? UndoManager, parent.current() != v.string { changed(v) }
+            guard let v = parent.editor.view, v.undoManager === n.object as? UndoManager else { return }
+            painter?.paint(v)
+            if parent.current() != v.string { changed(v) }
         }
         #endif
 
@@ -79,9 +86,17 @@ struct MarkdownEditor {
         /// Whether the text view goes on by itself.
         fileprivate func types(_ s: String, _ range: NSRange, _ v: NoteTextView) -> Bool {
             let now = NoteEdit(NoteEditor.state(v).text, range)
-            guard s == "\n", let e = (parent.secret ? now.nextField() : nil) ?? now.returned() else { return true }
+            guard s == "\n", !isCode(range.location), let e = (parent.secret ? now.nextField() : nil) ?? now.returned() else { return true }
             parent.editor.apply(e)
             return false
+        }
+
+        private func isCode(_ i: Int) -> Bool {
+            #if os(macOS)
+            painter?.isCode(at: i) ?? false
+            #else
+            false
+            #endif
         }
 
         fileprivate func look(_ v: NoteTextView) {
@@ -167,8 +182,36 @@ extension NoteEditor {
     private func changed(_ v: NSTextView) { (v.delegate as? MarkdownEditor.Coordinator)?.changed(v) }
 }
 
-private final class PictureTextView: NSTextView {
+private final class MarkdownTextView: NSTextView {
     var takesPicture: ((Data) -> Void)?
+    weak var editor: NoteEditor?
+    private static let column: CGFloat = 680
+
+    /// Long lines are hard to read: in a wide window the text keeps to the column the title and the page keep to.
+    override func setFrameSize(_ size: NSSize) {
+        let side = max(28, (size.width - Self.column) / 2 + 28)
+        if textContainerInset.width != side { textContainerInset = NSSize(width: side, height: 8) }
+        super.setFrameSize(size)
+    }
+
+    override func mouseDown(with e: NSEvent) {
+        if e.clickCount == 1, let i = character(at: e) {
+            let keys = e.modifierFlags.intersection([.command, .shift, .option, .control])
+            if keys == .command, let l = MarkdownSyntax.link(in: string, at: i) { editor?.opens?(l); return }
+            if keys.isEmpty, let editor, let done = editor.now?.ticked(at: i) { editor.apply(done); return }
+        }
+        super.mouseDown(with: e)
+    }
+
+    /// Right under the pointer; nil over empty space.
+    private func character(at e: NSEvent) -> Int? {
+        guard let layoutManager, let textContainer, !string.isEmpty else { return nil }
+        var p = convert(e.locationInWindow, from: nil)
+        p.x -= textContainerOrigin.x
+        p.y -= textContainerOrigin.y
+        let g = layoutManager.glyphIndex(for: p, in: textContainer)
+        return layoutManager.boundingRect(forGlyphRange: NSRange(location: g, length: 1), in: textContainer).contains(p) ? layoutManager.characterIndexForGlyph(at: g) : nil
+    }
 
     private func picture(_ p: NSPasteboard) -> Data? {
         guard p.string(forType: .string) == nil || p.canReadObject(forClasses: [NSURL.self], options: [.urlReadingContentsConformToTypes: ["public.image"]]) else { return nil }
@@ -191,7 +234,9 @@ private final class PictureTextView: NSTextView {
 
 extension MarkdownEditor: NSViewRepresentable {
     func makeNSView(context: Context) -> NSScrollView {
-        let v = PictureTextView(frame: .zero)
+        let v = MarkdownTextView(usingTextLayoutManager: false)
+        v.editor = editor
+        v.textStorage?.delegate = context.coordinator.painter
         v.takesPicture = { [weak editor] in editor?.takesPicture?($0) }
         v.string = text
         v.delegate = context.coordinator
@@ -201,7 +246,6 @@ extension MarkdownEditor: NSViewRepresentable {
         v.drawsBackground = false
         v.font = .monospacedSystemFont(ofSize: 14, weight: .regular)
         v.textColor = .labelColor
-        v.textContainerInset = NSSize(width: 28, height: 8)
         v.textContainer?.lineFragmentPadding = 0
         v.isVerticallyResizable = true
         v.autoresizingMask = .width
@@ -220,6 +264,7 @@ extension MarkdownEditor: NSViewRepresentable {
             v.inlinePredictionType = .no
             v.writingToolsBehavior = .none
         }
+        if let p = context.coordinator.painter { v.typingAttributes = MarkdownStyle.base; p.paint(v) }
         let s = NSScrollView()
         s.drawsBackground = false
         s.hasVerticalScroller = true
@@ -236,11 +281,24 @@ extension MarkdownEditor: NSViewRepresentable {
         context.coordinator.parent = self
         guard let v = s.documentView as? NSTextView, v.window?.firstResponder !== v, !editor.isApplying, let now = current(), v.string != now else { return }
         v.string = now
+        context.coordinator.painter?.paint(v)
     }
 }
 
 extension MarkdownEditor.Coordinator: NSTextViewDelegate {
-    func textDidChange(_ n: Notification) { if let v = n.object as? NSTextView, !parent.editor.isApplying { changed(v) } }
+    func textDidChange(_ n: Notification) {
+        guard let v = n.object as? NSTextView else { return }
+        painter?.paint(v)
+        if !parent.editor.isApplying { changed(v) }
+    }
+
+    func textView(_ v: NSTextView, doCommandBy s: Selector) -> Bool {
+        let back = s == #selector(NSResponder.insertBacktab(_:))
+        guard !v.hasMarkedText(), back || s == #selector(NSResponder.insertTab(_:)), let e = parent.editor.now?.indented(outward: back) else { return false }
+        parent.editor.apply(e)
+        return true
+    }
+
     func textViewDidChangeSelection(_ n: Notification) { if let v = n.object as? NSTextView { look(v) } }
     func textView(_ v: NSTextView, shouldChangeTextIn range: NSRange, replacementString s: String?) -> Bool { parent.editor.isApplying || types(s ?? "", range, v) }
 }

@@ -4,6 +4,7 @@ import SwiftUI
 struct AskInvitation: View {
     /// What is typed into the search already.
     var query: String
+    var notebook: UUID?
     @State private var open = false
 
     var body: some View {
@@ -11,19 +12,21 @@ struct AskInvitation: View {
         Button { open = true } label: {
             HStack(spacing: 14) {
                 PixelCat().frame(width: 34)
-                Text(words.isEmpty ? loc("Спросить обо всех записях") : loc("Спросить: «\(words)»")).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
+                Text(notebook != nil ? loc("Спросить этот блокнот") : words.isEmpty ? loc("Спросить обо всех записях") : loc("Спросить: «\(words)»")).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
             }
             .glassCard(padding: 14)
         }
         .buttonStyle(.plain)
-        .sheet(isPresented: $open) { AskView(question: words) }
+        .sheet(isPresented: $open) { AskView(question: words, notebook: notebook) }
     }
 }
 
 struct AskView: View {
     @State var question: String
+    /// Only what lies in this notebook.
+    var notebook: UUID?
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var answer: LibraryAsker.Answer?
@@ -48,13 +51,13 @@ struct AskView: View {
                     .overlay { Theme.card.strokeBorder(Theme.outline, lineWidth: Theme.stroke) }
 
                     if work != nil {
-                        ShimmerText(text: app.processing.isPromptWaiting ? loc("Закончу с записью и отвечу") : loc("Читаю записи"))
+                        ShimmerText(text: app.processing.isPromptWaiting ? loc("Закончу с записью и отвечу") : notebook == nil ? loc("Читаю записи") : loc("Читаю блокнот"))
                     } else if let error {
                         ErrorCard(message: error, retry: ask)
                     } else if let answer {
                         result(answer)
                     } else {
-                        Text("Отвечаю только тем, что есть в записях, и показываю откуда.").font(.footnote).foregroundStyle(.secondary)
+                        Text(notebook == nil ? "Отвечаю только тем, что есть в записях, и показываю откуда." : "Отвечаю только тем, что есть в этом блокноте, и показываю откуда. Закрытые заметки не читаю.").font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 .padding(24)
@@ -62,13 +65,13 @@ struct AskView: View {
                 .frame(maxWidth: .infinity)
             }
             .background(Theme.paper.ignoresSafeArea())
-            .navigationTitle("Спросить")
+            .navigationTitle(notebook.flatMap { NotebookStore.shared[$0]?.name } ?? loc("Спросить"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
             .navigationDestination(for: UUID.self) { id in
-                if let r = app.recording(id) { RecordingDetailView(recording: r) } else { CatNotice("Запись удалена") }
+                if let r = app.recording(id) { RecordingDetailView(recording: r) } else if NotesStore.shared[id] != nil { NoteView(ref: NoteRef(id: id)) } else { CatNotice("Запись удалена") }
             }
         }
         .onAppear { if trimmed.isEmpty { focused = true } else { ask() } }
@@ -83,7 +86,7 @@ struct AskView: View {
         if let text = a.text {
             Text(text).font(.reading).lineSpacing(3).textSelection(.enabled)
         } else {
-            Text(a.sources.isEmpty ? "В записях об этом ничего нет." : "Прямого ответа в записях нет. Вот что похоже:").font(.headline)
+            Text(a.sources.isEmpty ? (notebook == nil ? "В записях об этом ничего нет." : "В этом блокноте об этом ничего нет.") : (notebook == nil ? "Прямого ответа в записях нет. Вот что похоже:" : "Прямого ответа здесь нет. Вот что похоже:")).font(.headline)
         }
         ForEach(a.sources) { s in
             HStack(alignment: .top, spacing: 12) {
@@ -113,7 +116,12 @@ struct AskView: View {
         let q = trimmed
         (answer, error) = (nil, nil)
         work = Task {
-            do { answer = try await app.ask(q) } catch is CancellationError {} catch { self.error = error.localizedDescription }
+            do {
+                if let notebook {
+                    // Deleted meanwhile, it has nothing to say.
+                    if let n = NotebookStore.shared[notebook] { answer = try await app.ask(q, in: n) } else { answer = .init(text: nil, sources: []) }
+                } else { answer = try await app.ask(q) }
+            } catch is CancellationError {} catch { self.error = error.localizedDescription }
             work = nil
         }
     }

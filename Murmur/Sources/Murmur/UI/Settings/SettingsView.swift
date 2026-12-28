@@ -178,6 +178,7 @@ struct SettingsView: View {
                 Text(FolderSync.shared.folderName.map { loc("Синхронизация с папкой «\($0)»") } 
                     ?? FolderSync.server.account.map { loc("Синхронизация с сервером \($0.address.host() ?? "")") }
                     ?? FolderSync.drive.driveOwner.map { loc("Синхронизация с Google Диском, \($0)") }
+                    ?? FolderSync.neon.base.map { loc("Синхронизация с базой Neon, \($0.name)") }
                     ?? loc("Общая папка или свой сервер для iPhone, iPad и Mac, копии библиотеки, файлы, которые не прочитались."))
             }
 

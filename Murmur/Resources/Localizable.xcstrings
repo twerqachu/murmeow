@@ -18,6 +18,144 @@
         }
       }
     },
+    "%lld заметок": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld note"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld notes"
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld заметка"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld заметки"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld заметок"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld заметок"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "База": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Database"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Database"
+          }
+        }
+      }
+    },
+    "База Neon": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neon database"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neon database"
+          }
+        }
+      }
+    },
+    "База Neon сейчас не отвечает. Попробую позже": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Neon database is not answering right now. Will try again later"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Neon database is not answering right now. Will try again later"
+          }
+        }
+      }
+    },
+    "База не приняла имя или пароль": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The database did not accept the name or password"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The database did not accept the name or password"
+          }
+        }
+      }
+    },
+    "База ответила ошибкой: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The database answered with an error: %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The database answered with an error: %@"
+          }
+        }
+      }
+    },
     "Без доступа к своим файлам на Диске синхронизация не работает. Войдите ещё раз и разрешите его": {
       "extractionState": "manual",
       "localizations": {
@@ -52,6 +190,278 @@
         }
       }
     },
+    "Блокнот": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notebook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Блокнот"
+          }
+        }
+      }
+    },
+    "В базе Neon кончилось место": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Neon database is out of space"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Neon database is out of space"
+          }
+        }
+      }
+    },
+    "В этом блокноте об этом ничего нет.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is nothing about this in the notebook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В этом блокноте об этом ничего нет."
+          }
+        }
+      }
+    },
+    "Выбрать заметки…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose notes…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать заметки…"
+          }
+        }
+      }
+    },
+    "Дела из заметок": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To-dos from notes"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дела из заметок"
+          }
+        }
+      }
+    },
+    "Заголовок 1": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heading 1"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heading 1"
+          }
+        }
+      }
+    },
+    "Заголовок 2": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heading 2"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heading 2"
+          }
+        }
+      }
+    },
+    "Заголовок 3": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heading 3"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heading 3"
+          }
+        }
+      }
+    },
+    "Закрытые заметки меняли на двух устройствах. Откройте их, чтобы зашифровать вторую версию.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A locked note was changed on two devices. Open the locked notes to encrypt the second version."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрытые заметки меняли на двух устройствах. Откройте их, чтобы зашифровать вторую версию."
+          }
+        }
+      }
+    },
+    "Закрытых: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locked: %lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрытых: %lld"
+          }
+        }
+      }
+    },
+    "Заметки блокнота": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes in this notebook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заметки блокнота"
+          }
+        }
+      }
+    },
+    "Заметки получат новый ключ, и старый код их больше не откроет. На других устройствах понадобится новый код. Копии, снятые с заметок раньше, старый код по-прежнему открывает.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your notes get a new key, and the old code will no longer open them. Your other devices will need the new code. Copies of the notes made earlier can still be opened with the old code."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заметки получат новый ключ, и старый код их больше не откроет. На других устройствах понадобится новый код. Копии, снятые с заметок раньше, старый код по-прежнему открывает."
+          }
+        }
+      }
+    },
+    "Заметки, блокноты и напоминания хранятся прямо в вашей базе Postgres, без сервера. Если в ней живёт Pumice, его документы станут заметками, а открытые заметки — документами Pumice: правка с любой стороны видна на другой. Закрытые заметки уходят только зашифрованными, а то, что зашифровал Pumice, Murmeow не трогает. Записи со звуком туда не попадают. Строка подключения лежит в Связке ключей этого устройства.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes, notebooks and reminders are kept right in your Postgres database, with no server. If Pumice lives in it, its documents become notes and open notes become Pumice documents: an edit on either side shows on the other. Locked notes leave this device only encrypted, and Murmeow does not touch what Pumice has encrypted. Recordings do not go there. The connection string is kept in this device's Keychain."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes, notebooks and reminders are kept right in your Postgres database, with no server. If Pumice lives in it, its documents become notes and open notes become Pumice documents: an edit on either side shows on the other. Locked notes leave this device only encrypted, and Murmeow does not touch what Pumice has encrypted. Recordings do not go there. The connection string is kept in this device's Keychain."
+          }
+        }
+      }
+    },
+    "Заметок пока нет": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No notes yet"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заметок пока нет"
+          }
+        }
+      }
+    },
+    "Записи останутся в «Записях», заметки в «Заметках».": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recordings stay in Recordings, the notes in Notes."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записи останутся в «Записях», заметки в «Заметках»."
+          }
+        }
+      }
+    },
+    "Зачеркнуть": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strikethrough"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strikethrough"
+          }
+        }
+      }
+    },
     "На Google Диске закончилось место": {
       "extractionState": "manual",
       "localizations": {
@@ -82,6 +492,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "Google ответил ошибкой %lld"
+          }
+        }
+      }
+    },
+    "На этом устройстве нет ключа от закрытых заметок. Код восстановления показывался там, где вы их включили или меняли код; новый можно сделать в настройках того устройства.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This device has no key for your locked notes. The recovery code was shown where you turned them on or changed the code; you can make a new one in that device’s settings."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На этом устройстве нет ключа от закрытых заметок. Код восстановления показывался там, где вы их включили или меняли код; новый можно сделать в настройках того устройства."
+          }
+        }
+      }
+    },
+    "Нужна строка подключения Neon: postgresql://…neon.tech/…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Neon connection string is needed: postgresql://…neon.tech/…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Neon connection string is needed: postgresql://…neon.tech/…"
+          }
+        }
+      }
+    },
+    "Отвечаю только тем, что есть в этом блокноте, и показываю откуда. Закрытые заметки не читаю.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I answer only with what is in this notebook, and show where it comes from. I don’t read locked notes."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отвечаю только тем, что есть в этом блокноте, и показываю откуда. Закрытые заметки не читаю."
+          }
+        }
+      }
+    },
+    "Прямого ответа здесь нет. Вот что похоже:": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no direct answer here. This comes close:"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прямого ответа здесь нет. Вот что похоже:"
+          }
+        }
+      }
+    },
+    "Синхронизация с базой Neon, %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syncing with the Neon database, %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syncing with the Neon database, %@"
           }
         }
       }
@@ -133,6 +628,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "Google Диск"
+          }
+        }
+      }
+    },
+    "Не подключена": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not connected"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не подключена"
+          }
+        }
+      }
+    },
+    "Подключена": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключена"
+          }
+        }
+      }
+    },
+    "Подключена · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected · %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключена · %@"
+          }
+        }
+      }
+    },
+    "Состояние": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Status"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Состояние"
           }
         }
       }
@@ -273,6 +836,23 @@
         }
       }
     },
+    "Синхронизирую с базой Neon": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syncing with the Neon database"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syncing with the Neon database"
+          }
+        }
+      }
+    },
     "Синхронизирую с сервером": {
       "extractionState": "manual",
       "localizations": {
@@ -405,6 +985,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Запись изменилась на другом устройстве. Попробую ещё раз"
+          }
+        }
+      }
+    },
+    "Спросить этот блокнот": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask this notebook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спросить этот блокнот"
+          }
+        }
+      }
+    },
+    "Строка подключения": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection string"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection string"
           }
         }
       }
@@ -4864,23 +5478,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Записи"
-          }
-        }
-      }
-    },
-    "Записи останутся в «Записях».": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The recordings will stay in Recordings."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Записи останутся в «Записях»."
           }
         }
       }
@@ -13151,6 +13748,23 @@
         }
       }
     },
+    "Формат": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Format"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Format"
+          }
+        }
+      }
+    },
     "Фриланс": {
       "extractionState": "manual",
       "localizations": {
@@ -13409,6 +14023,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Через час"
+          }
+        }
+      }
+    },
+    "Читаю блокнот": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading the notebook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Читаю блокнот"
           }
         }
       }
@@ -16970,23 +17601,6 @@
         }
       }
     },
-    "Старый код перестанет подходить.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The old code will stop working."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Старый код перестанет подходить."
-          }
-        }
-      }
-    },
     "Закрытые заметки": {
       "extractionState": "manual",
       "localizations": {
@@ -18717,23 +19331,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "На этом Mac нет Secure Enclave: ключ негде хранить"
-          }
-        }
-      }
-    },
-    "На этом устройстве нет ключа от закрытых заметок. Код восстановления показывался там, где вы их включили; новый можно сделать в настройках того устройства.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This device has no key to the locked notes. The recovery code was shown where you turned them on; you can make a new one in the settings of that device."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "На этом устройстве нет ключа от закрытых заметок. Код восстановления показывался там, где вы их включили; новый можно сделать в настройках того устройства."
           }
         }
       }

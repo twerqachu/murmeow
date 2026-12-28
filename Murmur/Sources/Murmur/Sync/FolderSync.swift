@@ -3,11 +3,13 @@ import Observation
 import SwiftData
 #if os(iOS)
 import UIKit
+#else
+import AppKit
 #endif
 
 /// Keeps the library and a folder of the user's choice the same. In iCloud Drive or any other cloud the folder is on
 /// all their devices, so the libraries become one. The same is done with a server of the user's own and
-/// with their Google Drive, see `server`, `drive` and `SyncPlace`.
+/// with their Google Drive and their Neon database, see `server`, `drive`, `neon` and `SyncPlace`.
 ///
 ///     Murmeow/library.json
 ///     Murmeow/Recordings/2026-12-25 14-03 <uuid>/{audio.m4a, note.md, picture.png, recording.json}
@@ -22,23 +24,26 @@ final class FolderSync {
     /// With the folder.
     static let shared: FolderSync = {
         let s = FolderSync(root: FileStore.root)
-        s.partners = [server, drive]
+        s.partners = [server, drive, neon]
         return s
     }()
     /// With the user's own server.
     static let server = FolderSync(root: FileStore.root, .server)
     /// With the user's Google Drive.
     static let drive = FolderSync(root: FileStore.root, .drive)
-    static let all = [shared, server, drive]
+    /// With the user's Neon database, for notes and what else is small.
+    static let neon = FolderSync(root: FileStore.root, .neon)
+    static let all = [shared, server, drive, neon]
 
     enum Kind {
-        case folder, server, drive
+        case folder, server, drive, neon
         /// The file with what was agreed on, and the setting about "About you".
         var names: (file: String, profile: String) {
             switch self {
             case .folder: ("sync-state.json", "sync.profile")
             case .server: ("sync-server.json", "sync.server.profile")
             case .drive: ("sync-drive.json", "sync.drive.profile")
+            case .neon: ("sync-neon.json", "sync.neon.profile")
             }
         }
     }
@@ -63,6 +68,7 @@ final class FolderSync {
     private(set) var account: ServerPlace.Account?
     /// Whose Google Drive.
     private(set) var driveOwner: String?
+    private(set) var base: NeonPlace.Account?
     @ObservationIgnored private var keys: GoogleKeys?
     /// Deleted on another device, but so many that the user is asked first.
     private(set) var heldDeletions = 0
@@ -88,7 +94,7 @@ final class FolderSync {
     private let profileKey: String
     private let isDrive: Bool
     var takesProfile: Bool { didSet { UserDefaults.standard.set(takesProfile, forKey: profileKey) } }
-    private static let key = "sync.folder", serverKey = "sync.server", secret = "sync_server_key", driveKey = "sync.drive", driveSecret = "google_drive_key"
+    private static let key = "sync.folder", serverKey = "sync.server", secret = "sync_server_key", driveKey = "sync.drive", driveSecret = "google_drive_key", neonSecret = "neon_connection"
 
     init(root: URL, _ kind: Kind = .folder) {
         self.root = root
@@ -101,6 +107,7 @@ final class FolderSync {
         switch kind {
         case .folder: folderName = Self.bookmarked()?.lastPathComponent
         case .server: account = Self.savedAccount()
+        case .neon: base = Self.mayRead ? Keychain.read(Self.neonSecret).flatMap { try? NeonPlace.Account($0) } : nil
         case .drive:
             if Self.mayRead, let c = GoogleAccount.clientID, let k = Keychain.read(Self.driveSecret), let who = UserDefaults.standard.string(forKey: Self.driveKey) {
                 (driveOwner, keys) = (who, GoogleKeys(client: c, refresh: k))
@@ -108,11 +115,12 @@ final class FolderSync {
         }
     }
 
-    var isOn: Bool { folderName != nil || account != nil || driveOwner != nil || folder != nil || place != nil }
+    var isOn: Bool { folderName != nil || account != nil || driveOwner != nil || base != nil || folder != nil || place != nil }
 
     private func makePlace() throws -> any SyncPlace {
         if let place { return place() }
         if let account { return ServerPlace(account, root: root) }
+        if let base { return NeonPlace(base) }
         if let d = drivePlace() { return d }
         guard let url = folder?() ?? Self.bookmarked() else { throw FolderPlace.Failure.noFolder }
         return FolderPlace(url)
@@ -140,10 +148,24 @@ final class FolderSync {
             guard let r = try? await ServerPlace.revision(account) else { return nil }
             return ("\(r)" != mark, "\(r)")
         }
+        if let base {
+            guard let r = try? await NeonPlace.revision(base) else { return nil }
+            return (r != mark, r)
+        }
         guard let d = drivePlace() else { return nil }
         let n = try? await d.changes(since: mark)
         await d.end()
         return n
+    }
+
+    // MARK: Neon
+
+    /// Asks the database first. The whole line holds the password and lies only in the Keychain.
+    func connect(neon pasted: String) async throws {
+        let a = try NeonPlace.Account(pasted)
+        _ = try await NeonPlace.revision(a)
+        Keychain.save(a.connection, for: Self.neonSecret)
+        (base, error) = (a, nil)
     }
 
     // MARK: The server
@@ -213,6 +235,9 @@ final class FolderSync {
             UserDefaults.standard.removeObject(forKey: Self.driveKey)
             Keychain.save("", for: Self.driveSecret)
             (driveOwner, keys) = (nil, nil)
+        } else if base != nil {
+            Keychain.save("", for: Self.neonSecret)
+            base = nil
         } else {
             UserDefaults.standard.removeObject(forKey: Self.key)
             folderName = nil
@@ -263,7 +288,7 @@ final class FolderSync {
         guard isOn || partners.contains(where: \.isOn), onTouch != nil else { return }
         touch?.cancel()
         touch = Task {
-            try? await Task.sleep(for: .seconds(8))
+            try? await Task.sleep(for: .seconds(5))
             if !Task.isCancelled { onTouch?() }
         }
     }
@@ -328,6 +353,15 @@ final class FolderSync {
         let library = try await place.open()
         if state.library != library { state = State(library: library) }
 
+        if place.holdsRecordings { guard try await recordings(place, context, busy, allowDeletions, remove) else { return } }
+        // A picture goes before the note that shows it, and comes after it.
+        let lying = await send(place)
+        for s in shelves { await pass(place, s) }
+        if let lying { await fetch(place, lying) }
+    }
+
+    /// false while the user is being asked: what goes with those recordings waits as well.
+    private func recordings(_ place: any SyncPlace, _ context: ModelContext, _ busy: (UUID) -> Bool, _ allowDeletions: Bool, _ remove: (Recording) -> Void) async throws -> Bool {
         let there = try await place.look()
         let mine = try context.fetch(FetchDescriptor<Recording>())
         let here = Dictionary(mine.map { ($0.id, $0) }) { a, _ in a }
@@ -389,12 +423,7 @@ final class FolderSync {
             for r in doomed where !busy(r.id) { let id = r.id; remove(r); forget(id) }
         }
         try context.save()
-        // While the user is being asked, what goes with those recordings waits as well.
-        guard heldDeletions == 0 else { return }
-        // A picture goes before the note that shows it, and comes after it.
-        let lying = await send(place)
-        for s in shelves { await pass(place, s) }
-        if let lying { await fetch(place, lying) }
+        return heldDeletions == 0
     }
 
     /// Which pictures are there; nil when nobody needs to know.
@@ -454,8 +483,8 @@ final class FolderSync {
 
         var changed = false
         for key in Set(here.keys).union(there).union(buried) {
-            guard !shelf.busy(key) else { continue }
-            let n = prefix + key, mine = here[key], agreed = known[n] ?? .init(), base = agreed.base
+            // What the user is at right now goes out, or a new note would not leave before it is finished. Nothing comes in, see `put`.
+            let busy = shelf.busy(key), n = prefix + key, mine = here[key], agreed = known[n] ?? .init(), base = agreed.base
             do {
                 var paper: SyncShelf.Paper?
                 if there.contains(key) {
@@ -467,6 +496,7 @@ final class FolderSync {
                 if let v = paper?.value { guard let own = shelf.read(v) else { continue }; theirs = own }
                 let twins = await place.twins(shelf.name, key)
                 if !twins.isEmpty {
+                    if busy { continue }
                     // Written at the same moment: what is in any of them stays.
                     guard twins.allSatisfy({ $0.version == 1 }) else { continue }
                     for v in twins.compactMap(\.value) {
@@ -499,7 +529,7 @@ final class FolderSync {
                         if mine == theirs { agree(mine); continue }
                         if agreed.isBase(mine) { if put(theirs) { agree(theirs) }; continue }
                         if agreed.isBase(theirs) { try await upload(mine, at); agree(mine); continue }
-                        guard let one = shelf.merge(base, mine, theirs, at > paper!.modified) else { continue }
+                        guard !busy, let one = shelf.merge(base, mine, theirs, at > paper!.modified) else { continue }
                         if one != mine { guard put(one) else { continue } }
                         if one != theirs { try await upload(one, .now) }
                         agree(one)
@@ -566,19 +596,41 @@ extension AppModel {
         guard libraryError == nil, s.isOn else { return }
         s.shelves = shelves(profile: s.takesProfile)
         s.pictures = NotesStore.shared.syncPictures
+        #if os(iOS)
+        // Often the user has just left: iOS gives half a minute to finish.
+        var pause = UIBackgroundTaskIdentifier.invalid
+        func finish() { UIApplication.shared.endBackgroundTask(pause); pause = .invalid }
+        pause = UIApplication.shared.beginBackgroundTask { finish() }
+        #endif
         Task {
+            #if os(iOS)
+            defer { finish() }
+            #endif
             await s.run(context, busy: { [processing] in processing.stage(for: $0) != nil }, allowDeletions: allowDeletions) { [weak self] in self?.delete($0) }
         }
+    }
+
+    /// Murmeow can be seen, and the user is at the device.
+    private static var isWatched: Bool {
+        #if os(iOS)
+        UIApplication.shared.applicationState == .active
+        #else
+        NSApp.occlusionState.contains(.visible) && CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) < 600
+        #endif
     }
 
     /// What was changed in the browser or on another device arrives while Murmeow is open.
     func watchPlaces() {
         Task { [weak self] in
-            var known: [ObjectIdentifier: String] = [:]
+            var known: [ObjectIdentifier: String] = [:], turn = 0
             while true {
-                try? await Task.sleep(for: .seconds(60))
+                try? await Task.sleep(for: .seconds(20))
                 guard let self else { return }
-                for s in [FolderSync.server, .drive] where s.isOn && !s.isRunning {
+                turn += 1
+                // Neon counts the time its database is awake, and lets it sleep after five quiet minutes: it is asked
+                // often only while someone may be looking.
+                let due = (turn % 3 == 0 ? [FolderSync.server, .drive] : []) + (Self.isWatched || turn % 30 == 0 ? [FolderSync.neon] : [])
+                for s in due where s.isOn && !s.isRunning {
                     guard let n = await s.news(since: known[ObjectIdentifier(s)]) else { continue }
                     known[ObjectIdentifier(s)] = n.mark
                     if n.changed { self.sync(s) }

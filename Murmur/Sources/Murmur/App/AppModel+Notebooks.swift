@@ -27,6 +27,26 @@ extension AppModel {
         reminders.look(in: rec)
     }
 
+    /// What a notebook can be asked about: its recordings and its open notes. Locked ones never.
+    func askable(in n: Notebook) -> [LibraryAsker.Doc] {
+        let inside = Set(n.entries.map(\.recording)), pages = Set(n.notes?.map(\.note) ?? [])
+        return askable().filter { inside.contains($0.id) } + Self.askable(notes: pages)
+    }
+
+    static func askable(notes pages: Set<UUID>) -> [LibraryAsker.Doc] {
+        NotesStore.shared.plain.filter { pages.contains($0.id) }.map { note in
+            LibraryAsker.Doc(id: note.id, title: NotesStore.shared.title(note.id), date: note.modified, tldr: NoteMarks.snippet(note.text?.body ?? ""),
+                             lines: (note.text?.body ?? "").components(separatedBy: "\n").filter { $0.contains(where: \.isLetter) }.map { .init(start: nil, text: $0) })
+        }
+    }
+
+    func ask(_ question: String, in n: Notebook) async throws -> LibraryAsker.Answer {
+        // "О чём этот блокнот?" is a question about everything in it.
+        let question = question.replacing(/(?:эт\p{L}+ )?блокнот\p{L}*/.ignoresCase(), with: "эти записи").replacing(/(?:this |the )?notebook/.ignoresCase(), with: "the recordings")
+        let docs = askable(in: n)
+        return try await processing.prompt { try await LibraryAsker.ask(question, in: docs, engine: $0) }
+    }
+
     func put(_ rec: Recording, into id: UUID) {
         guard let n = NotebookStore.shared[id] else { return }
         withAnimation(Theme.motion) { NotebookStore.shared.put(rec.id, into: id) }

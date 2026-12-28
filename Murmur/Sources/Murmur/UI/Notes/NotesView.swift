@@ -51,6 +51,20 @@ private struct NoteShelf: View {
                         #endif
                     }
                 }
+                if isRoot {
+                    NavigationLink { NeonView() } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: FolderSync.neon.error == nil ? "cylinder.split.1x2" : "exclamationmark.triangle").frame(width: 22)
+                            Text("База Neon")
+                            Spacer()
+                            Text(NeonView.status).foregroundStyle(.secondary).lineLimit(1)
+                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                        }
+                        .font(.subheadline)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(RowButtonStyle())
+                }
                 if store.failed { Text("Не удалось сохранить заметки").font(.subheadline.weight(.medium)) }
                 if isRoot, !store.notes.isEmpty { search }
                 if narrowed { rows(store.find(query, tag: tag), empty: true) } else { content(store) }
@@ -185,6 +199,9 @@ private struct NoteShelf: View {
                     }
                     .buttonStyle(.bordered)
                     .disabled(door.isBusy)
+                }
+                if !store.isOpen, !store.waiting.isEmpty {
+                    Text("Закрытые заметки меняли на двух устройствах. Откройте их, чтобы зашифровать вторую версию.").font(.subheadline.weight(.medium)).padding(.top, 14)
                 }
                 if store.isOpen {
                     if store.vault?.codeSaved == false {

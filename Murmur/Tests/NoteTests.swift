@@ -311,6 +311,131 @@ final class NoteSyncTests: XCTestCase {
         XCTAssertEqual(FakeDrive.kind("note picture").count, 0)
     }
 
+    /// Against `/sql` over a scratch Postgres with Pumice's tables: TEST_RUNNER_MURMEOW_NEON=http://localhost:8198/sql
+    private func neon() throws -> NeonPlace.Account {
+        guard let u = ProcessInfo.processInfo.environment["MURMEOW_NEON"].flatMap(URL.init(string:)) else { throw XCTSkip("no database") }
+        return .init(connection: "postgresql://user:scratch@localhost/test", endpoint: u)
+    }
+
+    func testNeon() async throws {
+        let n = try neon()
+        try await travels(try Device { _ in NeonPlace(n) }, try Device { _ in NeonPlace(n) })
+        let wrong = try Device { _ in NeonPlace(.init(connection: "postgresql://user:wrong@localhost/test", endpoint: n.endpoint)) }
+        await wrong.sync.run()
+        XCTAssertEqual(wrong.sync.sync.error, NeonPlace.Failure.key.errorDescription)
+    }
+
+    func testPumicesDocumentsAreNotes() async throws {
+        let n = try neon(), mark = UUID().uuidString.lowercased()
+        func sql(_ q: String, _ p: String?...) async throws -> NeonPlace.Rows { var x = NeonPlace.Query(q); x.params = p; return try await NeonPlace.run(.shared, n, [x])[0] }
+        func doc(_ id: String) async throws -> String? { try await sql("SELECT content FROM public.documents WHERE id = $1", id).first?[0] }
+        func edit(_ id: String, _ text: String) async throws { _ = try await sql("UPDATE public.documents SET content = $2, updated_at = now() WHERE id = $1", id, text) }
+        func make(_ id: String, _ text: String, _ mode: String = "private_plain") async throws { _ = try await sql("INSERT INTO public.documents (id, content, share_mode, is_public) VALUES ($1, $2, $3, $3 = 'public')", id, text, mode) }
+        let png = try Self.drawing(), dir = "T \(mark)"
+        _ = try await sql("INSERT INTO public.images (id, mime, data) VALUES ($1, 'image/png', decode($2, 'base64'))", "\(mark)_a.png", png.base64EncodedString())
+        try await make("\(dir)/Plan.md", "one\n\n![](/api/img?id=\(mark)_a.png)")
+        try await make("\(dir)/open.md", "for all", "public")
+        try await make("\(dir)/sealed.md", "pumice:enc:v1:xyz", "private")
+        try await make("\(dir)/draw.excalidraw", "{}")
+        let a = try Device { _ in NeonPlace(n) }, b = try Device { _ in NeonPlace(n) }
+        func find(_ d: Device, _ title: String) -> Note? { d.store.notes.first { $0.folder == dir && d.store.title($0.id) == title } }
+        _ = try await a.store.setUp()
+        await a.run(); await b.run()
+        XCTAssertEqual(a.store.notes.filter { $0.folder == dir }.map { a.store.title($0.id) }.sorted(), ["Plan", "open"])
+        let plan = try XCTUnwrap(find(a, "Plan")).id, open = try XCTUnwrap(find(a, "open")).id
+        XCTAssertEqual(find(b, "Plan")?.id, plan)
+        let p = try XCTUnwrap(a.store[plan]?.pictures?.first)
+        XCTAssertTrue(NoteImage.isJPEG(try XCTUnwrap(a.store.source(p, in: plan).load())))
+        // Nothing left to say.
+        let still = try await NeonPlace.revision(n)
+        await a.run(); await b.run()
+        let after = try await NeonPlace.revision(n)
+        XCTAssertEqual(still, after)
+
+        // Edited here: the document follows, its picture keeps the name, and its history has the old words.
+        a.store.write(plan) { $0.body = $0.body.replacingOccurrences(of: "one", with: "two") }
+        a.store.write(open) { $0.title = "Another name"; $0.body = "for all, still" }
+        await a.run()
+        let two = try await doc("\(dir)/Plan.md"), past = try await sql("SELECT content FROM public.document_versions WHERE doc_id = $1", "\(dir)/Plan.md")
+        XCTAssertEqual(two, "two\n\n![](/api/img?id=\(mark)_a.png)")
+        XCTAssertEqual(past.count, 1)
+        let shared = try await doc("\(dir)/open.md")
+        XCTAssertEqual(shared, "for all, still", "its address must go on working")
+        // Edited there.
+        try await edit("\(dir)/Plan.md", "three")
+        await b.run(); await a.run()
+        XCTAssertEqual([a.store.text(plan)?.body, b.store.text(plan)?.body], ["three", "three"])
+        // Both at once: nobody's words are lost.
+        a.store.write(plan) { $0.body = "mine" }
+        try await edit("\(dir)/Plan.md", "theirs")
+        await a.run(); await a.run(); await b.run()
+        let both = try await sql("SELECT content FROM public.documents WHERE id LIKE $1", "\(dir)/Plan%").map { $0[0] ?? "" }.sorted()
+        XCTAssertEqual(both, ["mine", "theirs"])
+        XCTAssertEqual(b.store.notes.filter { $0.folder == dir }.count, 3)
+        // Renamed on either side.
+        a.store.write(plan) { $0.title = "Trip/2026" }
+        await a.run()
+        let kept = try await sql("SELECT d.id FROM public.documents d JOIN murmeow.documents m ON m.doc = d.id WHERE m.note = $1::uuid", plan.uuidString)
+        XCTAssertEqual(kept.first?[0], "\(dir)/Trip-2026.md")
+        _ = try await sql("UPDATE public.documents SET id = $2 WHERE id = $1", "\(dir)/Trip-2026.md", "\(dir)/deep/Trip.md")
+        await a.run()
+        XCTAssertEqual(a.store.title(plan), "Trip"); XCTAssertEqual(a.store[plan]?.folder, "\(dir)/deep")
+
+        // Made here: only what is open.
+        let new = a.store.create(NoteText(title: "New", body: "x"), folder: dir), twin = a.store.create(NoteText(title: "New", body: "y"), folder: dir)
+        let image = try jpeg(), q = try a.store.add(picture: image, to: new)
+        a.store.write(new) { $0.body += "\n" + NoteMarks.mark(q) }
+        _ = try a.store.createLocked(NoteText(title: "Secret \(mark)", body: "zzz"))
+        await a.run()
+        let news = try await sql("SELECT id FROM public.documents WHERE id LIKE $1 ORDER BY id", "\(dir)/New%").map { $0[0] ?? "" }
+        XCTAssertEqual(news, ["\(dir)/New 2.md", "\(dir)/New.md"])
+        let shown = try await sql("SELECT mime FROM public.images WHERE id = $1", "murmeow_\(q.uuidString.lowercased()).jpg")
+        XCTAssertEqual(shown.first?[0], "image/jpeg")
+        let secret = try await sql("SELECT 1 FROM public.documents WHERE id LIKE $1 OR content LIKE '%zzz%'", "%Secret \(mark)%")
+        XCTAssertTrue(secret.isEmpty)
+        // While it is still being typed, under a name that changes.
+        let typed = a.store.create(folder: dir)
+        a.store.startEditing(typed)
+        a.store.write(typed) { $0.title = "Ty" }
+        await a.run()
+        a.store.write(typed) { $0 = NoteText(title: "Typed", body: "t") }
+        await a.run()
+        let half = try await doc("\(dir)/Ty.md"), whole = try await doc("\(dir)/Typed.md")
+        XCTAssertNil(half); XCTAssertEqual(whole, "t")
+        a.store.endEditing(typed)
+        // Locked: neither the document nor its history stays.
+        a.store.write(new) { $0.body += " y" }
+        await a.run()
+        try a.store.hide(new)
+        await a.run()
+        let name = try await sql("SELECT id FROM public.documents WHERE content LIKE 'x%' AND id LIKE $1", "\(dir)/%"), trace = try await sql("SELECT 1 FROM public.document_versions WHERE doc_id LIKE $1", "\(dir)/New%")
+        XCTAssertTrue(name.isEmpty); XCTAssertTrue(trace.isEmpty)
+
+        // Deleted on either side. What Pumice has sealed was never touched.
+        a.store.delete(twin)
+        _ = try await sql("DELETE FROM public.documents WHERE id = $1", "\(dir)/deep/Trip.md")
+        await a.run(); await b.run()
+        XCTAssertNil(a.store[plan]); XCTAssertNil(b.store[plan]); XCTAssertNil(b.store[twin])
+        // An emptied table empties nothing here.
+        for i in 0..<7 { a.store.create(NoteText(title: "many \(i)", body: "\(i)"), folder: dir) }
+        await a.run()
+        let before = a.store.notes.count, sealed = try await doc("\(dir)/sealed.md")
+        XCTAssertEqual(sealed, "pumice:enc:v1:xyz")
+        _ = try await sql("DELETE FROM public.documents WHERE id LIKE $1", "\(dir)/%")
+        await a.run()
+        XCTAssertEqual(a.store.notes.count, before)
+    }
+
+    func testNeonsAddress() throws {
+        let a = try NeonPlace.Account("DATABASE_URL=\"postgresql://me:pw@ep-x-1-pooler.eu-central-1.aws.neon.tech/neondb?sslmode=require\"")
+        XCTAssertEqual(a.endpoint.absoluteString, "https://api.eu-central-1.aws.neon.tech/sql")
+        XCTAssertEqual([a.name, a.connection], ["neondb", "postgresql://me:pw@ep-x-1-pooler.eu-central-1.aws.neon.tech/neondb?sslmode=require"])
+        // Nobody else gets the password.
+        for s in ["", "https://neon.tech", "postgres://me:pw@db.example.com/x", "postgres://me:pw@x.y.neon.tech.evil.com/x", "postgres://me@ep.eu.aws.neon.tech/x", "postgres://me:pw@ep.eu.aws.neon.tech"] { XCTAssertThrowsError(try NeonPlace.Account(s), s) }
+        XCTAssertLessThanOrEqual(NeonPlace.name(String(repeating: "ё", count: 200), "a/../b", ".md").utf16.count, 128)
+        XCTAssertEqual(NeonPlace.name("", " Work / Plans ", ".md"), "Work/Plans/Untitled.md")
+    }
+
     func testTheUsersServer() async throws {
         let e = ProcessInfo.processInfo.environment
         guard let address = e["MURMEOW_SERVER"], let key = e["MURMEOW_KEY"] else { throw XCTSkip("no server") }
@@ -373,6 +498,93 @@ final class NoteSyncTests: XCTestCase {
         XCTAssertEqual(a.store.notes.count, 3)
     }
 
+    /// A locks a note while B, which has no key, goes on writing it.
+    func testALockAndAnEditLeaveNothingOpen() async throws {
+        let f = try folder(), a = try Device(f), b = try Device(f), image = try jpeg()
+        let code = try await a.store.setUp()
+        let id = a.store.create(NoteText(title: "Card", body: "4111"), folder: "Bank")
+        await a.run(); await b.run()
+        let day = b.sync.root.appending(path: "Backups/2026-12-26")
+        b.store.flush()
+        try FileManager.default.createDirectory(at: day, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: b.sync.root.appending(path: "notes.json"), to: day.appending(path: "notes.json"))
+        try a.store.hide(id)
+        let p = try b.store.add(picture: image, to: id)
+        b.store.write(id) { $0.body = "4111 pin 9876\n" + NoteMarks.mark(p) }
+        await a.run(); await b.run(); await b.run(); await a.run()
+        XCTAssertFalse(words(f).contains("9876")); XCTAssertFalse(words(f).contains("4111"))
+        XCTAssertFalse(words(day).contains("4111"))
+        XCTAssertEqual(b.store.waiting.count, 1)
+        XCTAssertEqual(b.store.plain.count, 0); XCTAssertTrue(b.store.find("9876").isEmpty)
+        XCTAssertNil(b.store.text(b.store.waiting[0].id))
+        XCTAssertEqual(a.store.notes.count, 1)
+        try await b.store.recover(code)
+        XCTAssertEqual(b.store.waiting.count, 0)
+        XCTAssertFalse(words(b.sync.root).contains("9876"))
+        await b.run(); await a.run()
+        XCTAssertFalse(words(f).contains("9876"))
+        XCTAssertEqual(a.store.locked.count, 2)
+        XCTAssertEqual(a.titles, ["Card", loc("\("Card") (другая версия)")])
+        let other = try XCTUnwrap(a.store.locked.first { $0.id != id })
+        XCTAssertEqual(a.store.source(try XCTUnwrap(other.pictures?.first), in: other.id).load(), image)
+        // The other way round: the edit is there first, and the one who locks merges with the vault open.
+        let two = a.store.create(NoteText(title: "Door", body: "1"))
+        await a.run(); await b.run()
+        b.store.write(two) { $0.body = "code 5544" }
+        await b.run()
+        try a.store.hide(two)
+        await a.run(); await a.run(); await b.run()
+        XCTAssertFalse(words(f).contains("5544")); XCTAssertFalse(words(a.sync.root).contains("5544"))
+        XCTAssertEqual(b.store.locked.count, 4)
+        XCTAssertEqual(b.titles, a.titles)
+    }
+
+    func testANewCodeMakesANewKey() async throws {
+        let f = try folder(), a = try Device(f), b = try Device(f)
+        let first = try await a.store.setUp(), id = try a.store.createLocked(NoteText(title: "x", body: "old words"))
+        let late = try a.store.createLocked(NoteText(title: "y", body: "1"))
+        await a.run(); await b.run()
+        try await b.store.recover(first)
+        let old = a.store.vaults[0], sealed = try XCTUnwrap(a.store[id]?.sealed)
+        a.store.flush()
+        let day = a.sync.root.appending(path: "Backups/2026-12-26")
+        try FileManager.default.createDirectory(at: day, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: a.sync.root.appending(path: "notes.json"), to: day.appending(path: "notes.json"))
+
+        let second = try a.store.newCode()
+        a.store.write(id) { $0.body = "new words" }
+        XCTAssertEqual(a.store.vaults.count, 1)
+        let key = try NoteVault.unwrap(old, code: first)
+        XCTAssertNoThrow(try NoteVault.open(sealed, note: id, vault: old.id, key: key), "what was copied before cannot be taken back")
+        a.store.flush()
+        let now = try XCTUnwrap(a.store[id]?.sealed)
+        XCTAssertThrowsError(try NoteVault.open(now, note: id, vault: old.id, key: key))
+        XCTAssertThrowsError(try NoteVault.unwrap(a.store.vaults[0], code: first))
+        // The daily copy opens with the new key.
+        let copy = try JSONDecoder().decode(NotesStore.File.self, from: Data(contentsOf: day.appending(path: "notes.json")))
+        XCTAssertEqual(copy.vaults?.map(\.id), a.store.vaults.map(\.id))
+        XCTAssertEqual(Set(copy.notes.map(\.vault)), [a.store.vaults[0].id])
+
+        // B is open and has written something under the old key.
+        b.store.write(late) { $0.body = "from b" }
+        await a.run(); await b.run(); await a.run()
+        let header = try Data(contentsOf: f.appending(path: "Murmeow/Note locks/\(old.id.uuidString).json"))
+        XCTAssertNil(try JSONDecoder().decode(SyncShelf.Paper.self, from: header).value, "the old header is gone from there")
+        b.store.lock()
+        await fails(.needsCode) { try await b.store.open() }
+        await fails(.wrongCode) { try await b.store.recover(first) }
+        try await b.store.recover(second)
+        XCTAssertEqual(b.store.text(id)?.body, "new words")
+        await b.run(); await a.run(); await b.run()
+        XCTAssertEqual(a.store.vaults, b.store.vaults)
+        XCTAssertEqual(a.store.vaults.count, 1)
+        XCTAssertTrue(a.store.notes.contains { a.store.text($0.id)?.body == "from b" })
+        a.store.lock()
+        try await a.store.open()
+        XCTAssertEqual(a.store.text(id)?.body, "new words")
+        XCTAssertEqual(a.store.foreign, [])
+    }
+
     func testANoteBeingTypedWaits() async throws {
         let f = try folder(), a = try Device(f), b = try Device(f)
         let id = a.store.create(NoteText(title: "x", body: "1"))
@@ -385,6 +597,75 @@ final class NoteSyncTests: XCTestCase {
         b.store.endEditing(id)
         await b.run()
         XCTAssertEqual(b.store.text(id)?.body, "1 from a")
+    }
+
+    func testANoteBeingTypedGoesOut() async throws {
+        let f = try folder(), a = try Device(f), b = try Device(f)
+        let id = a.store.create()
+        a.store.startEditing(id)
+        a.store.write(id) { $0 = NoteText(title: "New", body: "1") }
+        await a.run(); await b.run()
+        XCTAssertEqual(b.store.text(id)?.body, "1")
+        a.store.write(id) { $0.body = "1 2" }
+        await a.run(); await b.run()
+        XCTAssertEqual(b.store.text(id)?.body, "1 2")
+        // Both at once: it waits for the end, and then nothing is lost and nothing is there twice.
+        b.store.write(id) { $0.body = "b" }
+        await b.run()
+        a.store.write(id) { $0.body = "a" }
+        await a.run(); await a.run()
+        XCTAssertEqual(a.store.text(id)?.body, "a"); XCTAssertEqual(a.store.notes.count, 1)
+        a.store.endEditing(id)
+        await a.run()
+        XCTAssertEqual(Set(a.store.notes.compactMap { $0.text?.body }), ["a", "b"])
+        // The other version is a note of its own from here on, and goes with the next pass.
+        await a.run(); await b.run()
+        XCTAssertEqual(Set(b.store.notes.compactMap { $0.text?.body }), ["a", "b"]); XCTAssertEqual(b.store.notes.count, 2)
+    }
+
+    /// Two places are synced with, and what comes by one of them is behind what came by the other.
+    func testAnOlderTextIsNoRival() async throws {
+        let p = try folder(), q = try folder(), a = try Device(p), b = try Device(p)
+        func second(_ d: Device) -> @MainActor () async -> Void {
+            let s = FolderSync(root: d.sync.root, .server)
+            s.place = { FolderPlace(q) }
+            s.shelves = d.store.shelves
+            return { await s.run(d.sync.context) { _ in }; XCTAssertNil(s.error) }
+        }
+        let a2 = second(a), b2 = second(b)
+        for locked in [false, true] {
+            if locked { _ = try await a.store.setUp(); await a.run(); await b.run() }
+            let n = a.store.notes.count
+            let id = locked ? try a.store.createLocked(NoteText(title: "x", body: "1")) : a.store.create(NoteText(title: "x", body: "1"))
+            func says(_ d: Device) -> Data? { locked ? d.store[id]?.sealed : d.store[id]?.text.map { Data($0.body.utf8) } }
+            await a.run(); await a2(); await b.run(); await b2()
+            a.store.write(id) { $0.body = "second" }
+            await a.run()
+            a.store.write(id) { $0.body = "third" }
+            await a2()
+            await b.run(); await b2()
+            XCTAssertEqual(says(b), says(a)); XCTAssertEqual(b.store.notes.count, n + 1)
+            // The newer one first.
+            a.store.write(id) { $0.body = "4th" }
+            await a.run()
+            a.store.write(id) { $0.body = "5th" }
+            await a2()
+            await b2(); await b.run()
+            XCTAssertEqual(says(b), says(a)); XCTAssertEqual(b.store.notes.count, n + 1)
+            await a.run(); await a2(); await b.run(); await b2(); await a.run(); await a2()
+            XCTAssertEqual(says(b), says(a)); XCTAssertEqual(a.store.notes.count, n + 1)
+            XCTAssertEqual(a.store.text(id)?.body, "5th")
+        }
+        // Really changed on both: both stay.
+        let id = a.store.create(NoteText(title: "y", body: "0"))
+        await a.run(); await b.run()
+        let n = a.store.notes.count
+        a.store.write(id) { $0.body = "from a" }; b.store.write(id) { $0.body = "by b" }
+        await a.run(); await b.run(); await b.run(); await a.run(); await a2(); await b2(); await a2()
+        for d in [a, b] {
+            XCTAssertEqual(d.store.notes.count, n + 1)
+            XCTAssertEqual(Set(d.store.notes.compactMap { $0.text?.body }).intersection(["from a", "by b"]), ["from a", "by b"])
+        }
     }
 
     func testTwoVaultsBecomeOne() async throws {
@@ -468,6 +749,23 @@ private extension CGImage {
     }
 }
 
+@MainActor
+final class NotebookNotesTests: XCTestCase {
+    func testMerging() {
+        let x = UUID(), y = UUID(), z = UUID()
+        var base = Notebook(name: "Trip"); base.notes = [.init(note: x)]
+        var a = base, b = base, before = base
+        a.notes = base.notes! + [.init(note: y)]
+        b.notes = [.init(note: z)]
+        XCTAssertEqual(Set(Notebook.merged(base, a, b, mineIsLater: true).notes!.map(\.note)), [y, z])
+        // From a Murmeow that does not know of notes.
+        before.notes = nil; before.name = "Journey"
+        let m = Notebook.merged(base, a, before, mineIsLater: false)
+        XCTAssertEqual(m.name, "Journey"); XCTAssertEqual(m.notes?.count, 2)
+        XCTAssertNil(try JSONDecoder().decode(Notebook.self, from: Data(#"{"id":"\#(x)","name":"n","isLife":false,"created":1,"entries":[]}"#.utf8)).notes)
+    }
+}
+
 #if os(macOS)
 import SwiftUI
 
@@ -498,6 +796,45 @@ final class MacEditorTests: XCTestCase {
         XCTAssertNotEqual(stored, "- a\n- b [[Plan]]")
         XCTAssertEqual(stored, v.string)
         w.close()
+    }
+
+    func testMarkdownIsShownStyled() async throws {
+        let editor = NoteEditor()
+        var stored = "# Big\n- [ ] **go** ==now==\n\nplain", opened: MarkdownSyntax.Link?
+        editor.opens = { opened = $0 }
+        for secret in [false, true] {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: .titled, backing: .buffered, defer: false)
+            w.isReleasedWhenClosed = false
+            w.contentView = NSHostingView(rootView: MarkdownEditor(text: stored, editor: editor, secret: secret, current: { stored }) { stored = $0 })
+            w.contentView?.layoutSubtreeIfNeeded()
+            let v = try XCTUnwrap(editor.view), text = v.string as NSString
+            func font(_ s: String) -> NSFont { v.textStorage!.attribute(.font, at: text.range(of: s).location, effectiveRange: nil) as! NSFont }
+            XCTAssertEqual(font("Big").pointSize > font("plain").pointSize, !secret)
+            XCTAssertEqual(font("go").fontDescriptor.symbolicTraits.contains(.bold), !secret)
+            if !secret {
+                XCTAssertTrue(w.makeFirstResponder(v))
+                v.setSelectedRange(NSRange(location: text.length, length: 0))
+                editor.run { $0.ticked(at: text.range(of: "[ ]").location + 1) ?? $0 }
+                XCTAssertTrue(stored.contains("- [x] **go**")); XCTAssertEqual(v.selectedRange().location, text.length)
+                // Tab in a list, and what follows an opened block of code.
+                v.setSelectedRange(NSRange(location: text.range(of: "- [").location + 8, length: 0))
+                v.doCommand(by: #selector(NSResponder.insertTab(_:)))
+                XCTAssertTrue(stored.contains("\n  - [x]"))
+                v.doCommand(by: #selector(NSResponder.insertBacktab(_:)))
+                XCTAssertTrue(stored.contains("\n- [x]"))
+                v.setSelectedRange(NSRange(location: 0, length: 0))
+                v.insertText("```\n", replacementRange: NSRange(location: NSNotFound, length: 0))
+                let at = (v.string as NSString).range(of: "plain").location
+                XCTAssertTrue((v.textStorage!.attribute(.font, at: at, effectiveRange: nil) as! NSFont).isFixedPitch)
+                v.undoManager?.undo()
+                try await Task.sleep(for: .milliseconds(50))
+                XCTAssertEqual(stored, v.string)
+            }
+            w.close()
+        }
+        XCTAssertNil(opened)
+        XCTAssertEqual(MarkdownSyntax.link(in: "see [[Work/Plan|the plan]]", at: 8), .note("Work/Plan|the plan"))
+        XCTAssertEqual(MarkdownSyntax.link(in: "[a](https://b.c)", at: 1), .address("https://b.c"))
     }
 
     /// For a look: TEST_RUNNER_MURMEOW_SHOTS=<folder>

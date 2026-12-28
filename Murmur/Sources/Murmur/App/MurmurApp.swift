@@ -125,6 +125,7 @@ struct MurmurApp: App {
                     .keyboardShortcut("i", modifiers: .command)
             }
             RecordingCommands()
+            NoteCommands()
         }
         #endif
     }
@@ -156,6 +157,41 @@ struct RecordingCommands: Commands {
 }
 #endif
 
+#if os(macOS)
+/// The marks of Markdown, for the note that is being written in the front window.
+struct NoteCommands: Commands {
+    @FocusedValue(\.noteEditor) private var editor
+
+    var body: some Commands {
+        CommandMenu("Формат") {
+            Group {
+                item("Жирный", "b") { $0.wrapped("**") }
+                item("Курсив", "i", [.command, .control]) { $0.wrapped("*") }
+                item("Выделить", "h", [.command, .shift]) { $0.wrapped("==") }
+                item("Зачеркнуть", "x", [.command, .shift]) { $0.wrapped("~~") }
+                item("Код", "e") { $0.wrapped("`") }
+                Divider()
+                item("Заголовок 1", "1", [.command, .option]) { $0.heading(1) }
+                item("Заголовок 2", "2", [.command, .option]) { $0.heading(2) }
+                item("Заголовок 3", "3", [.command, .option]) { $0.heading(3) }
+                Divider()
+                item("Дело", "l") { $0.marked("- [ ] ") }
+                item("Список", "8", [.command, .shift]) { $0.marked("- ") }
+                item("Нумерованный", "7", [.command, .shift]) { $0.marked("1. ") }
+                item("Цитата", "9", [.command, .shift]) { $0.marked("> ") }
+                Divider()
+                item("Ссылка на заметку", "k") { $0.inserted("[[") }
+            }
+            .disabled(editor == nil)
+        }
+    }
+
+    private func item(_ name: LocalizedStringKey, _ key: KeyEquivalent, _ keys: EventModifiers = .command, _ change: @escaping (NoteEdit) -> NoteEdit) -> some View {
+        Button(name) { editor?.run(change) }.keyboardShortcut(key, modifiers: keys)
+    }
+}
+#endif
+
 /// Equal while the recording is the same: new closures on every update would otherwise update the page without end.
 struct RecordingActions: Equatable {
     var id: UUID
@@ -170,4 +206,5 @@ struct RecordingActions: Equatable {
 
 extension FocusedValues {
     @Entry var recordingActions: RecordingActions?
+    @Entry var noteEditor: NoteEditor?
 }

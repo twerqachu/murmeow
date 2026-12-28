@@ -66,6 +66,38 @@ struct NoteEdit: Equatable {
         return NoteEdit(text, NSRange(location: next.location + (line as NSString).length, length: 0))
     }
 
+    /// Tab inside a list moves the chosen items under the one above, Shift-Tab back. nil: an ordinary Tab.
+    func indented(outward: Bool) -> NoteEdit? {
+        let all = ns.lineRange(for: range)
+        var lines = ns.substring(with: all).components(separatedBy: "\n")
+        let tail = lines.count > 1 && lines.last == ""
+        if tail { lines.removeLast() }
+        guard lines.contains(where: { $0.prefixMatch(of: /\s*(?:[-*+]|\d{1,9}[.)])\s/) != nil }) else { return nil }
+        // As far as the words of the item above stand from its mark.
+        let step = lines[0].prefixMatch(of: /\s*\d/) != nil ? 3 : 2
+        let done = lines.map { l in
+            if !outward { return l.isEmpty ? l : String(repeating: " ", count: step) + l }
+            return l.hasPrefix("\t") ? String(l.dropFirst()) : String(l.dropFirst(min(step, l.prefix { $0 == " " }.count)))
+        }
+        let text = ns.replacingCharacters(in: all, with: done.joined(separator: "\n") + (tail ? "\n" : ""))
+        let first = (done[0] as NSString).length - (lines[0] as NSString).length, whole = (text as NSString).length - ns.length
+        let start = max(all.location, range.location + first)
+        return NoteEdit(text, NSRange(location: start, length: range.length == 0 ? 0 : max(0, NSMaxRange(range) + whole - start)))
+    }
+
+    /// The box of a to-do under the pointer is ticked or cleared; the cursor stays. nil: there is none.
+    func ticked(at i: Int) -> NoteEdit? {
+        guard i < ns.length else { return nil }
+        let line = ns.lineRange(for: NSRange(location: i, length: 0))
+        guard let m = ns.substring(with: line).prefixMatch(of: /(\s*(?:[-*+]|\d{1,9}[.)])\s+\[)([ xX])\]\s/) else { return nil }
+        let mark = line.location + (String(m.1) as NSString).length
+        guard (mark - 1...mark + 1).contains(i) else { return nil }
+        return NoteEdit(ns.replacingCharacters(in: NSRange(location: mark, length: 1), with: m.2 == " " ? "x" : " "), range)
+    }
+
+    /// A heading of this level, or plain text when it is one already.
+    func heading(_ level: Int) -> NoteEdit { marked(String(repeating: "#", count: level) + " ") }
+
     enum Ask: Equatable { case link(String, NSRange), command(String, NSRange) }
 
     /// "[[pla" asks for a note, "/ta" at the start of a line for a block.

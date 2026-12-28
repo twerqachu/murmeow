@@ -4,6 +4,8 @@ import SwiftUI
 /// Answered items and those rated "not useful" are gone from here but stay in their recording.
 struct OpenItemsSection: View {
     var recordings: [Recording]
+    /// In a notebook they are ticked off, and have a title of their own.
+    var ticks = false
     @State private var showAll = false
     @State private var allPromises = false
     @AppStorage(Prefs.knowsSwipes) private var knowsSwipes = false
@@ -49,7 +51,7 @@ struct OpenItemsSection: View {
             VStack(alignment: .leading, spacing: 0) {
                 SectionTitle(title: loc("Обещания"), symbol: "")
                 ForEach(allPromises ? promises : Array(promises.prefix(3))) { o in
-                    PromiseRow(recording: o.recording, promise: o.promise)
+                    PromiseRow(recording: o.recording, promise: o.promise, ticks: ticks)
                     Rectangle().fill(Theme.line).frame(height: 1)
                 }
                 if promises.count > 3 {
@@ -65,8 +67,9 @@ struct OpenItemsSection: View {
         let open = open
         if !open.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
+                if ticks { SectionTitle(title: loc("Задачи"), symbol: "") }
                 ForEach(showAll ? open : Array(open.prefix(5))) { item in
-                    TaskRow(recording: item.recording, kind: item.kind, text: item.text)
+                    TaskRow(recording: item.recording, kind: item.kind, text: item.text, ticks: ticks)
                     Rectangle().fill(Theme.line).frame(height: 1)
                 }
                 if open.count > 5 {

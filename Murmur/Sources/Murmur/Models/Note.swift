@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 struct NoteText: Codable, Equatable {
@@ -24,6 +25,24 @@ struct Note: Codable, Identifiable, Equatable {
     var origin: UUID?
     /// The pictures in the text. Known for a locked note as well, or a device could not bring them before it is opened.
     var pictures: [UUID]?
+    /// Another version of a note that was locked elsewhere while this one was typed here. Until the vault is open there is no
+    /// key to seal it with: it stays on this device, unseen and unsent.
+    var waits: Bool?
+    /// Prints of what it said before, as far as other devices may have seen it. Where two places are synced with, an older
+    /// text comes by one of them after a newer one came by the other: by this it is known for an older one, not a rival.
+    var steps: [String]?
+
+    /// What it says now.
+    var step: String {
+        let d = sealed ?? Data(((text?.title ?? "") + "\n" + (text?.body ?? "")).utf8)
+        return SHA256.hash(data: d).prefix(8).map { String(format: "%02x", $0) }.joined()
+    }
+    /// To be called before the words are replaced.
+    mutating func leaveStep() { steps = Self.steps(steps, [step]) }
+    static func steps(_ a: [String]?, _ b: [String]?) -> [String]? {
+        guard let b, !b.isEmpty else { return a }
+        return Array(((a ?? []).filter { !b.contains($0) } + b).suffix(100))
+    }
 
     var isLocked: Bool { sealed != nil }
 }
@@ -174,7 +193,7 @@ enum NoteMarks {
         return ""
     }
 
-    private static func plain(_ s: String) -> String {
+    static func plain(_ s: String) -> String {
         s.replacing(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/) { String($0.1) }.replacing(/[*`]|==|~~/, with: "").replacing("\n", with: " ")
     }
 }

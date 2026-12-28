@@ -55,6 +55,16 @@ final class NotebookStore {
 
     func take(_ recording: UUID, from id: UUID) { change(id) { $0.entries.removeAll { $0.recording == recording } } }
 
+    func put(note: UUID, into id: UUID) {
+        change(id) { n in if n.notes?.contains(where: { $0.note == note }) != true { n.notes = (n.notes ?? []) + [.init(note: note)] } }
+    }
+
+    func take(note: UUID, from id: UUID) { change(id) { $0.notes?.removeAll { $0.note == note } } }
+
+    func holding(note: UUID) -> [Notebook] { notebooks.filter { $0.notes?.contains { $0.note == note } == true } }
+
+    func forget(note: UUID) { for n in holding(note: note) { take(note: note, from: n.id) } }
+
     func leaveAlone(_ recording: UUID) {
         alone.insert(recording)
         write()

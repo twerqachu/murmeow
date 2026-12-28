@@ -28,6 +28,8 @@ extension Notebook {
         var n = mine
         n.name = Merge.value(base?.name, mine.name, theirs.name, mineIsLater: later)
         n.isLife = Merge.value(base?.isLife, mine.isLife, theirs.isLife, mineIsLater: later)
+        // An older Murmeow leaves them out: that takes none away.
+        if let m = mine.notes, let t = theirs.notes { n.notes = Merge.list(base?.notes, m, t, by: \.note) { _, m, _ in m } } else { n.notes = mine.notes ?? theirs.notes }
         n.cover = Merge.value(base.map(\.cover), mine.cover, theirs.cover, mineIsLater: later)
         n.entries = Merge.list(base?.entries, mine.entries, theirs.entries, by: \.recording) { b, m, t in
             var e = m
@@ -138,7 +140,7 @@ struct SyncShelf {
 }
 
 extension AppModel {
-    static let notebookShelf = "Notebooks", placeShelf = "No notebook", reminderShelf = "Reminders", noteShelf = "Notes", lockShelf = "Note locks", profileShelf = "About you"
+    nonisolated static let notebookShelf = "Notebooks", placeShelf = "No notebook", reminderShelf = "Reminders", noteShelf = "Notes", lockShelf = "Note locks", profileShelf = "About you"
 
     /// "About you" only when the user has asked for it: the rest is about recordings, this is about them.
     func shelves(profile: Bool) -> [SyncShelf] {

@@ -171,7 +171,7 @@ private struct RecoverSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             Text("Введите код восстановления").font(.title2.weight(.semibold))
-            Text("На этом устройстве нет ключа от закрытых заметок. Код восстановления показывался там, где вы их включили; новый можно сделать в настройках того устройства.").foregroundStyle(.secondary)
+            Text("На этом устройстве нет ключа от закрытых заметок. Код восстановления показывался там, где вы их включили или меняли код; новый можно сделать в настройках того устройства.").foregroundStyle(.secondary)
             TextField("XXXX-XXXX-…", text: $code, axis: .vertical)
                 .fontDesign(.monospaced)
                 #if os(iOS)
@@ -250,7 +250,7 @@ struct VaultSettings: View {
                 Section {
                     Button("Новый код восстановления") { door.open { replacing = true } }
                 } footer: {
-                    Text("Старый код перестанет подходить.")
+                    Text("Заметки получат новый ключ, и старый код их больше не откроет. На других устройствах понадобится новый код. Копии, снятые с заметок раньше, старый код по-прежнему открывает.")
                 }
             }
         }
@@ -262,7 +262,7 @@ struct VaultSettings: View {
         .confirmationDialog("Заменить код восстановления?", isPresented: $replacing, titleVisibility: .visible) {
             Button("Заменить") { door.run { door.code = .init(text: try store.newCode()) } }
         } message: {
-            Text("Старый код перестанет подходить.")
+            Text("Заметки получат новый ключ, и старый код их больше не откроет. На других устройствах понадобится новый код. Копии, снятые с заметок раньше, старый код по-прежнему открывает.")
         }
     }
 }

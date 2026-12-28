@@ -53,6 +53,7 @@ extension AppModel {
         if FolderSync.shared.isRunning { return Activity(kind: .sync, title: loc("Синхронизирую с папкой")) }
         if FolderSync.server.isRunning { return Activity(kind: .sync, title: loc("Синхронизирую с сервером")) }
         if FolderSync.drive.isRunning { return Activity(kind: .sync, title: loc("Синхронизирую с Google Диском")) }
+        if FolderSync.neon.isRunning { return Activity(kind: .sync, title: loc("Синхронизирую с базой Neon")) }
         return stages.isEmpty ? nil : Activity(kind: .load, title: loc("В очереди"))
     }
 }
