@@ -22,21 +22,17 @@ struct RootView: View {
             Tab("Записи", systemImage: "waveform", value: AppTab.library) {
                 LibraryView().withMiniPlayer()
             }
+            Tab("Заметки", systemImage: "note.text", value: AppTab.notes) {
+                NotesView().withMiniPlayer()
+            }
             Tab("Блокноты", systemImage: "books.vertical", value: AppTab.notebooks) {
                 NotebooksView().withMiniPlayer()
             }
             Tab("Поиск", systemImage: "magnifyingglass", value: AppTab.search) {
                 SearchView(query: $searchText).withMiniPlayer()
             }
-            #if os(iOS)
-            // The settings are behind the person at the top of every tab, see `ProfileButton`.
-            Tab("Заметки", systemImage: "note.text", value: AppTab.notes) {
-                NotesView().withMiniPlayer()
-            }
-            #else
-            Tab("Заметки", systemImage: "note.text", value: AppTab.notes) {
-                NotesView().withMiniPlayer()
-            }
+            #if os(macOS)
+            // On the iPhone the settings are behind the person at the top of every tab, see `ProfileButton`.
             Tab("Настройки", systemImage: "gearshape", value: AppTab.settings) {
                 NavigationStack { SettingsView() }.withMiniPlayer()
             }

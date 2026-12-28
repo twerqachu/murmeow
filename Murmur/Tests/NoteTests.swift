@@ -837,6 +837,44 @@ final class MacEditorTests: XCTestCase {
         XCTAssertEqual(MarkdownSyntax.link(in: "[a](https://b.c)", at: 1), .address("https://b.c"))
     }
 
+    func testMarksShowOnlyAtTheCursor() async throws {
+        let editor = NoteEditor()
+        var stored = "# Big\n\n**go** now\n\n| a | b |\n|---|---|\n| long cell | c |\n"
+        editor.offers = { ask in if case .command = ask { [NoteChoice(title: "one", symbol: "1") { _ in }, NoteChoice(title: "two", symbol: "2") { $0.run { $0.answered { $0.inserted("TWO") } } }] } else { [] } }
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 500, height: 400), styleMask: .titled, backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false
+        func show() { w.contentView = NSHostingView(rootView: MarkdownEditor(text: stored, editor: editor, secret: false, current: { stored }) { stored = $0 }); w.contentView?.layoutSubtreeIfNeeded() }
+        show()
+        let v = try XCTUnwrap(editor.view)
+        func isSeen(_ s: String) -> Bool { (v.textStorage!.attribute(.font, at: (v.string as NSString).range(of: s).location, effectiveRange: nil) as! NSFont).pointSize > 1 }
+        XCTAssertFalse(isSeen("# Big")); XCTAssertFalse(isSeen("**go")); XCTAssertFalse(isSeen("|---"))
+        XCTAssertTrue(w.makeFirstResponder(v))
+        v.setSelectedRange((v.string as NSString).range(of: "now"))
+        XCTAssertTrue(isSeen("**go")); XCTAssertFalse(isSeen("# Big"))
+        v.setSelectedRange(NSRange(location: (v.string as NSString).range(of: "long").location, length: 0))
+        XCTAssertTrue(isSeen("|---")); XCTAssertFalse(isSeen("**go"))
+        XCTAssertEqual(stored, v.string)
+        // The list for "/" is worked with the keys.
+        v.setSelectedRange(NSRange(location: 6, length: 0))
+        v.insertText("/", replacementRange: v.selectedRange())
+        try await Task.sleep(for: .milliseconds(60))
+        XCTAssertEqual(editor.choices.count, 2)
+        v.doCommand(by: #selector(NSResponder.moveDown(_:)))
+        v.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        XCTAssertTrue(stored.hasPrefix("# Big\nTWO\n"))
+        w.close()
+        // A change from elsewhere moves the cursor along with its words.
+        XCTAssertEqual(NoteEdit.following(NoteEdit("one two", NSRange(location: 7, length: 0)), "zero one two"), NoteEdit("zero one two", NSRange(location: 12, length: 0)))
+        XCTAssertEqual(NoteEdit.following(NoteEdit("one two", NSRange(location: 1, length: 0)), "one two three"), NoteEdit("one two three", NSRange(location: 1, length: 0)))
+        XCTAssertEqual(NoteBlock.headings("a\n# B\n```\n# c\n```\n## **D**").map(\.title), ["B", "D"])
+    }
+
+    func testPixelPicturesFitTheStrip() {
+        for s in PixelShape.allCases { for p in s.fine { XCTAssertLessThanOrEqual(p.count, PixelScene.rows); XCTAssertEqual(Set(p.map(\.count)).count, 1, s.rawValue) } }
+        for k in WorkKind.allCases { for c in [20, 66, 170] { XCTAssertEqual(PixelWork(kind: k, progress: 1).frame(columns: c, time: 2).count, c * PixelScene.rows) } }
+        for t in stride(from: 0.0, to: 90, by: 0.7) { XCTAssertTrue(PixelScene().frame(columns: 66, time: t).allSatisfy { (0...1).contains($0) }); _ = PixelScene().cat(columns: 66, time: t) }
+    }
+
     /// For a look: TEST_RUNNER_MURMEOW_SHOTS=<folder>
     func testPagesAreDrawn() async throws {
         let store = NotesStore.shared, picture = try XCTUnwrap(NoteImage.jpeg(NoteSyncTests.drawing()))

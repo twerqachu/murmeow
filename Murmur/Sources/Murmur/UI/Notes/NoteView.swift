@@ -2,7 +2,7 @@ import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// One note: read as a page, or edited as Markdown.
+/// One note. On the Mac it is written right on its page; on the iPhone, and where it is locked, it is read first and edited on demand.
 struct NoteView: View {
     var ref: NoteRef
     @State private var editing: Bool
@@ -31,7 +31,11 @@ struct NoteView: View {
         Group {
             if let n = store[ref.id] {
                 if let t = store.text(n.id) {
+                    #if os(macOS)
+                    if !n.isLocked || editing { write(n, t) } else { read(n, t) }
+                    #else
                     if editing { edit(n, t) } else { read(n, t) }
+                    #endif
                 } else { closed }
             } else {
                 CatNotice("Заметка удалена").toolbarRole(.editor)
@@ -47,11 +51,24 @@ struct NoteView: View {
         } message: { name in
             if store.isOpen || store.locked.isEmpty { Text("Создать «\(name)»?") } else { Text("Создать «\(name)»? Возможно, она среди закрытых.") }
         }
-        .onAppear {
-            guard editing else { return }
-            store.startEditing(ref.id)
-            if oldTitle.isEmpty { oldTitle = store.text(ref.id)?.title ?? "" }
+        .confirmationDialog("Удалить заметку навсегда?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Удалить", role: .destructive) { dismiss(); store.delete(ref.id) }
         }
+        .confirmationDialog("Снять защиту?", isPresented: $confirmReveal, titleVisibility: .visible) {
+            Button("Снять защиту") { do { try store.reveal(ref.id) } catch { door.error = error.localizedDescription } }
+        } message: {
+            Text("Заметка будет храниться без шифрования, появится в поиске и уйдёт на другие устройства открытой.")
+        }
+        .alert("Папка", isPresented: $moving) {
+            TextField("Работа/Планы", text: $folder)
+            Button("Переместить") { store.move(ref.id, to: folder) }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Вложенные папки пишите через косую черту.")
+        }
+        .onAppear(perform: begin)
+        // A note that was locked or opened is written in another way.
+        .onChange(of: store[ref.id]?.isLocked) { begin() }
         .onDisappear { finish(); store.flush() }
     }
 
@@ -70,11 +87,11 @@ struct NoteView: View {
     // MARK: Reading
 
     private func read(_ n: Note, _ t: NoteText) -> some View {
-        let store = NotesStore.shared, back = store.backlinks(n.id)
+        let store = NotesStore.shared
         return ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 8) {
-                    if n.isLocked { Label("Закрытая", systemImage: "lock").eyebrow() } else if !n.folder.isEmpty { Text(n.folder).eyebrow() }
+                    if n.isLocked { Label("Закрытая", systemImage: "lock").eyebrow() }
                     Text(store.title(n.id)).pageTitle()
                 }
                 if t.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -82,18 +99,7 @@ struct NoteView: View {
                 } else {
                     NotePage(note: n, body: t.body, edit: startEditing) { follow($0) }
                 }
-                if !back.isEmpty {
-                    VStack(alignment: .leading, spacing: 0) {
-                        SectionTitle(title: loc("Ссылаются сюда"), symbol: "")
-                        ForEach(back) { b in
-                            Button { next = NoteRef(id: b.id) } label: { NoteRow(note: b) }.buttonStyle(RowButtonStyle())
-                            Rectangle().fill(Theme.line).frame(height: 1)
-                        }
-                    }
-                    .padding(.top, 12)
-                }
-                let words = t.body.split(whereSeparator: \.isWhitespace).count { $0.contains { $0.isLetter || $0.isNumber } }
-                Text("Слов: \(words) · изменено \(n.modified.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: UILanguage.locale)))").font(.caption).foregroundStyle(.secondary)
+                backlinks(n)
             }
             .padding(.horizontal, 28)
             .padding(.top, 12)
@@ -106,26 +112,20 @@ struct NoteView: View {
             Button("Править", systemImage: "pencil") { startEditing() }
             menu(n, t)
         }
-        .confirmationDialog("Удалить заметку навсегда?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Удалить", role: .destructive) { dismiss(); store.delete(n.id) }
-        }
-        .confirmationDialog("Снять защиту?", isPresented: $confirmReveal, titleVisibility: .visible) {
-            Button("Снять защиту") { do { try store.reveal(n.id) } catch { door.error = error.localizedDescription } }
-        } message: {
-            Text("Заметка будет храниться без шифрования, появится в поиске и уйдёт на другие устройства открытой.")
-        }
-        .alert("Папка", isPresented: $moving) {
-            TextField("Работа/Планы", text: $folder)
-            Button("Переместить") { store.move(n.id, to: folder) }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text("Вложенные папки пишите через косую черту.")
-        }
     }
 
     private func menu(_ n: Note, _ t: NoteText) -> some View {
         let store = NotesStore.shared
         return Menu {
+            #if os(macOS)
+            let parts = NoteBlock.headings(t.body)
+            if parts.count > 1, !n.isLocked {
+                Menu("Оглавление", systemImage: "list.bullet.indent") {
+                    ForEach(parts, id: \.at) { h in Button(String(repeating: "    ", count: h.level - 1) + h.title) { editor.go(to: h.at) } }
+                }
+                Divider()
+            }
+            #endif
             Button(n.pinned ? "Открепить" : "Закрепить", systemImage: n.pinned ? "pin.slash" : "pin") { store.pin(n.id) }
             let books = NotebookStore.shared.notebooks
             if !books.isEmpty {
@@ -145,7 +145,7 @@ struct NoteView: View {
                     Button("Новая папка…", systemImage: "folder.badge.plus") { folder = ""; moving = true }
                 }
                 Button("Закрыть на замок", systemImage: "lock") {
-                    door.open { do { try store.hide(n.id) } catch { door.error = error.localizedDescription } }
+                    door.open { finish(); do { try store.hide(n.id) } catch { door.error = error.localizedDescription } }
                 }
                 ShareLink(item: "# \(store.title(n.id))\n\n\(t.body)") { Label("Поделиться", systemImage: "square.and.arrow.up") }
             }
@@ -177,6 +177,35 @@ struct NoteView: View {
 
     // MARK: Editing
 
+    /// Whether the note can be typed in as it is shown.
+    private var isWritten: Bool {
+        #if os(macOS)
+        editing || NotesStore.shared[ref.id]?.isLocked == false
+        #else
+        editing
+        #endif
+    }
+
+    private func begin() {
+        guard isWritten else { return }
+        NotesStore.shared.startEditing(ref.id)
+        if oldTitle.isEmpty { oldTitle = NotesStore.shared.text(ref.id)?.title ?? "" }
+    }
+
+    @ViewBuilder private func backlinks(_ n: Note) -> some View {
+        let back = NotesStore.shared.backlinks(n.id)
+        if !back.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                SectionTitle(title: loc("Ссылаются сюда"), symbol: "")
+                ForEach(back) { b in
+                    Button { next = NoteRef(id: b.id) } label: { NoteRow(note: b) }.buttonStyle(RowButtonStyle())
+                    if b.id != back.last?.id { Rectangle().fill(Theme.line).frame(height: 1) }
+                }
+            }
+            .padding(.top, 12)
+        }
+    }
+
     private func startEditing() {
         oldTitle = NotesStore.shared.text(ref.id)?.title ?? ""
         NotesStore.shared.startEditing(ref.id)
@@ -184,107 +213,171 @@ struct NoteView: View {
     }
 
     private func finish() {
-        guard editing else { return }
+        guard NotesStore.shared.editing.contains(ref.id) else { return }
         NotesStore.shared.renamed(ref.id, from: oldTitle)
         oldTitle = NotesStore.shared.text(ref.id)?.title ?? ""
         NotesStore.shared.endEditing(ref.id)
     }
 
+    private func text(_ n: Note, _ t: NoteText) -> MarkdownEditor {
+        let store = NotesStore.shared
+        return MarkdownEditor(text: t.body, editor: editor, secret: n.isLocked, source: { store.source($0, in: n.id) }, current: { store.text(n.id)?.body }) { s in store.write(n.id) { $0.body = s } }
+    }
+
+    private func title(_ n: Note) -> some View {
+        let store = NotesStore.shared
+        return TextField("Название", text: Binding(get: { store.text(n.id)?.title ?? "" }, set: { s in store.write(n.id) { $0.title = s } }))
+            .textFieldStyle(.plain)
+            .focused($naming)
+            .submitLabel(.next)
+            .onSubmit { editor.focus() }
+            .autocorrectionDisabled(n.isLocked)
+    }
+
+    #if os(macOS)
+    /// The page itself: the title, the text and nothing else.
+    private func write(_ n: Note, _ t: NoteText) -> some View {
+        let store = NotesStore.shared
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                title(n)
+                    .font(.system(size: 30, weight: .semibold))
+                    .tracking(-0.4)
+                    .onKeyPress(.downArrow) { editor.focus(); return .handled }
+                text(n, t)
+                    .frame(height: editor.height)
+                    .overlay(alignment: .topLeading) { NoteChoices(editor: editor) }
+                    .overlay(alignment: .topLeading) {
+                        if t.body.isEmpty { Text("Пишите. «/» — вставить, «[[» — сослаться").font(.system(size: 16)).foregroundStyle(.tertiary).padding(.top, 4).allowsHitTesting(false) }
+                    }
+                    .zIndex(1)
+                // The empty rest of the page belongs to the text.
+                Color.clear.frame(height: 160).contentShape(.rect).onTapGesture { editor.go(to: .max) }
+                backlinks(n)
+            }
+            .padding(.horizontal, 28)
+            .padding(.top, 20)
+            .padding(.bottom, 60)
+            .frame(maxWidth: 680, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+        .focusedSceneValue(\.noteEditor, editor)
+        .modifier(TakesPictures(editor: editor, note: n.id))
+        .pageBar("") {
+            if n.isLocked { Button("Готово") { finish(); store.flush(); withAnimation(Theme.motion) { editing = false } } }
+            menu(n, t)
+        }
+        .onAppear { editor.opens = open }
+        .onChange(of: store.arrivals) { editor.refreshPictures() }
+        .task { if t.title.isEmpty { naming = true } else if n.isLocked || t.body.isEmpty { editor.focus() } }
+    }
+    #else
     private func edit(_ n: Note, _ t: NoteText) -> some View {
         let store = NotesStore.shared
         return VStack(alignment: .leading, spacing: 0) {
-            TextField("Название", text: Binding(get: { store.text(n.id)?.title ?? "" }, set: { s in store.write(n.id) { $0.title = s } }))
-                .textFieldStyle(.plain)
+            title(n)
                 .font(.system(size: 26, weight: .semibold))
-                .focused($naming)
-                .submitLabel(.next)
-                .onSubmit { editor.focus() }
-                .autocorrectionDisabled(n.isLocked)
                 .padding(.horizontal, 28)
                 .padding(.vertical, 12)
                 .frame(maxWidth: 680)
                 .frame(maxWidth: .infinity)
-            MarkdownEditor(text: t.body, editor: editor, secret: n.isLocked, current: { store.text(n.id)?.body }) { s in store.write(n.id) { $0.body = s } }
+            text(n, t)
         }
         .focusedSceneValue(\.noteEditor, editor)
-        .safeAreaInset(edge: .bottom, spacing: 0) { NoteKeys(editor: editor, note: n.id).background(Theme.paper) }
+        .safeAreaInset(edge: .bottom, spacing: 0) { NoteKeys(editor: editor).background(Theme.paper) }
+        .modifier(TakesPictures(editor: editor, note: n.id))
         .inlineTitle()
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Готово") { finish(); store.flush(); withAnimation(Theme.motion) { editing = false } }
             }
         }
-        #if os(iOS)
         // The tabs would take the room the keyboard leaves.
         .toolbar(.hidden, for: .tabBar)
-        #endif
         .onAppear { editor.opens = open }
         .task { if t.title.isEmpty { naming = true } else { editor.focus() } }
     }
+    #endif
 }
 
-/// Over the keyboard: the marks of Markdown, or what "[[" and "/" ask for.
-private struct NoteKeys: View {
-    var editor: NoteEditor
+/// What "/" and "[[" have to offer.
+@MainActor
+private enum NoteOffers {
+    struct Block {
+        var name: String, symbol: String
+        /// What it may be asked for by, in either language.
+        var keys: String
+        var act: (NoteEdit) -> NoteEdit
+    }
+
+    static var blocks: [Block] {
+        [Block(name: loc("Дело"), symbol: "checklist", keys: "todo task дело задача") { $0.marked("- [ ] ") },
+         Block(name: loc("Список"), symbol: "list.bullet", keys: "list bullet список") { $0.marked("- ") },
+         Block(name: loc("Нумерованный"), symbol: "list.number", keys: "number ordered нумерованный номер") { $0.marked("1. ") },
+         Block(name: loc("Заголовок 1"), symbol: "1.square", keys: "h1 heading title заголовок") { $0.heading(1) },
+         Block(name: loc("Заголовок 2"), symbol: "2.square", keys: "h2 heading заголовок") { $0.heading(2) },
+         Block(name: loc("Заголовок 3"), symbol: "3.square", keys: "h3 heading заголовок") { $0.heading(3) },
+         Block(name: loc("Цитата"), symbol: "text.quote", keys: "quote цитата") { $0.marked("> ") },
+         Block(name: loc("Выноска"), symbol: "exclamationmark.bubble", keys: "callout note выноска") { $0.inserted("> [!NOTE] ") },
+         Block(name: loc("Таблица"), symbol: "tablecells", keys: "table таблица") { $0.inserted("|  |  |\n|---|---|\n|  |  |\n", back: 24) },
+         Block(name: loc("Код"), symbol: "curlybraces", keys: "code код") { $0.inserted("```\n\n```\n", back: 5) },
+         Block(name: loc("Дата"), symbol: "calendar", keys: "date today дата сегодня") { $0.inserted(Date.now.formatted(.iso8601.year().month().day())) },
+         Block(name: loc("Черта"), symbol: "minus", keys: "line divider rule черта линия") { $0.inserted("---\n") }]
+    }
+
+    static func all(_ ask: NoteEdit.Ask, in note: UUID) -> [NoteChoice] {
+        switch ask {
+        case .command(let q, _):
+            let q = q.lowercased()
+            var out = blocks.filter { b in q.isEmpty || b.name.lowercased().hasPrefix(q) || b.keys.split(separator: " ").contains { $0.hasPrefix(q) } }
+                .map { b in NoteChoice(title: b.name, symbol: b.symbol) { $0.run { $0.answered(b.act) } } }
+            let more: [(String, String, String, @MainActor (NoteEditor) -> Void)] = [
+                (loc("Картинка"), "photo", "image picture photo картинка фото", { $0.run { $0.answered { $0 } }; $0.importing = true }),
+                (loc("Ссылка на заметку"), "link", "link ссылка", { $0.run { $0.answered { $0.inserted("[[") } } }),
+            ]
+            out += more.filter { m in q.isEmpty || m.2.split(separator: " ").contains { $0.hasPrefix(q) } }.map { NoteChoice(title: $0.0, symbol: $0.1, act: $0.3) }
+            return out
+        case .link(let typed, _):
+            let q = typed.trimmingCharacters(in: .whitespaces), store = NotesStore.shared
+            // A plain note must not get the name of a locked one into its text by a slip.
+            let secret = store[note]?.isLocked ?? false
+            let found = store.notes.filter { n in n.id != note && (secret || !n.isLocked) && store.text(n.id).map { !$0.title.isEmpty && (q.isEmpty || $0.title.localizedCaseInsensitiveContains(q)) } ?? false }
+                .sorted { $0.modified > $1.modified }.prefix(8)
+            func put(_ title: String) -> @MainActor (NoteEditor) -> Void { { $0.run { $0.answered { $0.inserted("[[\(title)]]") } } } }
+            var out = found.map { NoteChoice(title: store.title($0.id), symbol: "note.text", act: put(store.title($0.id))) }
+            if !q.isEmpty, !out.contains(where: { $0.title.lowercased() == q.lowercased() }) { out.append(NoteChoice(title: loc("Новая: «\(q)»"), symbol: "plus", act: put(q))) }
+            return out
+        }
+    }
+}
+
+/// Pictures come from Photos, from the files, by pasting and by dropping.
+private struct TakesPictures: ViewModifier {
+    @Bindable var editor: NoteEditor
     var note: UUID
-    @State private var picking = false
-    @State private var importing = false
     @State private var photo: PhotosPickerItem?
     @State private var trouble: String?
 
-    private struct Block: Identifiable {
-        var name: String, symbol: String, act: (NoteEdit) -> NoteEdit
-        var id: String { symbol }
-    }
-
-    private var blocks: [Block] {
-        [Block(name: loc("Дело"), symbol: "checklist") { $0.marked("- [ ] ") },
-         Block(name: loc("Список"), symbol: "list.bullet") { $0.marked("- ") },
-         Block(name: loc("Нумерованный"), symbol: "list.number") { $0.marked("1. ") },
-         Block(name: loc("Заголовок"), symbol: "number") { $0.marked("## ") },
-         Block(name: loc("Цитата"), symbol: "text.quote") { $0.marked("> ") },
-         Block(name: loc("Выноска"), symbol: "exclamationmark.bubble") { $0.inserted("> [!NOTE] ") },
-         Block(name: loc("Таблица"), symbol: "tablecells") { $0.inserted("|  |  |\n|---|---|\n|  |  |\n", back: 24) },
-         Block(name: loc("Код"), symbol: "curlybraces") { $0.inserted("```\n\n```\n", back: 5) },
-         Block(name: loc("Дата"), symbol: "calendar") { $0.inserted(Date.now.formatted(.iso8601.year().month().day())) },
-         Block(name: loc("Черта"), symbol: "minus") { $0.inserted("---\n") }]
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Rectangle().fill(Theme.line).frame(height: 1)
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    switch editor.ask {
-                    case .link(let q, _): links(q)
-                    case .command(let q, _):
-                        ForEach(blocks.filter { q.isEmpty || $0.name.lowercased().hasPrefix(q.lowercased()) }) { b in
-                            Button(b.name, systemImage: b.symbol) { editor.run { $0.answered(b.act) } }
-                        }
-                    case nil: marks
-                    }
-                }
-                .buttonStyle(.bordered)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
+    func body(content: Content) -> some View {
+        content
+            .photosPicker(isPresented: $editor.picking, selection: $photo, matching: .images)
+            .onChange(of: photo) { _, p in
+                guard let p else { return }
+                photo = nil
+                Task { await add(try? p.loadTransferable(type: Data.self)) }
             }
-            .scrollIndicators(.hidden)
-        }
-        .photosPicker(isPresented: $picking, selection: $photo, matching: .images)
-        .onChange(of: photo) { _, p in
-            guard let p else { return }
-            photo = nil
-            Task { await add(try? p.loadTransferable(type: Data.self)) }
-        }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.image]) { r in
-            guard case .success(let u) = r else { return }
-            let open = u.startAccessingSecurityScopedResource()
-            let d = try? Data(contentsOf: u)
-            if open { u.stopAccessingSecurityScopedResource() }
-            Task { await add(d) }
-        }
-        .alert(trouble ?? "", isPresented: Binding(get: { trouble != nil }, set: { if !$0 { trouble = nil } })) { Button("Понятно") {} }
-        .onAppear { editor.takesPicture = { d in Task { await add(d) } } }
+            .fileImporter(isPresented: $editor.importing, allowedContentTypes: [.image]) { r in
+                guard case .success(let u) = r else { return }
+                let open = u.startAccessingSecurityScopedResource()
+                let d = try? Data(contentsOf: u)
+                if open { u.stopAccessingSecurityScopedResource() }
+                Task { await add(d) }
+            }
+            .alert(trouble ?? "", isPresented: Binding(get: { trouble != nil }, set: { if !$0 { trouble = nil } })) { Button("Понятно") {} }
+            .onAppear {
+                editor.takesPicture = { d in Task { await add(d) } }
+                editor.offers = { NoteOffers.all($0, in: note) }
+            }
     }
 
     private func add(_ d: Data?) async {
@@ -296,22 +389,87 @@ private struct NoteKeys: View {
     }
 
     @concurrent private static func small(_ d: Data?) async -> Data? { d.flatMap { NoteImage.jpeg($0) } }
+}
+
+#if os(macOS)
+/// The list under the cursor: arrows choose, Return takes, Escape closes.
+private struct NoteChoices: View {
+    var editor: NoteEditor
+    private static let row: CGFloat = 28, width: CGFloat = 250, most = 8
+
+    var body: some View {
+        if !editor.choices.isEmpty {
+            let height = CGFloat(min(editor.choices.count, Self.most)) * Self.row + 10
+            // Above the line where there is no room below.
+            let below = editor.caret.maxY + height + 8 < editor.seen.maxY || editor.caret.minY - height < editor.seen.minY
+            ScrollViewReader { reader in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(Array(editor.choices.enumerated()), id: \.element.id) { i, c in
+                            Button { editor.choose(c) } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: c.symbol).frame(width: 18).foregroundStyle(.secondary)
+                                    Text(verbatim: c.title).lineLimit(1)
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 8)
+                                .frame(height: Self.row)
+                                .background(i == editor.chosen ? Color.primary.opacity(0.12) : .clear, in: .rect(cornerRadius: 6, style: .continuous))
+                                .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                            .id(i)
+                        }
+                    }
+                    .padding(5)
+                }
+                .scrollIndicators(.never)
+                .onChange(of: editor.chosen) { _, i in reader.scrollTo(i) }
+            }
+            .frame(width: Self.width, height: height)
+            .background(.regularMaterial, in: .rect(cornerRadius: 10, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.outline, lineWidth: 0.5) }
+            .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
+            .offset(x: max(0, min(editor.caret.minX - 14, 624 - Self.width)), y: below ? editor.caret.maxY + 4 : editor.caret.minY - height - 4)
+        }
+    }
+}
+#else
+/// Over the keyboard: the marks of Markdown, or what "[[" and "/" ask for.
+private struct NoteKeys: View {
+    var editor: NoteEditor
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(Theme.line).frame(height: 1)
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    if editor.ask == nil { marks } else {
+                        ForEach(editor.choices) { c in Button(c.title, systemImage: c.symbol) { editor.choose(c) } }
+                    }
+                }
+                .buttonStyle(.bordered)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
 
     @ViewBuilder private var marks: some View {
+        let blocks = NoteOffers.blocks
         Group {
-            ForEach(blocks.prefix(2)) { b in Button(b.name, systemImage: b.symbol) { editor.run(b.act) } }
+            ForEach(blocks.prefix(2), id: \.symbol) { b in Button(b.name, systemImage: b.symbol) { editor.run(b.act) } }
             Button("Ссылка на заметку", systemImage: "link") { editor.run { $0.inserted("[[") } }
             Menu("Картинка", systemImage: "photo") {
-                Button("Из Фото…", systemImage: "photo.on.rectangle") { picking = true }
-                Button("Из файлов…", systemImage: "folder") { importing = true }
+                Button("Из Фото…", systemImage: "photo.on.rectangle") { editor.picking = true }
+                Button("Из файлов…", systemImage: "folder") { editor.importing = true }
             }
             Button("Жирный", systemImage: "bold") { editor.run { $0.wrapped("**") } }
             Button("Курсив", systemImage: "italic") { editor.run { $0.wrapped("*") } }
             Button("Выделить", systemImage: "highlighter") { editor.run { $0.wrapped("==") } }
-            ForEach(blocks.dropFirst(2)) { b in Button(b.name, systemImage: b.symbol) { editor.run(b.act) } }
-            #if os(iOS)
+            ForEach(blocks.dropFirst(2), id: \.symbol) { b in Button(b.name, systemImage: b.symbol) { editor.run(b.act) } }
             Button("Убрать клавиатуру", systemImage: "keyboard.chevron.compact.down") { editor.hide() }
-            #endif
         }
         .labelStyle(EvenIcon())
     }
@@ -322,17 +480,5 @@ private struct NoteKeys: View {
             Label { configuration.title } icon: { configuration.icon.frame(width: 24, height: 20) }.labelStyle(.iconOnly)
         }
     }
-
-    @ViewBuilder private func links(_ typed: String) -> some View {
-        let q = typed.trimmingCharacters(in: .whitespaces)
-        let store = NotesStore.shared
-        // A plain note must not get the name of a locked one into its text by a slip.
-        let secret = store[note]?.isLocked ?? false
-        let found = store.notes.filter { n in n.id != note && (secret || !n.isLocked) && store.text(n.id).map { !$0.title.isEmpty && (q.isEmpty || $0.title.localizedCaseInsensitiveContains(q)) } ?? false }
-            .sorted { $0.modified > $1.modified }.prefix(8)
-        ForEach(found) { n in Button(store.title(n.id)) { put(store.title(n.id)) } }
-        if !q.isEmpty, !found.contains(where: { store.title($0.id).lowercased() == q.lowercased() }) { Button("Новая: «\(q)»", systemImage: "plus") { put(q) } }
-    }
-
-    private func put(_ title: String) { editor.run { $0.answered { $0.inserted("[[\(title)]]") } } }
 }
+#endif

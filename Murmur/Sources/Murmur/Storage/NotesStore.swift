@@ -25,6 +25,9 @@ final class NotesStore {
     @ObservationIgnored private var later: Task<Void, Never>?
     /// Being typed in: what comes from other devices waits.
     @ObservationIgnored private(set) var editing: Set<UUID> = []
+    /// When something was last typed: an editor that only stands open keeps nothing waiting.
+    @ObservationIgnored private var typed: [UUID: Date] = [:]
+    static let pause: TimeInterval = 6
     /// Changed since they were last handed out to be sent: what they say now nobody else has seen.
     @ObservationIgnored private var unseen: Set<UUID> = []
     @ObservationIgnored private var editedPictures: [UUID: Set<UUID>] = [:]
@@ -98,6 +101,7 @@ final class NotesStore {
         if notes[i].isLocked { opened[id] = t; dirty.insert(id) } else { leaveStep(i); notes[i].text = t }
         notes[i].pictures = Self.pictures(t)
         notes[i].modified = .now
+        if editing.contains(id) { typed[id] = .now }
         touch()
     }
 
@@ -108,11 +112,15 @@ final class NotesStore {
     func startEditing(_ id: UUID) {
         guard editing.insert(id).inserted else { return }
         editedPictures[id] = Set(self[id]?.pictures ?? [])
+        typed[id] = .now
     }
+
+    private func isTyped(_ id: UUID) -> Bool { editing.contains(id) && typed[id].map { -$0.timeIntervalSinceNow < Self.pause } == true }
 
     /// Pictures that were taken out go only now: until then they can be put back with "Undo".
     func endEditing(_ id: UUID) {
         guard editing.remove(id) != nil else { return }
+        typed[id] = nil
         let had = editedPictures.removeValue(forKey: id) ?? []
         if text(id)?.pictureKeys != nil {
             let left = Set((self[id]?.pictures ?? []).map(\.uuidString))
@@ -499,7 +507,7 @@ final class NotesStore {
          SyncShelf(AppModel.noteShelf, health: { self.file.health },
                    all: { self.flush(); self.unseen = []; return Dictionary(self.notes.filter { $0.waits != true }.map { ($0.id.uuidString, $0) }) { a, _ in a } },
                    one: { k in UUID(uuidString: k).flatMap { self[$0] }.flatMap { $0.waits == true ? nil : $0 } },
-                   busy: { k in UUID(uuidString: k).map { self.editing.contains($0) || self.dirty.contains($0) } ?? false },
+                   busy: { k in UUID(uuidString: k).map { self.isTyped($0) || self.dirty.contains($0) } ?? false },
                    merge: { base, mine, theirs, later in
                        let r = Self.merged(base, mine, theirs, mineIsLater: later)
                        if let c = r.other, self[c.id] == nil, c.waits != true || !self.waiting.contains(where: { $0.origin == c.origin && $0.text == c.text }) {

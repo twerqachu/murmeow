@@ -3,7 +3,7 @@ import Foundation
 /// Finds the Markdown in a note, for the editor to show it styled while the marks stay in the text.
 enum MarkdownSyntax {
     enum Style: Equatable {
-        case marker, heading(Int), bold, italic, strikethrough, code, link, wikiLink, quote, highlight, listMarker, taskMark, done, codeBlock, frontmatter
+        case marker, heading(Int), bold, italic, strikethrough, code, link, wikiLink, quote, highlight, listMarker, done, codeBlock, frontmatter, rule, quoteMark, picture(UUID)
     }
 
     struct Span: Equatable {
@@ -23,6 +23,8 @@ enum MarkdownSyntax {
     private static let rule = regex(#"^[ \t]*(?:-{3,}|\*{3,}|_{3,})[ \t]*$"#)
     private static let code = regex(#"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)"#)
     private static let link = regex(#"(!?\[)([^\]\n]*)(\]\([^)\n]+\))"#)
+    private static let picture = regex(#"^[ \t]*!\[[^\]\n]*\]\(picture:([0-9A-Fa-f-]{36})\)[ \t]*$"#)
+    private static let table = regex(#"^\|[^\n]*\n\|[ \t:|-]*-[ \t:|-]*$(?:\n\|[^\n]*)*"#)
     private static let wikiLink = regex(#"(!?\[\[)([^\]\n]+)(\]\])"#)
     private static let address = regex(#"https?://[^\s<>)\]]+"#)
     private static let emphasis: [(NSRegularExpression, Style)] = [
@@ -63,6 +65,11 @@ enum MarkdownSyntax {
         return blocks
     }
 
+    static func tables(in string: String, outside blocks: [Span]) -> [NSRange] {
+        guard string.contains("|") else { return [] }
+        return table.matches(in: string, range: NSRange(location: 0, length: (string as NSString).length)).map(\.range).filter { t in !blocks.contains { intersection($0.range, t) != nil } }
+    }
+
     /// The styles within whole lines, in the order they are to be laid over one another.
     static func spans(in string: String, range: NSRange, blocks: [Span]) -> [Span] {
         var spans: [Span] = []
@@ -94,17 +101,16 @@ enum MarkdownSyntax {
         }
         each(quote) { match in
             add(match.range(at: 2), .quote)
-            add(match.range(at: 1), .marker)
+            add(match.range(at: 1), .quoteMark)
         }
         var rules: [NSRange] = []
         each(rule) { match in
             rules.append(match.range)
-            add(match.range, .marker)
+            add(match.range, .rule)
         }
         each(list) { match in
             guard !rules.contains(where: { intersection($0, match.range) != nil }) else { return }
             add(match.range(at: 1), .listMarker)
-            add(match.range(at: 2), .taskMark)
             if match.range(at: 2).location != NSNotFound, self.string(match.range(at: 2), in: string) != "[ ]" {
                 add(match.range(at: 3), .done)
             }
@@ -112,6 +118,11 @@ enum MarkdownSyntax {
 
         // Nothing inside code or an address is Markdown
         var taken = rules
+        each(picture) { match in
+            guard let id = UUID(uuidString: self.string(match.range(at: 1), in: string)) else { return }
+            add(match.range, .picture(id))
+            taken.append(match.range)
+        }
         func isFree(_ range: NSRange) -> Bool { !taken.contains { intersection($0, range) != nil } }
         each(code) { match in
             add(match.range, .code)
@@ -123,9 +134,10 @@ enum MarkdownSyntax {
         for (regex, style) in [(wikiLink, Style.wikiLink), (link, .link)] {
             each(regex) { match in
                 guard isFree(match.range) else { return }
-                add(match.range(at: 1), .marker)
+                // A picture from elsewhere is shown as it is written: hidden marks would leave nothing of it.
+                let isPicture = self.string(match.range(at: 1), in: string).hasPrefix("!")
                 add(match.range(at: 2), style)
-                add(match.range(at: 3), .marker)
+                if !isPicture { add(match.range(at: 1), .marker); add(match.range(at: 3), .marker) }
                 if style == .wikiLink { taken.append(match.range) } else { taken.append(match.range(at: 3)) }
             }
         }

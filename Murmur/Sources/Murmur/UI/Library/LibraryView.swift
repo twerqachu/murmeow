@@ -25,12 +25,18 @@ struct LibraryView: View {
         // sidebar-adaptable TabView crashes in NavigationColumnState.boundPathChange.
         NavigationStack {
             ScrollView {
-                #if os(iOS)
-                HStack { Spacer(); ProfileButton().buttonStyle(RingButtonStyle(size: 36)) }
-                    .padding(.horizontal, 28)
-                    .frame(maxWidth: 760)
-                #endif
-                ActivityStrip(recordings: recordings, pull: pull).padding(.top, 8)
+                ActivityStrip(recordings: recordings, pull: pull)
+                    #if os(iOS)
+                    // The person stands in front of the squares; without them it keeps its own room.
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .top)
+                    .overlay(alignment: .topTrailing) {
+                        ProfileButton().buttonStyle(RingButtonStyle(size: 36))
+                            .background { Circle().fill(Theme.paper).padding(-3) }
+                            .padding(.trailing, 20)
+                            .padding(.top, 5)
+                    }
+                    #endif
+                    .padding(.top, 4)
                 VStack(alignment: .leading, spacing: 18) {
                     ProfileInvitation(cat: !recordings.isEmpty)
                     ReminderInvitation()

@@ -632,6 +632,91 @@
         }
       }
     },
+    "Пишите. «/» — вставить, «[[» — сослаться": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write. “/” inserts, “[[” links"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пишите. «/» — вставить, «[[» — сослаться"
+          }
+        }
+      }
+    },
+    "Оглавление": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contents"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оглавление"
+          }
+        }
+      }
+    },
+    "Заметки не синхронизируются": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes are not syncing"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заметки не синхронизируются"
+          }
+        }
+      }
+    },
+    "Карты, пароли и документы. Они зашифрованы, и открыть их можно только по Face ID, Touch ID или паролю устройства.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cards, passwords and documents. They are encrypted and open only with Face ID, Touch ID or the device passcode."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Карты, пароли и документы. Они зашифрованы, и открыть их можно только по Face ID, Touch ID или паролю устройства."
+          }
+        }
+      }
+    },
+    "Сохраните код восстановления": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save the recovery code"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохраните код восстановления"
+          }
+        }
+      }
+    },
     "Не подключена": {
       "extractionState": "manual",
       "localizations": {

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Living strip of squares above the library, five rows high and as wide as the screen.
+/// Living strip of small squares above the library, sixteen rows high and as wide as the screen.
 /// Idle, it is the starry sky of `PixelScene` with a cat walking by; while the app works, `PixelWork` shows what is being done;
 /// what the user does gathers the stars into a `PixelImage`. A touch makes a surprise picture, a pull of the list stretches it (`PixelPull`).
 struct PixelField: View {
@@ -24,15 +24,15 @@ struct PixelField: View {
     @State private var imageStart = Date.distantPast
     @State private var surprise = Int.random(in: 0..<PixelShape.surprises.count)
 
-    private let gap: CGFloat = 2.5
+    private let gap: CGFloat = 1.25
     /// A quiet sky does not need many frames.
     private var interval: Double {
         if ProcessInfo.processInfo.isLowPowerModeEnabled { return 1 / 8 }
-        return image != nil ? 1 / 30 : work == nil && ripples.isEmpty && pull.distance == 0 && !pull.isRefreshing ? 1 / 10 : 1 / 20
+        return image != nil ? 1 / 30 : work == nil && ripples.isEmpty && pull.distance == 0 && !pull.isRefreshing ? 1 / 14 : 1 / 30
     }
 
     /// Squares are stretched slightly so that whole ones fill the width exactly.
-    private var columns: Int { max(12, Int((width + gap) / 12)) }
+    private var columns: Int { max(12, Int((width + gap) / 6)) }
     private var pitch: CGFloat { (width + gap) / CGFloat(columns) }
     private var height: CGFloat { pitch * CGFloat(PixelScene.rows) - gap }
 
@@ -85,7 +85,7 @@ struct PixelField: View {
         .accessibilityHidden(true)
     }
 
-    private var extra: Int { max(0, min(16, Int(pull.distance / pitch))) }
+    private var extra: Int { max(0, min(32, Int(pull.distance / pitch))) }
 
     private func showAction() {
         guard visible, let shape = PixelStage.shared.take() else { return }
@@ -133,12 +133,17 @@ struct PixelField: View {
             return rings.isEmpty ? base : zip(base, scene.rings(rings, columns: columns)).map(max)
         }
         var levels = picture(work)
-        if age < 0.5, !reduceMotion {
-            let k = max(0, age / 0.5)
-            levels = zip(picture(previous), levels).map { $0 * (1 - k) + $1 * k }
+        if age < 0.7, !reduceMotion {
+            // Every square goes over in its own time, from the left to the right.
+            let before = picture(previous)
+            for i in levels.indices {
+                let own = 0.25 * PixelScene.noise(i % columns, i / columns, 77) + 0.15 * Double(i % columns) / Double(columns)
+                let t = max(0, min(1, (age - own) / 0.3)), k = t * t * (3 - 2 * t)
+                levels[i] = before[i] * (1 - k) + levels[i] * k
+            }
         }
         // The empty squares almost vanish while the sky is quiet.
-        var grid = work == nil ? 0.03 : 0.06
+        var grid = work == nil ? 0.035 : 0.05
         if let image {
             // Without motion the picture just stands there.
             let age = reduceMotion ? 1 : date.timeIntervalSince(imageStart), sky = PixelImage.sky(age)
@@ -147,7 +152,7 @@ struct PixelField: View {
         let fade = ended.map { max(0, 1 - date.timeIntervalSince($0) / 0.5) } ?? 1
         let refreshing = began.flatMap { fade > 0 && !reduceMotion ? max(0, date.timeIntervalSince($0)) : nil }
         if distance > 0 || refreshing != nil {
-            grid = 0.06
+            grid = 0.05
             levels = PixelPull(amount: Double(distance / PullState.distance), refreshing: refreshing, fade: fade)
                 .frame(over: levels, columns: columns, extra: extra, time: reduceMotion ? 0 : time)
         }

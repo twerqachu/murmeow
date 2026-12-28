@@ -194,7 +194,7 @@ enum NoteMarks {
     }
 
     static func plain(_ s: String) -> String {
-        s.replacing(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/) { String($0.1) }.replacing(/[*`]|==|~~/, with: "").replacing("\n", with: " ")
+        s.replacing(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/) { String($0.1) }.replacing(/!?\[([^\]\n]*)\]\([^)\n]*\)/) { String($0.1) }.replacing(/[*`]|==|~~/, with: "").replacing("\n", with: " ")
     }
 }
 
@@ -274,5 +274,18 @@ enum NoteBlock: Equatable {
         guard lines.indices.contains(line), let m = lines[line].firstMatch(of: /[-*+] \[([ xX])\]/) else { return body }
         lines[line].replaceSubrange(m.1.startIndex..<m.1.endIndex, with: m.1 == " " ? "x" : " ")
         return lines.joined(separator: "\n")
+    }
+}
+
+extension NoteBlock {
+    /// The headings of a text and where they stand, as a text view counts.
+    static func headings(_ body: String) -> [(level: Int, title: String, at: Int)] {
+        var out: [(level: Int, title: String, at: Int)] = [], at = 0, isCode = false
+        for l in body.components(separatedBy: "\n") {
+            if l.hasPrefix("```") || l.hasPrefix("~~~") { isCode.toggle() }
+            if !isCode, let m = l.wholeMatch(of: /(#{1,6}) +(\S.*)/) { out.append((m.1.count, NoteMarks.plain(String(m.2)), at)) }
+            at += (l as NSString).length + 1
+        }
+        return out
     }
 }

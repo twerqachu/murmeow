@@ -11,7 +11,7 @@ struct PixelPull {
     /// 1 → 0 after the refresh, so that the rings fade instead of stopping.
     var fade = 1.0
 
-    /// Laid over `base`, the five usual rows; the result has `extra` more rows on top.
+    /// Laid over `base`, the usual rows; the result has `extra` more rows on top.
     func frame(over base: [Double], columns: Int, extra: Int, time: Double) -> [Double] {
         let rows = PixelScene.rows + extra
         let centre = Double(columns - 1) / 2, p = max(0, min(1, amount))
@@ -32,12 +32,12 @@ struct PixelPull {
                 }
                 if let age = refreshing {
                     v *= max(0, 1 - age / 0.5)
-                    let d = hypot(Double(col) - centre, (up - 2) * 1.3)
+                    let d = hypot(Double(col) - centre, (up - 7.5) * 1.1)
                     // A new ring every 0.6 s.
                     for k in 0...max(0, Int(age / 0.6)) {
-                        let front = (age - Double(k) * 0.6) * 24
-                        guard front < centre + 8 else { continue }
-                        v = max(v, 0.95 * exp(-pow(d - front, 2) / 3.5))
+                        let front = (age - Double(k) * 0.6) * 46
+                        guard front < centre + 14 else { continue }
+                        v = max(v, 0.95 * exp(-pow(d - front, 2) / 10))
                     }
                     v *= fade
                 }

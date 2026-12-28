@@ -109,7 +109,7 @@ struct NoteEdit: Equatable {
             let n = (String(m.0) as NSString).length
             return .link(String(m.1), NSRange(location: range.location - n, length: n))
         }
-        if let m = before.wholeMatch(of: /\s*(\/(\p{L}*))/) {
+        if let m = before.wholeMatch(of: /\s*(\/([\p{L}\d]*))/) {
             let n = (String(m.1) as NSString).length
             return .command(String(m.2), NSRange(location: range.location - n, length: n))
         }

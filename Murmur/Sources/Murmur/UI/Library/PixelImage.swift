@@ -42,6 +42,33 @@ enum PixelShape: String, CaseIterable {
     }
 }
 
+extension PixelShape {
+    /// The same picture with four squares for each, and its corners rounded off (Scale2x).
+    static func fine(_ p: [String]) -> [String] {
+        let g = p.map(Array.init), h = g.count, w = g[0].count
+        func at(_ r: Int, _ c: Int) -> Character { g.indices.contains(r) && (0..<w).contains(c) ? g[r][c] : "." }
+        return (0..<h * 2).map { y in
+            String((0..<w * 2).map { x in
+                let r = y / 2, c = x / 2, me = at(r, c)
+                let up = at(r - 1, c), down = at(r + 1, c), left = at(r, c - 1), right = at(r, c + 1)
+                guard up != down, left != right else { return me }
+                return y % 2 == 0 ? (x % 2 == 0 ? (left == up ? left : me) : (up == right ? right : me))
+                                  : (x % 2 == 0 ? (left == down ? left : me) : (down == right ? right : me))
+            })
+        }
+    }
+
+    private static let finePaw = ["....##..##....", "....##..##....", ".##.##..##.##.", ".##........##.", ".....####.....", "...########...", "..##########..", "..##########..", "..####..####..", "...##....##..."]
+    @MainActor private static var drawn: [PixelShape: [[[Character]]]] = [:]
+    /// Drawn once: a picture is asked for thirty times a second.
+    @MainActor var fine: [[[Character]]] {
+        if let d = Self.drawn[self] { return d }
+        let d = self == .paw ? [Self.finePaw.map(Array.init)] : pictures.map { Self.fine($0).map(Array.init) }
+        Self.drawn[self] = d
+        return d
+    }
+}
+
 /// Stars leave their places, gather into a picture, stay for a moment and scatter again.
 struct PixelImage {
     var shape: PixelShape
@@ -58,14 +85,14 @@ struct PixelImage {
         1 - 0.8 * smooth(age / gather) * (1 - smooth((age - gather - stay) / scatter))
     }
 
-    func frame(columns: Int, age: Double) -> [Double] {
+    @MainActor func frame(columns: Int, age: Double) -> [Double] {
         let rows = PixelScene.rows
         var out = [Double](repeating: 0, count: columns * rows)
         guard age >= 0, age < Self.duration else { return out }
-        let pictures = shape.pictures
+        let pictures = shape.fine
         let settled = age > Self.gather && age < Self.gather + Self.stay
-        let picture = pictures[settled ? Int((age - Self.gather) / 0.42) % pictures.count : 0].map(Array.init)
-        let width = picture[0].count
+        let picture = pictures[settled ? Int((age - Self.gather) / 0.42) % pictures.count : 0]
+        let width = picture[0].count, top = (rows - picture.count) / 2
         let middle = centre ?? Double(columns) / 2
         let left = max(0, min(columns - width, Int((middle - Double(width) / 2).rounded())))
 
@@ -76,13 +103,15 @@ struct PixelImage {
                 // Every square starts a little earlier or later than its neighbour.
                 let there = Self.smooth((age - 0.3 * n) / (Self.gather - 0.3))
                 let back = Self.smooth((age - Self.gather - Self.stay - 0.3 * n) / (Self.scatter - 0.3))
-                let toX = Double(left + col), toY = Double(row)
+                let toX = Double(left + col), toY = Double(top + row)
                 func home(_ z: Int) -> (x: Double, y: Double) {
                     (Double(columns - 1) * PixelScene.noise(col, row, z + seed), Double(rows - 1) * PixelScene.noise(col, row, z + 1 + seed))
                 }
                 let from = home(60), to = home(70)
+                // Not straight: every square swings a little to its side on the way.
+                let swing = (n - 0.5) * 9 * sin(.pi * (back > 0 ? back : there))
                 let x = back > 0 ? toX + (to.x - toX) * back : from.x + (toX - from.x) * there
-                let y = back > 0 ? toY + (to.y - toY) * back : from.y + (toY - from.y) * there
+                let y = (back > 0 ? toY + (to.y - toY) * back : from.y + (toY - from.y) * there) + swing
                 let light = level * (back > 0 ? pow(1 - back, 1.5) : 0.15 + 0.85 * there) * min(1, age / 0.15)
                 // On its way a square lies between two columns and lights both.
                 let x0 = Int(x.rounded(.down)), f = x - Double(x0), y0 = Int(y.rounded())

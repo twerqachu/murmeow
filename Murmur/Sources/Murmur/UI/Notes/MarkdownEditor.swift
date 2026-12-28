@@ -15,9 +15,42 @@ final class NoteEditor {
     @ObservationIgnored fileprivate(set) var isApplying = false
     /// A picture that was pasted or dropped into the text.
     @ObservationIgnored var takesPicture: ((Data) -> Void)?
-    /// A link was clicked with Command.
+    /// A picture is to be chosen, from Photos or from the files.
+    var picking = false
+    var importing = false
+    /// A link was clicked.
     @ObservationIgnored var opens: ((MarkdownSyntax.Link) -> Void)?
-    var ask: NoteEdit.Ask?
+    var ask: NoteEdit.Ask? { didSet { if ask != oldValue { choices = ask.flatMap { offers?($0) } ?? []; chosen = 0 } } }
+    /// What can be put in for "/" and "[[", for the list under the cursor.
+    @ObservationIgnored var offers: ((NoteEdit.Ask) -> [NoteChoice])?
+    private(set) var choices: [NoteChoice] = []
+    private(set) var chosen = 0
+    #if os(macOS)
+    /// Where the pictures of the note are.
+    @ObservationIgnored fileprivate(set) var source: ((UUID) -> NotesStore.Source)?
+    /// How high the text is, and where the cursor stands in it.
+    fileprivate(set) var height: CGFloat = 40
+    fileprivate(set) var caret = CGRect.zero
+    /// The part of the text that can be seen.
+    fileprivate(set) var seen = CGRect.zero
+    #endif
+
+    func choose(_ c: NoteChoice) { choices = []; c.act(self) }
+
+    #if os(macOS)
+    /// A key while the list is open. Whether it was meant for the list.
+    fileprivate func takes(_ s: Selector) -> Bool {
+        guard !choices.isEmpty else { return false }
+        switch s {
+        case #selector(NSResponder.moveDown(_:)): chosen = (chosen + 1) % choices.count
+        case #selector(NSResponder.moveUp(_:)): chosen = (chosen + choices.count - 1) % choices.count
+        case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:)): choose(choices[chosen])
+        case #selector(NSResponder.cancelOperation(_:)): choices = []
+        default: return false
+        }
+        return true
+    }
+    #endif
 
     var now: NoteEdit? { view.map(Self.state) }
 
@@ -44,12 +77,35 @@ final class NoteEditor {
     }
 }
 
+/// One line of the list under the cursor.
+struct NoteChoice: Identifiable {
+    var title: String
+    var symbol: String
+    var act: @MainActor (NoteEditor) -> Void
+    var id: String { symbol + title }
+}
+
+extension NoteEdit {
+    /// The same place in a text that was changed elsewhere.
+    static func following(_ old: NoteEdit, _ new: String) -> NoteEdit {
+        let a = old.text as NSString, b = new as NSString
+        var i = 0
+        while i < a.length, i < b.length, a.character(at: i) == b.character(at: i) { i += 1 }
+        let change = b.length - a.length
+        func moved(_ p: Int) -> Int { max(0, min(b.length, p <= i ? p : max(i, p + change))) }
+        let start = moved(old.range.location)
+        return NoteEdit(new, NSRange(location: start, length: max(0, moved(NSMaxRange(old.range)) - start)))
+    }
+}
+
 /// Markdown as it is written.
 struct MarkdownEditor {
     var text: String
     var editor: NoteEditor
     /// Nothing of a locked note goes into the keyboard's dictionary.
     var secret: Bool
+    /// Where the pictures of the note are; the Mac shows them in the text.
+    var source: ((UUID) -> NotesStore.Source)?
     /// The text as it is stored at this moment.
     var current: () -> String?
     var changed: (String) -> Void
@@ -81,6 +137,10 @@ struct MarkdownEditor {
         fileprivate func changed(_ v: NoteTextView) {
             parent.changed(NoteEditor.state(v).text)
             look(v)
+            #if os(macOS)
+            painter?.look(v)
+            (v as? MarkdownTextView)?.measure()
+            #endif
         }
 
         /// Whether the text view goes on by itself.
@@ -103,6 +163,12 @@ struct MarkdownEditor {
             let ask = NoteEditor.state(v).ask, editor = parent.editor
             // Not while the page is being laid out.
             if editor.ask != ask { Task { editor.ask = ask } }
+            #if os(macOS)
+            if let place = switch ask { case .link(_, let r)?, .command(_, let r)?: r; case nil: nil }, let v = v as? MarkdownTextView {
+                let caret = v.place(of: place), seen = v.visibleRect
+                Task { (editor.caret, editor.seen) = (caret, seen) }
+            }
+            #endif
         }
     }
 }
@@ -160,9 +226,9 @@ extension MarkdownEditor: UIViewRepresentable {
 
     func updateUIView(_ v: UITextView, context: Context) {
         context.coordinator.parent = self
-        // SwiftUI may bring a text that is a few keystrokes old: while the text is typed here, the view knows better.
-        guard !v.isFirstResponder, !editor.isApplying, let now = current(), v.text != now else { return }
-        v.text = now
+        // `text` may be a few keystrokes old; what is stored is not. Where it differs it was changed on another device.
+        guard !editor.isApplying, v.markedTextRange == nil, let now = current(), v.text != now else { return }
+        if v.isFirstResponder { editor.apply(.following(NoteEditor.state(v), now)) } else { v.text = now }
     }
 }
 
@@ -177,30 +243,167 @@ extension NoteEditor {
 
     func focus() { if let view { view.window?.makeFirstResponder(view) } }
 
+    /// Pictures have come from another device.
+    func refreshPictures() {
+        guard let v = view as? MarkdownTextView, let p = v.painter else { return }
+        p.askAgain()
+        p.paintAll(v)
+        v.measure()
+    }
+
+    /// The cursor goes there, and the page with it.
+    func go(to i: Int) {
+        guard let view else { return }
+        focus()
+        view.setSelectedRange(NSRange(location: min(i, (view.string as NSString).length), length: 0))
+        view.scrollRangeToVisible(view.selectedRange())
+    }
+
     private func replace(_ r: NSRange, _ s: String, in v: NSTextView) { v.insertText(s, replacementRange: r) }
     /// `insertText` has told the delegate, but before the cursor was put where it belongs.
     private func changed(_ v: NSTextView) { (v.delegate as? MarkdownEditor.Coordinator)?.changed(v) }
 }
 
-private final class MarkdownTextView: NSTextView {
+final class MarkdownTextView: NSTextView {
     var takesPicture: ((Data) -> Void)?
     weak var editor: NoteEditor?
-    private static let column: CGFloat = 680
+    weak var painter: MarkdownPainter?
 
-    /// Long lines are hard to read: in a wide window the text keeps to the column the title and the page keep to.
     override func setFrameSize(_ size: NSSize) {
-        let side = max(28, (size.width - Self.column) / 2 + 28)
-        if textContainerInset.width != side { textContainerInset = NSSize(width: side, height: 8) }
+        let old = frame.width
         super.setFrameSize(size)
+        guard size.width != old else { return }
+        if painter?.page.tables.isEmpty == false { painter?.paintAll(self) }
+        measure()
     }
+
+    /// The page scrolls as a whole, so the text is as high as it needs.
+    func measure() {
+        guard let layoutManager, let textContainer, let editor else { return }
+        layoutManager.ensureLayout(for: textContainer)
+        let h = ceil(layoutManager.usedRect(for: textContainer).height) + textContainerInset.height * 2
+        guard abs(h - editor.height) > 0.5 else { return }
+        Task { [weak self] in
+            editor.height = h
+            // A new last line is in sight only once the page has made room for it.
+            try? await Task.sleep(for: .milliseconds(30))
+            if let self, self.window?.firstResponder === self { self.scrollRangeToVisible(self.selectedRange()) }
+        }
+    }
+
+    func place(of r: NSRange) -> CGRect {
+        guard let layoutManager, let textContainer else { return .zero }
+        let g = layoutManager.glyphRange(forCharacterRange: r, actualCharacterRange: nil)
+        return layoutManager.boundingRect(forGlyphRange: g, in: textContainer).offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+    }
+
+    private func look() { painter?.look(self); measure() }
+
+    override func becomeFirstResponder() -> Bool {
+        let done = super.becomeFirstResponder()
+        // The window tells who is first only afterwards.
+        Task { look() }
+        return done
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let done = super.resignFirstResponder()
+        Task { look() }
+        return done
+    }
+
+    private(set) var isDragging = false
 
     override func mouseDown(with e: NSEvent) {
         if e.clickCount == 1, let i = character(at: e) {
             let keys = e.modifierFlags.intersection([.command, .shift, .option, .control])
-            if keys == .command, let l = MarkdownSyntax.link(in: string, at: i) { editor?.opens?(l); return }
+            let isShown = painter?.page.active.map { NSLocationInRange(i, $0) } == true
+            if keys == .command || keys.isEmpty && painter != nil && !isShown, let l = MarkdownSyntax.link(in: string, at: i) { editor?.opens?(l); return }
             if keys.isEmpty, let editor, let done = editor.now?.ticked(at: i) { editor.apply(done); return }
         }
+        // Until the button is let go: lines that change their height would run from under the pointer.
+        isDragging = true
         super.mouseDown(with: e)
+        isDragging = false
+        look()
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        each(.noteBox) { r, _ in addCursorRect(place(of: r), cursor: .pointingHand) }
+    }
+
+    // MARK: What stands for the marks
+
+    private func each(_ key: NSAttributedString.Key, in range: NSRange? = nil, _ body: (NSRange, Any) -> Void) {
+        guard let textStorage else { return }
+        textStorage.enumerateAttribute(key, in: range ?? NSRange(location: 0, length: textStorage.length)) { v, r, _ in if let v { body(r, v) } }
+    }
+
+    /// Where the letters stand, from the top of the view.
+    private func baseline(_ i: Int) -> CGFloat {
+        guard let layoutManager else { return 0 }
+        let g = layoutManager.glyphIndexForCharacter(at: i)
+        return layoutManager.lineFragmentRect(forGlyphAt: g, effectiveRange: nil).minY + layoutManager.location(forGlyphAt: g).y + textContainerOrigin.y
+    }
+
+    override func drawBackground(in rect: NSRect) {
+        super.drawBackground(in: rect)
+        guard let painter, let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else { return }
+        let o = textContainerOrigin, width = textContainer.size.width
+        let glyphs = layoutManager.glyphRange(forBoundingRect: rect.offsetBy(dx: -o.x, dy: -o.y), in: textContainer)
+        let seen = layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        func lines(_ r: NSRange) -> CGRect {
+            var out = CGRect.null
+            layoutManager.enumerateLineFragments(forGlyphRange: layoutManager.glyphRange(forCharacterRange: r, actualCharacterRange: nil)) { f, _, _, _, _ in out = out.union(f) }
+            return out.offsetBy(dx: o.x, dy: o.y)
+        }
+
+        for b in painter.page.blocks where b.style == .codeBlock && NSIntersectionRange(b.range, seen).length > 0 {
+            let r = lines(b.range)
+            NSColor.labelColor.withAlphaComponent(0.06).setFill()
+            NSBezierPath(roundedRect: CGRect(x: o.x, y: r.minY, width: width, height: r.height), xRadius: 10, yRadius: 10).fill()
+        }
+        each(.noteBar, in: seen) { r, _ in
+            let r = lines(r)
+            NSColor.labelColor.setFill()
+            CGRect(x: o.x, y: r.minY, width: 3, height: r.height - 4).fill()
+        }
+        each(.noteRule, in: seen) { r, _ in
+            let r = lines(r)
+            NSColor.separatorColor.setFill()
+            CGRect(x: o.x, y: r.midY.rounded(), width: width, height: 1).fill()
+        }
+        each(.noteRow, in: seen) { r, _ in
+            let r = lines(r)
+            NSColor.separatorColor.setFill()
+            CGRect(x: o.x, y: r.maxY - 1, width: width, height: 1).fill()
+        }
+        each(.noteBullet, in: seen) { r, _ in
+            let p = place(of: r), y = baseline(r.location)
+            NSColor.secondaryLabelColor.setFill()
+            NSBezierPath(ovalIn: CGRect(x: p.midX - 2.5, y: y - 7.5, width: 5, height: 5)).fill()
+        }
+        each(.noteBox, in: seen) { r, done in
+            let p = place(of: r), y = baseline(r.location), isDone = done as? Bool == true
+            let look = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular).applying(.init(paletteColors: isDone ? [.textBackgroundColor, .secondaryLabelColor] : [.secondaryLabelColor]))
+            guard let i = NSImage(systemSymbolName: isDone ? "checkmark.square.fill" : "square", accessibilityDescription: nil)?.withSymbolConfiguration(look) else { return }
+            i.draw(in: CGRect(x: p.minX, y: y - 5.5 - i.size.height / 2, width: i.size.width, height: i.size.height), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
+        each(.notePicture, in: seen) { r, name in
+            guard let id = (name as? String).flatMap(UUID.init(uuidString:)) else { return }
+            let l = lines(r), size = painter.shownSize(id)
+            let place = CGRect(x: o.x, y: l.maxY - size.height - 7, width: size.width, height: size.height), shape = NSBezierPath(roundedRect: place, xRadius: 10, yRadius: 10)
+            guard let i = painter.pictures[id] else {
+                NSColor.labelColor.withAlphaComponent(0.06).setFill()
+                shape.fill()
+                return
+            }
+            NSGraphicsContext.saveGraphicsState()
+            shape.addClip()
+            i.draw(in: place, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
+            NSGraphicsContext.restoreGraphicsState()
+        }
     }
 
     /// Right under the pointer; nil over empty space.
@@ -233,9 +436,12 @@ private final class MarkdownTextView: NSTextView {
 }
 
 extension MarkdownEditor: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSScrollView {
+    func makeNSView(context: Context) -> NSTextView {
         let v = MarkdownTextView(usingTextLayoutManager: false)
         v.editor = editor
+        editor.source = source
+        v.painter = context.coordinator.painter
+        v.painter?.source = { [weak editor] in editor?.source?($0) ?? .init(id: $0, url: URL(filePath: "/dev/null"), key: nil) }
         v.textStorage?.delegate = context.coordinator.painter
         v.takesPicture = { [weak editor] in editor?.takesPicture?($0) }
         v.string = text
@@ -247,10 +453,11 @@ extension MarkdownEditor: NSViewRepresentable {
         v.font = .monospacedSystemFont(ofSize: 14, weight: .regular)
         v.textColor = .labelColor
         v.textContainer?.lineFragmentPadding = 0
-        v.isVerticallyResizable = true
-        v.autoresizingMask = .width
+        v.isVerticallyResizable = false
+        v.isHorizontallyResizable = false
+        v.textContainerInset = NSSize(width: 0, height: 4)
         v.textContainer?.widthTracksTextView = true
-        v.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        v.textContainer?.size.height = CGFloat.greatestFiniteMagnitude
         // Dashes and quotes are part of the Markdown.
         v.isAutomaticDashSubstitutionEnabled = false
         v.isAutomaticQuoteSubstitutionEnabled = false
@@ -265,23 +472,22 @@ extension MarkdownEditor: NSViewRepresentable {
             v.writingToolsBehavior = .none
         }
         if let p = context.coordinator.painter { v.typingAttributes = MarkdownStyle.base; p.paint(v) }
-        let s = NSScrollView()
-        s.drawsBackground = false
-        s.hasVerticalScroller = true
-        s.documentView = v
         editor.view = v
         placeCursor(v)
         for n in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
             NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.undone), name: n, object: nil)
         }
-        return s
+        return v
     }
 
-    func updateNSView(_ s: NSScrollView, context: Context) {
+    func updateNSView(_ v: NSTextView, context: Context) {
         context.coordinator.parent = self
-        guard let v = s.documentView as? NSTextView, v.window?.firstResponder !== v, !editor.isApplying, let now = current(), v.string != now else { return }
+        // What is stored differs only where it was changed on another device.
+        guard !editor.isApplying, !v.hasMarkedText(), let now = current(), v.string != now else { return }
+        if v.window?.firstResponder === v { editor.apply(.following(NoteEditor.state(v), now)); return }
         v.string = now
         context.coordinator.painter?.paint(v)
+        (v as? MarkdownTextView)?.measure()
     }
 }
 
@@ -293,13 +499,18 @@ extension MarkdownEditor.Coordinator: NSTextViewDelegate {
     }
 
     func textView(_ v: NSTextView, doCommandBy s: Selector) -> Bool {
+        if !v.hasMarkedText(), parent.editor.takes(s) { return true }
         let back = s == #selector(NSResponder.insertBacktab(_:))
         guard !v.hasMarkedText(), back || s == #selector(NSResponder.insertTab(_:)), let e = parent.editor.now?.indented(outward: back) else { return false }
         parent.editor.apply(e)
         return true
     }
 
-    func textViewDidChangeSelection(_ n: Notification) { if let v = n.object as? NSTextView { look(v) } }
+    func textViewDidChangeSelection(_ n: Notification) {
+        guard let v = n.object as? MarkdownTextView else { return }
+        look(v)
+        if !v.isDragging, !parent.editor.isApplying { painter?.look(v); v.measure() }
+    }
     func textView(_ v: NSTextView, shouldChangeTextIn range: NSRange, replacementString s: String?) -> Bool { parent.editor.isApplying || types(s ?? "", range, v) }
 }
 #endif
