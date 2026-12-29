@@ -202,7 +202,7 @@ test("the page gets plain notes, and of locked ones only how many", async () => 
   await call("PUT", `paper?shelf=Notes&key=${b}`, paper({ id: b, modified: 5, folder: "", sealed: "AAAA" }), { "X-Seen": "0" });
   const r = await (await call("GET", "notes")).json();
   assert.equal(r.locked, 1);
-  assert.deepEqual(r.notes.map((n) => [n.id, n.title, n.folder]), [[a.toLowerCase(), "Plan", "Home"]]);
+  assert.deepEqual(r.notes.map((n) => [n.id, n.title]), [[a.toLowerCase(), "Plan"]]);
 });
 
 test("pictures of notes come and go", async () => {

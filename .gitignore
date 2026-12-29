@@ -3,9 +3,10 @@ xcuserdata/
 build/
 DerivedData/
 __pycache__/
-# Large and downloadable: see Murmur/README.md and Training/README.md
-Murmur/Vendor/
+# Large and downloadable: see README.md and Training/README.md
+Common/Vendor/
 Training/tagger.pt
 Training/model/
 Training/nerel/
 Training/eval/speech/audio/
+node_modules/

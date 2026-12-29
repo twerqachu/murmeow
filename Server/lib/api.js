@@ -182,7 +182,7 @@ Object.assign(app, {
     const notes = rows.map((r) => unpack(JSON.parse(r.paper).value)).filter(Boolean);
     await send(req, res, {
       locked: notes.filter((n) => n.sealed).length,
-      notes: notes.filter((n) => !n.sealed && n.text).map((n) => ({ id: n.id.toLowerCase(), title: n.text.title, body: n.text.body, folder: n.folder ?? "", pinned: !!n.pinned, modified: toISO(n.modified) })),
+      notes: notes.filter((n) => !n.sealed && n.text).map((n) => ({ id: n.id.toLowerCase(), title: n.text.title, body: n.text.body, pinned: !!n.pinned, modified: toISO(n.modified) })),
     });
   },
 

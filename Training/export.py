@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""python3 export.py: tagger.pt -> Murmur/Resources/entities.bin (weights, vocabulary and the examples the phone rehearses on)."""
+"""python3 export.py: tagger.pt -> Common/Resources/entities.bin (weights, vocabulary and the examples the phone rehearses on)."""
 import json, random, struct, sys
 from bert import *; from data import *
 m = Tagger(); m.load_state_dict(torch.load('tagger.pt', map_location='cpu')); m.eval()
@@ -54,7 +54,7 @@ va = sample([spoken() for _ in range(900)] + rng.sample(nerel('dev'), 500), 2400
 for n, (f, l) in (('train', tr), ('check', va)): put(n + '.x', f, 'i8'); put(n + '.y', l, 'u8')
 voc = open('model/vocab.txt', encoding='utf8').read().rstrip('\n').encode(); head['vocab'] = dict(at=len(blob), shape=[len(voc)], kind='text'); blob.extend(voc)
 j = json.dumps(dict(labels=LABELS, tensors=head)).encode(); j += b' ' * (-(len(j) + 4) % 16)
-open('../Murmur/Resources/entities.bin', 'wb').write(struct.pack('<I', len(j)) + j + blob)
+open('../Common/Resources/entities.bin', 'wb').write(struct.pack('<I', len(j)) + j + blob)
 print('MB', (len(blob) + len(j)) / 1e6, 'rehearse', len(tr[1]), 'check', len(va[1]))
 # What the app must reproduce.
 out = []

@@ -102,7 +102,7 @@ function list() {
   } else if (state.tab === "notes") {
     const words = state.query.toLowerCase().split(/\s+/).filter(Boolean);
     for (const n of state.notes.notes.toSorted((a, b) => b.pinned - a.pinned || b.modified.localeCompare(a.modified))) {
-      const all = `${n.title}\n${n.body}\n${n.folder}`.toLowerCase();
+      const all = `${n.title}\n${n.body}\n${shelvesOf(n).join("\n")}`.toLowerCase();
       if (words.every((w) => all.includes(w))) out.push(noteRow(n));
     }
     if (!out.length) out.push(empty(state.query ? t("Nothing found", "Ничего не нашлось") : t("No notes", "Заметок нет")));
@@ -118,7 +118,8 @@ function list() {
   ui.list.scrollTop = top;
 }
 
-const noteRow = (n) => el("button", { class: "row", onclick: () => { location.hash = `note-${n.id}`; } }, el("b", {}, (n.pinned ? "★ " : "") + (n.title || t("Untitled", "Без названия"))), el("span", { class: "quiet" }, [when(n.modified), n.folder].filter(Boolean).join(" · ")));
+const shelvesOf = (n) => state.shelves.notebooks.filter((b) => b.notes.some((x) => String(x.note ?? x).toLowerCase() === n.id)).map((b) => b.name);
+const noteRow = (n) => el("button", { class: "row", onclick: () => { location.hash = `note-${n.id}`; } }, el("b", {}, (n.pinned ? "★ " : "") + (n.title || t("Untitled", "Без названия"))), el("span", { class: "quiet" }, [when(n.modified), ...shelvesOf(n)].join(" · ")));
 
 const back = () => el("button", { class: "pill back", onclick: () => { location.hash = ""; } }, t("← Back", "← Назад"));
 
@@ -144,7 +145,7 @@ function note(id) {
   const n = state.notes.notes.find((x) => x.id === id);
   if (!n) { location.hash = ""; return; }
   const find = (name) => state.notes.notes.find((x) => x.title.trim().toLowerCase() === name.toLowerCase());
-  ui.page.replaceChildren(el("article", { class: "sheet" }, back(), n.folder ? el("p", { class: "quiet" }, n.folder) : null, el("h1", {}, n.title || t("Untitled", "Без названия")),
+  ui.page.replaceChildren(el("article", { class: "sheet" }, back(), shelvesOf(n).length ? el("p", { class: "quiet" }, shelvesOf(n).join(" · ")) : null, el("h1", {}, n.title || t("Untitled", "Без названия")),
     el("p", { class: "quiet" }, when(n.modified, { dateStyle: "long", timeStyle: "short" })),
     markdown(n.body, { picture: (p) => `/api/picture?id=${p}`, link: (name) => { const to = find(name); return to && `#note-${to.id}`; } })));
   scrollTo(0, 0);
