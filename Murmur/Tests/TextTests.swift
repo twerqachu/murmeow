@@ -68,6 +68,8 @@ final class AskTests: XCTestCase {
         let s = [source(1, "Плитку везут в среду."), source(2, "Смета вышла на двести тысяч.")]
         XCTAssertEqual(LibraryAsker.read("[1] Плитку везут в среду. [2] Смета вышла на двести тысяч.", s).text, "Плитку везут в среду. [1] Смета вышла на двести тысяч. [2]")
         XCTAssertEqual(LibraryAsker.read("Плитку везут в среду [1]. Смета вышла на", s).text, "Плитку везут в среду [1].")
+        let theme = LibraryAsker.read("Чаще всего вы говорите о ремонте.", s, everything: true)
+        XCTAssertEqual(theme.text, "Чаще всего вы говорите о ремонте."); XCTAssertEqual(theme.sources.count, 2)
         let long = LibraryAsker.read(String(repeating: "Плитку везут в среду [1]. ", count: 12), s).text ?? ""
         XCTAssertEqual(long.components(separatedBy: "[1]").count - 1, 6)
     }
@@ -77,7 +79,11 @@ final class AskTests: XCTestCase {
     func testAnAnswerNeedsASource() {
         let s = [source(1, "Плитку везут в среду."), source(2, "Смета вышла на двести тысяч.")]
         XCTAssertEqual(LibraryAsker.read("Смета — двести тысяч [2].", s).text, "Смета — двести тысяч [2].")
-        XCTAssertNil(LibraryAsker.read("Смета — двести тысяч.", s).text)
+        // Without a number, but the excerpt says it.
+        XCTAssertEqual(LibraryAsker.read("Смета — двести тысяч.", s).text, "Смета — двести тысяч. [2]")
+        XCTAssertNil(LibraryAsker.read("Погода хорошая.", s).text)
+        XCTAssertEqual(LibraryAsker.read("Погода хорошая. Плитку везут в среду [1].", s).text, "Плитку везут в среду [1].")
+        XCTAssertEqual(LibraryAsker.read("The estimate is two hundred thousand [2].", s).sources.map(\.id), [2])
         XCTAssertNil(LibraryAsker.read("Рецепт борща простой [99].", s).text)
         XCTAssertNil(LibraryAsker.read("НЕТ ОТВЕТА", s).text)
         XCTAssertNil(LibraryAsker.read("[1] No answer", s).text)
