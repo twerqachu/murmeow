@@ -61,6 +61,23 @@ struct AuroraBackground: View {
     }
 }
 
+// MARK: - Rows
+
+/// The shape of a row in a list. On a page with margins it is a card like everything else there; on a phone the rows of
+/// the feed reach the edges of the screen, and there is nothing to round.
+struct RowShape {
+    /// How far the page's margin is crossed; 0 on a page with margins.
+    var margin: CGFloat = 0
+    /// From the text to the edge of the row, as in the tiles.
+    var inset: CGFloat { margin > 0 ? margin : 14 }
+    var shape: AnyShape { margin > 0 ? AnyShape(Rectangle()) : AnyShape(Theme.card) }
+
+    /// The line under a row: a rounded one keeps away from it.
+    var line: some View {
+        Rectangle().fill(Theme.line).frame(height: 1).padding(.vertical, margin > 0 ? 0 : 4)
+    }
+}
+
 // MARK: - Building blocks
 
 extension View {

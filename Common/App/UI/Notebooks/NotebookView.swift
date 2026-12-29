@@ -90,9 +90,9 @@ struct NotebookView: View {
             if !mine.isEmpty { SectionTitle(title: loc("Записи"), symbol: "") }
             ForEach(mine) { r in
                 NavigationLink { RecordingPage(id: r.id) } label: { RecordingCard(recording: r) }
-                    .buttonStyle(RowButtonStyle())
+                    .buttonStyle(RowButtonStyle(reach: 0))
                     .contextMenu { Button("Убрать из блокнота") { withAnimation(Theme.motion) { NotebookStore.shared.take(r.id, from: n.id) } } }
-                Rectangle().fill(Theme.line).frame(height: 1)
+                RowShape().line
             }
         }
     }

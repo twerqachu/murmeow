@@ -71,9 +71,9 @@ struct NotebookNotes: View {
                             NoteRow(note: n)
                         }
                     }
-                    .buttonStyle(RowButtonStyle())
+                    .buttonStyle(RowButtonStyle(reach: 0))
                     .contextMenu { Button("Убрать из блокнота") { withAnimation(Theme.motion) { NotebookStore.shared.take(note: n.id, from: notebook.id) } } }
-                    Rectangle().fill(Theme.line).frame(height: 1)
+                    RowShape().line
                 }
                 if closed > 0 {
                     HStack {

@@ -196,8 +196,8 @@ struct NoteView: View {
             VStack(alignment: .leading, spacing: 0) {
                 SectionTitle(title: loc("Ссылаются сюда"), symbol: "")
                 ForEach(back) { b in
-                    Button { next = NoteRef(id: b.id) } label: { NoteRow(note: b) }.buttonStyle(RowButtonStyle())
-                    if b.id != back.last?.id { Rectangle().fill(Theme.line).frame(height: 1) }
+                    Button { next = NoteRef(id: b.id) } label: { NoteRow(note: b) }.buttonStyle(RowButtonStyle(reach: 0))
+                    if b.id != back.last?.id { RowShape().line }
                 }
             }
             .padding(.top, 12)

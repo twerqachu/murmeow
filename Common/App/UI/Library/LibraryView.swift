@@ -24,6 +24,7 @@ struct LibraryView: View {
     #else
     private let margin: CGFloat = 0
     #endif
+    private var row: RowShape { RowShape(margin: margin) }
 
     var body: some View {
         // Deliberately no bound `path`: on macOS 26 a bound NavigationStack inside a
@@ -134,7 +135,7 @@ struct LibraryView: View {
                 switch item {
                 case .recording(let rec): line(rec)
                 case .note(let note):
-                    NoteLine(note: note, inset: max(4, margin), swiped: $swiped, deleting: $deletingNote) { desk.opened = .note(NoteRef(id: $0)) }
+                    NoteLine(note: note, row: row, swiped: $swiped, deleting: $deletingNote) { desk.opened = .note(NoteRef(id: $0)) }
                 }
             }
             if items.count > shown {
@@ -150,15 +151,15 @@ struct LibraryView: View {
         SwipeActions(id: rec.id, open: $swiped, leading: quick(rec), trailing: [
             SwipeAction(title: loc("Удалить"), symbol: "trash") { deleting = rec },
             SwipeAction(title: loc("Поделиться"), symbol: "square.and.arrow.up", shares: rec)
-        ]) {
-            Button { desk.opened = .recording(rec.id) } label: { RecordingCard(recording: rec, inset: max(4, margin)) }
-                .buttonStyle(TapRowStyle())
+        ], shape: row.shape) {
+            Button { desk.opened = .recording(rec.id) } label: { RecordingCard(recording: rec, row: row) }
+                .buttonStyle(TapRowStyle(row: row))
         }
         #if os(iOS)
         .matchedTransitionSource(id: rec.id, in: zoom)
         #endif
         .contextMenu { RecordingMenu(recording: rec) }
-        Rectangle().fill(Theme.line).frame(height: 1)
+        row.line
     }
 
     /// The star is first for every row, so a long swipe always means the same.
@@ -175,11 +176,13 @@ struct LibraryView: View {
 
 /// Full-width row: whole area clickable, faint highlight on hover/press.
 struct RowButtonStyle: ButtonStyle {
+    /// How far the highlight goes past a row whose text begins at its very edge; 0 for those with an inset of their own.
+    var reach: CGFloat = 10
     @State private var hovering = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .contentShape(.rect)
-            .background(configuration.isPressed ? Theme.faint : hovering ? Theme.faint.opacity(0.6) : .clear)
+            .background { Theme.card.fill(configuration.isPressed ? Theme.faint : hovering ? Theme.faint.opacity(0.6) : .clear).padding(.horizontal, -reach) }
             .onHover { hovering = $0 }
             .animation(Theme.motion, value: hovering)
     }

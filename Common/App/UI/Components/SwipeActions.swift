@@ -19,6 +19,7 @@ struct SwipeActions<Content: View>: View {
     @Binding var open: UUID?
     var leading: [SwipeAction]
     var trailing: [SwipeAction]
+    var shape = AnyShape(Rectangle())
     @ViewBuilder var content: Content
     @State private var offset: CGFloat = 0
     /// Where the row rests: 0, or the width of the buttons.
@@ -50,7 +51,7 @@ struct SwipeActions<Content: View>: View {
                     if offset < 0 { buttons(trailing.reversed()) }
                 }
             }
-            .clipped()
+            .clipShape(shape)
             .onChange(of: armed) { _, now in
                 guard side != 0 else { return }
                 // Deleting is told from the rest before the finger lets go.
@@ -157,12 +158,13 @@ private struct ShareFiles<Face: View>: View {
 
 /// For links in rows that slide: an ordinary button would also fire when a swipe ends on it, a tap does not.
 struct TapRowStyle: PrimitiveButtonStyle {
+    var row = RowShape()
     @State private var hovering = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .contentShape(.rect)
-            .background(hovering ? Theme.faint.opacity(0.6) : .clear)
+            .background(hovering ? Theme.faint.opacity(0.6) : .clear, in: row.shape)
             .onHover { hovering = $0 }
             .animation(Theme.motion, value: hovering)
             .onTapGesture { configuration.trigger() }

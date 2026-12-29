@@ -119,16 +119,13 @@ struct NoteTiles: View {
     private func tile(_ symbol: String, _ name: Text, alert: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Image(systemName: symbol).font(.title3.weight(.light)).contentTransition(.symbolEffect(.replace))
+                Image(systemName: symbol).font(.title3.weight(.light)).contentTransition(.symbolEffect(.replace)).frame(height: 22)
                 Spacer()
                 if alert { Image(systemName: "exclamationmark.circle").foregroundStyle(.secondary) }
             }
             name.font(.subheadline.weight(.medium)).lineLimit(1)
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.faint, in: Theme.card)
-        .contentShape(Theme.card)
+        .glassCard(padding: 14)
     }
 }
 
@@ -224,7 +221,7 @@ private struct NoteRows: View {
 
     var body: some View {
         LazyVStack(spacing: 0) {
-            ForEach(notes) { NoteLine(note: $0, inset: max(4, margin), swiped: $swiped, deleting: $deleting, open: open) }
+            ForEach(notes) { NoteLine(note: $0, row: RowShape(margin: margin), swiped: $swiped, deleting: $deleting, open: open) }
         }
         .padding(.horizontal, -margin)
         .deletesNote($deleting)
@@ -234,7 +231,7 @@ private struct NoteRows: View {
 /// A note's row with everything that can be done to it, and the line under it.
 struct NoteLine: View {
     var note: Note
-    var inset: CGFloat
+    var row: RowShape
     /// The row whose buttons are out.
     @Binding var swiped: UUID?
     @Binding var deleting: Note?
@@ -244,14 +241,14 @@ struct NoteLine: View {
         let store = NotesStore.shared, symbol = note.pinned ? "pin.slash" : "pin"
         SwipeActions(id: note.id, open: $swiped,
                      leading: [SwipeAction(title: note.pinned ? loc("Открепить") : loc("Закрепить"), symbol: symbol) { withAnimation(Theme.motion) { store.pin(note.id) } }],
-                     trailing: [SwipeAction(title: loc("Удалить"), symbol: "trash") { deleting = note }]) {
-            Button { open(note.id) } label: { NoteRow(note: note, inset: inset) }.buttonStyle(TapRowStyle())
+                     trailing: [SwipeAction(title: loc("Удалить"), symbol: "trash") { deleting = note }], shape: row.shape) {
+            Button { open(note.id) } label: { NoteRow(note: note, row: row) }.buttonStyle(TapRowStyle(row: row))
         }
         .contextMenu {
             Button(note.pinned ? "Открепить" : "Закрепить", systemImage: symbol) { store.pin(note.id) }
             Button("Удалить", systemImage: "trash", role: .destructive) { deleting = note }
         }
-        Rectangle().fill(Theme.line).frame(height: 1)
+        row.line
     }
 }
 
@@ -266,10 +263,10 @@ extension View {
 /// A note in a list, with the look of a recording.
 struct NoteRow: View {
     var note: Note
-    var inset: CGFloat = 4
+    var row = RowShape()
 
     var body: some View {
-        FeedRow(title: title, inset: inset) {
+        FeedRow(title: title, row: row) {
             KindIcon(symbol: "note.text", name: loc("Заметка"))
             RecordingMeta(date: note.modified)
             if note.pinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.secondary).accessibilityLabel("Закреплена") }
@@ -306,8 +303,8 @@ struct FoundNotes: View {
             VStack(alignment: .leading, spacing: 0) {
                 SectionTitle(title: loc("Заметки"), symbol: "")
                 ForEach(expanded ? found : Array(found.prefix(5))) { n in
-                    Button { open(n.id) } label: { NoteRow(note: n) }.buttonStyle(RowButtonStyle())
-                    Rectangle().fill(Theme.line).frame(height: 1)
+                    Button { open(n.id) } label: { NoteRow(note: n) }.buttonStyle(RowButtonStyle(reach: 0))
+                    RowShape().line
                 }
                 if found.count > 5 { MoreButton(expanded: $expanded, total: found.count).padding(.top, 12) }
             }

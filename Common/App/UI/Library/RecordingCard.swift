@@ -5,11 +5,10 @@ import SwiftUI
 struct RecordingCard: View {
     @Environment(ProcessingCenter.self) private var processing
     var recording: Recording
-    /// From the text to the edge of the row; the picture goes all the way.
-    var inset: CGFloat = 4
+    var row = RowShape()
 
     var body: some View {
-        FeedRow(title: recording.shownTitle, inset: inset) {
+        FeedRow(title: recording.shownTitle, row: row) {
             KindIcon(symbol: "waveform", name: loc("Запись"))
             RecordingMeta(date: recording.createdAt, duration: recording.hasAudio ? recording.duration : nil)
             if recording.isFavorite {
@@ -46,8 +45,7 @@ struct KindIcon: View {
 /// One look for the rows of the recordings and of the notes.
 struct FeedRow<Meta: View, More: View, Backdrop: View>: View {
     var title: String
-    /// From the text to the edge of the row; the picture goes all the way.
-    var inset: CGFloat = 4
+    var row = RowShape()
     @ViewBuilder var meta: Meta
     @ViewBuilder var more: More
     @ViewBuilder var backdrop: Backdrop
@@ -62,8 +60,8 @@ struct FeedRow<Meta: View, More: View, Backdrop: View>: View {
             more
         }
         .padding(.vertical, 20)
-        .padding(.horizontal, inset)
+        .padding(.horizontal, row.inset)
         .frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
-        .background { if !StyleStore.shared.isHidden(.picture) { backdrop } }
+        .background { if !StyleStore.shared.isHidden(.picture) { backdrop.clipShape(row.shape) } }
     }
 }
