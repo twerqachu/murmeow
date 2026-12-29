@@ -24,6 +24,7 @@ struct PlayerBar: View {
             }
             .buttonStyle(RingButtonStyle(size: 42, filled: true))
             .keyboardShortcut(.space, modifiers: [])
+            .hotkey(.p) { player.toggle(recording.audioURL) }
             .accessibilityLabel(isPlaying ? "Пауза" : "Воспроизвести")
 
             Text(TimeFormat.short(progress * duration))

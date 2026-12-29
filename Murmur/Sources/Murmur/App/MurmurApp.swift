@@ -161,6 +161,7 @@ struct RecordingCommands: Commands {
 /// The marks of Markdown, for the note that is being written in the front window.
 struct NoteCommands: Commands {
     @FocusedValue(\.noteEditor) private var editor
+    @AppStorage(NoteFocus.key) private var focus = NoteFocus.paragraph
 
     var body: some Commands {
         CommandMenu("Формат") {
@@ -180,7 +181,9 @@ struct NoteCommands: Commands {
                 item("Нумерованный", "7", [.command, .shift]) { $0.marked("1. ") }
                 item("Цитата", "9", [.command, .shift]) { $0.marked("> ") }
                 Divider()
-                item("Ссылка на заметку", "k") { $0.inserted("[[") }
+                Button("Связать…") { editor?.link() }.keyboardShortcut("k", modifiers: .command)
+                Divider()
+                Toggle("Фокус на абзаце", isOn: Binding(get: { focus != .off }, set: { focus = $0 ? .paragraph : .off })).keyboardShortcut("d", modifiers: .command)
             }
             .disabled(editor == nil)
         }

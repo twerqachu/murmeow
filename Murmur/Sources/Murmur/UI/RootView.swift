@@ -2,49 +2,59 @@ import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum AppTab: Hashable { case library, notebooks, notes, settings, search, add }
+enum AppTab: Hashable { case library, notebooks, settings, about, add }
 
 struct RootView: View {
     @Environment(AppModel.self) private var app
     @Environment(ProcessingCenter.self) private var processing
-    @State private var tab: AppTab = .library
+    private var tab: AppTab { get { app.tab } nonmutating set { app.tab = newValue } }
     @State private var searchText = ""
 
-    /// "Записать" sits in the tab bar but is an action: picking it starts a recording and never changes the screen.
+    /// The plus sits in the tab bar but is an action: it brings out its two buttons, see `CreateFan`, and never changes the screen.
     private var selection: Binding<AppTab> {
-        Binding(get: { tab }, set: { if $0 == .add { app.showRecorder = true } else { tab = $0 } })
+        Binding(get: { tab }, set: { if $0 == .add { app.creating = true } else { tab = $0 } })
     }
 
     var body: some View {
         @Bindable var app = app
         @Bindable var reminders = app.reminders
         TabView(selection: selection) {
-            Tab("Записи", systemImage: "waveform", value: AppTab.library) {
+            Tab("Лента", systemImage: "waveform", value: AppTab.library) {
                 LibraryView().withMiniPlayer()
             }
-            Tab("Заметки", systemImage: "note.text", value: AppTab.notes) {
-                NotesView().withMiniPlayer()
-            }
+            .badge(hint(.one))
             Tab("Блокноты", systemImage: "books.vertical", value: AppTab.notebooks) {
                 NotebooksView().withMiniPlayer()
             }
-            Tab("Поиск", systemImage: "magnifyingglass", value: AppTab.search) {
+            .badge(hint(.two))
+            Tab("О вас", systemImage: "person", value: AppTab.about) {
                 SearchView(query: $searchText).withMiniPlayer()
             }
+            .badge(hint(.three))
             #if os(macOS)
             // On the iPhone the settings are behind the person at the top of every tab, see `ProfileButton`.
             Tab("Настройки", systemImage: "gearshape", value: AppTab.settings) {
                 NavigationStack { SettingsView() }.withMiniPlayer()
             }
+            .badge(hint(.four))
             #endif
             #if os(iOS)
             // The search role is what gives a tab the separate round slot.
-            Tab("Записать", systemImage: "plus", value: AppTab.add, role: .search) {
+            Tab("Создать", systemImage: "plus", value: AppTab.add, role: .search) {
                 Theme.paper.ignoresSafeArea()
             }
             #endif
         }
         .tabViewStyle(.sidebarAdaptable)
+        #if os(macOS)
+        .onAppear {
+            Hotkeys.shared.everywhere = { press($0) }
+            Hotkeys.shared.start()
+        }
+        #endif
+        #if os(iOS)
+        .modifier(Creates())
+        #endif
         .fontDesign(StyleStore.shared.style.font.design)
         .background(Theme.paper.ignoresSafeArea())
         // Theme values are plain statics: rebuild the tree when the style changes.
@@ -54,6 +64,7 @@ struct RootView: View {
         .onChange(of: app.selectedRecordingID) { _, id in
             guard id != nil else { return }
             if tab != .library { tab = .library }
+            if app.feed == .notes { app.feed = .all }
             app.selectedRecordingID = nil
         }
         #if DEBUG
@@ -63,10 +74,11 @@ struct RootView: View {
             case "models": tab = .settings
             case "settings": tab = .settings
             #endif
-            case "notes": tab = .notes
-            case "search": tab = .search
+            case "notes": tab = .library; app.feed = .notes
+            case "search", "about": tab = .about
             case "notebooks": tab = .notebooks
-            case "library": tab = .library
+            case "library": tab = .library; app.feed = .all
+            case "recordings": tab = .library; app.feed = .recordings
             default: break
             }
         }
@@ -76,8 +88,8 @@ struct RootView: View {
             case "models": tab = .settings
             case "settings": tab = .settings
             #endif
-            case "notes": tab = .notes
-            case "search": tab = .search
+            case "notes": tab = .library; app.feed = .notes
+            case "search", "about": tab = .about
             case "notebooks": tab = .notebooks
             default: break
             }
@@ -99,7 +111,7 @@ struct RootView: View {
         .sheet(isPresented: $app.showFollowUps) { FollowUpSheet() }
         .sheet(isPresented: $app.showWelcome) { WelcomeView() }
         .sheet(isPresented: $app.showQuiz) { QuizView() }
-        .sheet(isPresented: $app.showProfile) { ProfileView() }
+        .sheet(isPresented: $app.showProfile, onDismiss: { app.profileStep = nil }) { ProfileView(start: app.profileStep) }
         .sheet(item: $app.askingSpeaker) { SpeakerSheet(recording: $0) }
         .sheet(item: $reminders.opened) { ReminderSheet(reminder: $0) }
         .sheet(item: $reminders.asking) { ReminderAskSheet(recording: $0.id) }
@@ -131,8 +143,52 @@ struct RootView: View {
         #endif
     }
 
+    /// The key of a tab, in the sidebar while Control is held. The digit alone: the sidebar is narrow.
+    private func hint(_ key: Hotkey) -> Text? {
+        #if os(macOS)
+        Hotkeys.shared.isHeld ? Text(verbatim: String(key.label.suffix(1))) : nil
+        #else
+        nil
+        #endif
+    }
+
+    #if os(macOS)
+    private func press(_ key: Hotkey) -> Bool {
+        switch key {
+        case .one: tab = .library
+        case .two: tab = .notebooks
+        case .three: tab = .about
+        case .four: tab = .settings
+        case .r: app.showRecorder = true
+        case .i: app.showImporter = true
+        case .n: tab = .library; app.wantsNote = .plain
+        case .f: tab = .about; app.wantsSearch = true
+        default: return false
+        }
+        return true
+    }
+    #endif
+
     private func dismissToast() {
         app.toast = nil
         processing.banner = nil
     }
 }
+
+#if os(iOS)
+/// On a phone the buttons come out of the plus; on a wide screen the plus is at the top, and the system asks.
+private struct Creates: ViewModifier {
+    @Environment(AppModel.self) private var app
+    @Environment(\.horizontalSizeClass) private var width
+
+    func body(content: Content) -> some View {
+        @Bindable var app = app
+        content
+            .overlay { if width == .compact { CreateFan() } }
+            .confirmationDialog("Создать", isPresented: Binding(get: { app.creating && width != .compact }, set: { if !$0 { app.creating = false } })) {
+                Button("Голос") { app.showRecorder = true }
+                Button("Заметка") { app.tab = .library; app.wantsNote = .plain }
+            }
+    }
+}
+#endif

@@ -10,6 +10,8 @@ struct NoteView: View {
     @State private var oldTitle = ""
     @State private var editor = NoteEditor()
     @State private var next: NoteRef?
+    @State private var anchor: NoteAnchor?
+    @AppStorage(NoteFocus.key) private var focus = NoteFocus.paragraph
     @State private var missing: String?
     @State private var confirmDelete = false
     @State private var confirmReveal = false
@@ -43,6 +45,7 @@ struct NoteView: View {
         }
         .background { AuroraBackground() }
         .navigationDestination(item: $next) { NoteView(ref: $0) }
+        .navigationDestination(item: $anchor) { AnchorPage(anchor: $0) }
         .opensVault(door)
         .sheet(isPresented: $sharing) { ShareNoteSheet(note: ref.id) }
         .alert("Такой заметки нет", isPresented: Binding(get: { missing != nil }, set: { if !$0 { missing = nil } }), presenting: missing) { name in
@@ -114,6 +117,11 @@ struct NoteView: View {
         }
     }
 
+    private var focusMenu: some View {
+        Menu("Фокус", systemImage: focus == .off ? "circle.dotted" : "scope") { FocusPicker() }
+            .help("Остальной текст бледнеет, пока вы пишете")
+    }
+
     private func menu(_ n: Note, _ t: NoteText) -> some View {
         let store = NotesStore.shared
         return Menu {
@@ -157,6 +165,7 @@ struct NoteView: View {
     }
 
     private func follow(_ target: String) {
+        if let a = NoteAnchor(target) { anchor = a; return }
         if let id = NotesStore.shared.resolve(target) { if id != ref.id { next = NoteRef(id: id) } } else { missing = target }
     }
 
@@ -164,7 +173,7 @@ struct NoteView: View {
         switch link {
         case .note(let s): follow(NoteMarks.links("[[\(s)]]").first?.target ?? s)
         // Nothing but pages and letters: the text may have come from elsewhere.
-        case .address(let s): if let u = URL(string: s), ["http", "https", "mailto"].contains(u.scheme?.lowercased()) { openURL(u) }
+        case .address(let s): if NoteAnchor(s) != nil { follow(s) } else if let u = URL(string: s), ["http", "https", "mailto"].contains(u.scheme?.lowercased()) { openURL(u) }
         }
     }
 
@@ -239,34 +248,39 @@ struct NoteView: View {
     private func write(_ n: Note, _ t: NoteText) -> some View {
         let store = NotesStore.shared
         return ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 20) {
                 title(n)
-                    .font(.system(size: 30, weight: .semibold))
-                    .tracking(-0.4)
+                    .font(.system(size: 22, weight: .bold, design: .monospaced))
                     .onKeyPress(.downArrow) { editor.focus(); return .handled }
                 text(n, t)
                     .frame(height: editor.height)
                     .overlay(alignment: .topLeading) { NoteChoices(editor: editor) }
+                    .overlay(alignment: .topLeading) { LinkOffer(editor: editor) }
+                    .popover(isPresented: $editor.anchoring, attachmentAnchor: .rect(.rect(editor.spot)), arrowEdge: .bottom) { AnchorPicker(editor: editor, note: n.id) }
                     .overlay(alignment: .topLeading) {
-                        if t.body.isEmpty { Text("Пишите. «/» — вставить, «[[» — сослаться").font(.system(size: 16)).foregroundStyle(.tertiary).padding(.top, 4).allowsHitTesting(false) }
+                        if t.body.isEmpty { Text("Пишите. «/» — вставить, «[[» — сослаться").font(.system(size: 16, design: .monospaced)).foregroundStyle(.tertiary).padding(.top, 4).padding(.leading, MarkdownStyle.gutter).allowsHitTesting(false) }
                     }
+                    // The marks of headings hang left of the column.
+                    .padding(.leading, -MarkdownStyle.gutter)
                     .zIndex(1)
                 // The empty rest of the page belongs to the text.
-                Color.clear.frame(height: 160).contentShape(.rect).onTapGesture { editor.go(to: .max) }
+                Color.clear.frame(height: focus == .off ? 160 : 420).contentShape(.rect).onTapGesture { editor.go(to: .max) }
                 backlinks(n)
             }
-            .padding(.horizontal, 28)
-            .padding(.top, 20)
+            .padding(.horizontal, MarkdownStyle.gutter)
+            .padding(.top, 28)
             .padding(.bottom, 60)
-            .frame(maxWidth: 680, alignment: .leading)
+            .frame(maxWidth: 704, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
         .focusedSceneValue(\.noteEditor, editor)
         .modifier(TakesPictures(editor: editor, note: n.id))
         .pageBar("") {
             if n.isLocked { Button("Готово") { finish(); store.flush(); withAnimation(Theme.motion) { editing = false } } }
+            if !n.isLocked { focusMenu }
             menu(n, t)
         }
+        .onChange(of: focus) { editor.repaint?() }
         .onAppear { editor.opens = open }
         .onChange(of: store.arrivals) { editor.refreshPictures() }
         .task { if t.title.isEmpty { naming = true } else if n.isLocked || t.body.isEmpty { editor.focus() } }
@@ -276,7 +290,7 @@ struct NoteView: View {
         let store = NotesStore.shared
         return VStack(alignment: .leading, spacing: 0) {
             title(n)
-                .font(.system(size: 26, weight: .semibold))
+                .font(.system(size: 22, weight: .bold, design: .monospaced))
                 .padding(.horizontal, 28)
                 .padding(.vertical, 12)
                 .frame(maxWidth: 680)
@@ -288,16 +302,32 @@ struct NoteView: View {
         .modifier(TakesPictures(editor: editor, note: n.id))
         .inlineTitle()
         .toolbar {
+            if !n.isLocked { ToolbarItem(placement: .topBarTrailing) { focusMenu } }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Готово") { finish(); store.flush(); withAnimation(Theme.motion) { editing = false } }
             }
         }
         // The tabs would take the room the keyboard leaves.
         .toolbar(.hidden, for: .tabBar)
+        .onChange(of: focus) { editor.repaint?() }
         .onAppear { editor.opens = open }
         .task { if t.title.isEmpty { naming = true } else { editor.focus() } }
     }
     #endif
+}
+
+/// What stays dark while a note is written.
+struct FocusPicker: View {
+    @AppStorage(NoteFocus.key) private var focus = NoteFocus.paragraph
+
+    var body: some View {
+        Picker("Фокус", selection: $focus) {
+            Text("Весь текст").tag(NoteFocus.off)
+            Text("Предложение").tag(NoteFocus.sentence)
+            Text("Абзац").tag(NoteFocus.paragraph)
+        }
+        .pickerStyle(.inline)
+    }
 }
 
 /// What "/" and "[[" have to offer.
@@ -334,6 +364,7 @@ private enum NoteOffers {
             let more: [(String, String, String, @MainActor (NoteEditor) -> Void)] = [
                 (loc("Картинка"), "photo", "image picture photo картинка фото", { $0.run { $0.answered { $0 } }; $0.importing = true }),
                 (loc("Ссылка на заметку"), "link", "link ссылка", { $0.run { $0.answered { $0.inserted("[[") } } }),
+                (loc("Человек, блокнот, запись"), "person.crop.circle", "person notebook recording человек люди блокнот запись", { $0.run { $0.answered { $0 } }; $0.askAnchor() }),
             ]
             out += more.filter { m in q.isEmpty || m.2.split(separator: " ").contains { $0.hasPrefix(q) } }.map { NoteChoice(title: $0.0, symbol: $0.1, act: $0.3) }
             return out
@@ -374,6 +405,9 @@ private struct TakesPictures: ViewModifier {
                 Task { await add(d) }
             }
             .alert(trouble ?? "", isPresented: Binding(get: { trouble != nil }, set: { if !$0 { trouble = nil } })) { Button("Понятно") {} }
+            #if os(iOS)
+            .sheet(isPresented: $editor.anchoring) { AnchorPicker(editor: editor, note: note) }
+            #endif
             .onAppear {
                 editor.takesPicture = { d in Task { await add(d) } }
                 editor.offers = { NoteOffers.all($0, in: note) }
@@ -392,6 +426,25 @@ private struct TakesPictures: ViewModifier {
 }
 
 #if os(macOS)
+/// Over the chosen words.
+private struct LinkOffer: View {
+    var editor: NoteEditor
+
+    var body: some View {
+        if let r = editor.selection, !editor.anchoring {
+            Button("Связать", systemImage: "link") { editor.link() }
+                .buttonStyle(.bordered)
+                // Text runs under it.
+                .background(Theme.paper, in: .rect(cornerRadius: 8, style: .continuous))
+                .shadow(color: .black.opacity(0.15), radius: 5, y: 2)
+                .fixedSize()
+                .help("С человеком, блокнотом, записью или заметкой")
+                .offset(x: max(0, min(r.minX, 520)), y: r.minY - 32)
+                .transition(.opacity)
+        }
+    }
+}
+
 /// The list under the cursor: arrows choose, Return takes, Escape closes.
 private struct NoteChoices: View {
     var editor: NoteEditor
@@ -430,7 +483,7 @@ private struct NoteChoices: View {
             .background(.regularMaterial, in: .rect(cornerRadius: 10, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.outline, lineWidth: 0.5) }
             .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
-            .offset(x: max(0, min(editor.caret.minX - 14, 624 - Self.width)), y: below ? editor.caret.maxY + 4 : editor.caret.minY - height - 4)
+            .offset(x: max(0, min(editor.caret.minX - 14, 664 - Self.width)), y: below ? editor.caret.maxY + 4 : editor.caret.minY - height - 4)
         }
     }
 }
@@ -460,7 +513,7 @@ private struct NoteKeys: View {
         let blocks = NoteOffers.blocks
         Group {
             ForEach(blocks.prefix(2), id: \.symbol) { b in Button(b.name, systemImage: b.symbol) { editor.run(b.act) } }
-            Button("Ссылка на заметку", systemImage: "link") { editor.run { $0.inserted("[[") } }
+            Button("Связать", systemImage: "link") { editor.link() }
             Menu("Картинка", systemImage: "photo") {
                 Button("Из Фото…", systemImage: "photo.on.rectangle") { editor.picking = true }
                 Button("Из файлов…", systemImage: "folder") { editor.importing = true }

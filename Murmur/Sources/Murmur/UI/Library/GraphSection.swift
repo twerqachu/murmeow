@@ -4,7 +4,7 @@ import SwiftUI
 /// Watches the library and keeps the graph up to date. Draws nothing.
 struct GraphKeeper: View {
     @Environment(AppModel.self) private var app
-    @Query private var recordings: [Recording]
+    @Query(sort: \Recording.createdAt, order: .reverse) private var recordings: [Recording]
 
     var body: some View {
         Color.clear.onChange(of: recordings.map(\.graphKey), initial: true) {
@@ -12,6 +12,9 @@ struct GraphKeeper: View {
             app.rebuildBoard(recordings)
             app.reminders.sync()
             app.refreshWidgets()
+            // The other tabs open at once when what they show has been worked out already.
+            app.readDigests(recordings)
+            app.prepareOffers(recordings)
         }
     }
 }
@@ -111,20 +114,34 @@ struct GraphSection: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var selected: String?
-    @State private var layouts = Layouts()
+    @State private var places: [String: CGPoint] = GraphPlaces.last
+    @State private var size = CGSize.zero
 
-    /// Positions are worked out once per graph, not on every tap.
-    private final class Layouts {
-        private var key = 0
-        private var at: [String: CGPoint] = [:]
-        func layout(_ nodes: [PeopleGraph.Node], _ links: [PeopleGraph.Link], aspect: Double) -> [String: CGPoint] {
-            var h = Hasher()
-            h.combine(nodes.map(\.id)); h.combine(links.map(\.id)); h.combine(aspect)
-            let k = h.finalize()
-            if k != key { (key, at) = (k, PeopleGraph.layout(nodes, links, aspect: aspect)) }
+    /// Positions are worked out once per graph and shape, away from the screen's thread.
+    private struct GraphPlaces: Hashable {
+        var nodes: [PeopleGraph.Node], links: [PeopleGraph.Link], aspect: Double
+        static func == (a: Self, b: Self) -> Bool { a.aspect == b.aspect && a.nodes.map(\.id) == b.nodes.map(\.id) && a.links.map(\.id) == b.links.map(\.id) }
+        func hash(into h: inout Hasher) { h.combine(nodes.map(\.id)); h.combine(links.map(\.id)); h.combine(aspect) }
+
+        @MainActor private static var known: [Self: [String: CGPoint]] = [:]
+        @MainActor static var last: [String: CGPoint] = [:]
+
+        @MainActor func found() async -> [String: CGPoint] {
+            if let ready = Self.known[self] { Self.last = ready; return ready }
+            let at = await Self.work(nodes, links, aspect)
+            // Dragging the edge of the window makes many shapes.
+            if Self.known.count > 12 { Self.known = [:] }
+            Self.known[self] = at
+            Self.last = at
             return at
         }
+
+        @concurrent nonisolated private static func work(_ nodes: [PeopleGraph.Node], _ links: [PeopleGraph.Link], _ aspect: Double) async -> [String: CGPoint] {
+            PeopleGraph.layout(nodes, links, aspect: aspect)
+        }
     }
+
+    private static func area(_ size: CGSize) -> CGRect { CGRect(x: 40, y: 26, width: max(1, size.width - 80), height: max(1, size.height - 72)) }
 
     var body: some View {
         let core = app.graph.core()
@@ -133,6 +150,12 @@ struct GraphSection: View {
                 SectionTitle(title: loc("Связи"), symbol: "")
                 GeometryReader { g in picture(core.nodes, core.links, g.size) }
                     .frame(height: core.nodes.count < 5 ? 260 : 360)
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+                    .task(id: places(core)) {
+                        guard size != .zero else { return }
+                        let at = await places(core).found()
+                        if !Task.isCancelled, at != self.places { withAnimation(self.places.isEmpty ? Theme.motion : nil) { self.places = at } }
+                    }
                 if let id = selected, let n = app.graph.node(id) { details(n) } else {
                     Text(loc("Нажмите на человека. Пунктир — догадка") + (Blocks.shared.tasks ? loc(", квадратики бегут от того, кто обещал.") : "."))
                         .font(.caption).foregroundStyle(.secondary)
@@ -152,34 +175,46 @@ struct GraphSection: View {
         }
     }
 
+    private func places(_ core: (nodes: [PeopleGraph.Node], links: [PeopleGraph.Link])) -> GraphPlaces {
+        let area = Self.area(size)
+        return GraphPlaces(nodes: core.nodes, links: core.links, aspect: (area.width / area.height * 10).rounded() / 10)
+    }
+
+    private func isNear(_ l: PeopleGraph.Link) -> Bool { selected == nil || l.a == selected || l.b == selected }
+
     private func picture(_ nodes: [PeopleGraph.Node], _ links: [PeopleGraph.Link], _ size: CGSize) -> some View {
-        let area = CGRect(x: 40, y: 26, width: max(1, size.width - 80), height: max(1, size.height - 72))
-        let at = layouts.layout(nodes, links, aspect: area.width / area.height)
+        let area = Self.area(size)
+        let at = places
             .mapValues { CGPoint(x: area.minX + $0.x * area.width, y: area.minY + $0.y * area.height) }
         let owing = Blocks.shared.tasks && links.contains { $0.owes + $0.owed > 0 }
         return ZStack {
-            TimelineView(.animation(minimumInterval: 1 / 20, paused: still || !owing)) { t in
-                Canvas { ctx, _ in
-                    for l in links {
-                        guard let a = at[l.a], let b = at[l.b] else { continue }
-                        let near = selected == nil || l.a == selected || l.b == selected
-                        var line = Path()
-                        line.move(to: a)
-                        line.addLine(to: b)
-                        // Between two others it is a guess until the user agrees.
-                        let guess = l.a != PeopleGraph.me && l.b != PeopleGraph.me && !l.confirmed && l.talks == 0
-                        ctx.stroke(line, with: .color(.primary.opacity(near ? 0.42 : 0.1)),
-                                   style: StrokeStyle(lineWidth: min(3, 0.8 + Double(l.weight) * 0.22), lineCap: .round, dash: guess ? [2, 5] : []))
-                        let phase = still ? 0.5 : (t.date.timeIntervalSinceReferenceDate / 3).truncatingRemainder(dividingBy: 1)
-                        for (count, from, to) in owing ? [(l.owes, a, b), (l.owed, b, a)] : [] {
-                            for i in 0..<min(3, count) {
-                                let k = (phase + Double(i) * 0.16).truncatingRemainder(dividingBy: 1)
-                                let p = CGPoint(x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k)
-                                ctx.fill(Path(CGRect(x: p.x - 3, y: p.y - 3, width: 6, height: 6)), with: .color(Theme.ink.opacity(near ? 1 : 0.2)))
-                            }
+            Canvas { ctx, _ in
+                for l in links {
+                    guard let a = at[l.a], let b = at[l.b] else { continue }
+                    var line = Path()
+                    line.move(to: a)
+                    line.addLine(to: b)
+                    // Between two others it is a guess until the user agrees.
+                    let guess = l.a != PeopleGraph.me && l.b != PeopleGraph.me && !l.confirmed && l.talks == 0
+                    ctx.stroke(line, with: .color(.primary.opacity(isNear(l) ? 0.42 : 0.1)),
+                               style: StrokeStyle(lineWidth: min(3, 0.8 + Double(l.weight) * 0.22), lineCap: .round, dash: guess ? [2, 5] : []))
+                }
+            }
+            .accessibilityHidden(true)
+            LivingInk(every: 1 / 20, paused: still || !owing) { now in
+                var near = Path(), far = Path()
+                let phase = still ? 0.5 : (now.timeIntervalSinceReferenceDate / 3).truncatingRemainder(dividingBy: 1)
+                for l in owing ? links : [] {
+                    guard let a = at[l.a], let b = at[l.b] else { continue }
+                    for (count, from, to) in [(l.owes, a, b), (l.owed, b, a)] {
+                        for i in 0..<min(3, count) {
+                            let k = (phase + Double(i) * 0.16).truncatingRemainder(dividingBy: 1)
+                            let square = CGRect(x: from.x + (to.x - from.x) * k - 3, y: from.y + (to.y - from.y) * k - 3, width: 6, height: 6)
+                            if isNear(l) { near.addRect(square) } else { far.addRect(square) }
                         }
                     }
                 }
+                return [InkLayer(path: far, shade: 0.2), InkLayer(path: near, shade: 1)].filter { !$0.path.isEmpty }
             }
             .accessibilityHidden(true)
             if let me = at[PeopleGraph.me] {
@@ -205,7 +240,7 @@ struct GraphSection: View {
                     .frame(width: side, height: side)
                     .background(on ? Theme.ink : Theme.paper, in: shape)
                     .overlay(shape.strokeBorder(on ? Theme.ink : Color.primary.opacity(0.35), lineWidth: 1))
-                Text(n.name).font(.caption2).lineLimit(1).frame(maxWidth: 84).padding(.horizontal, 3).background(Theme.paper.opacity(0.8))
+                Text(n.name).font(.caption2).lineLimit(1).padding(.horizontal, 3).background(Theme.paper.opacity(0.8)).frame(maxWidth: 90)
             }
             .contentShape(.rect)
         }

@@ -94,6 +94,16 @@ enum NotebookAdvisor {
 
     /// Something lived through long ago rather than done today.
     static func isMemory(_ text: String) -> Bool {
+        if let known = memories.object(forKey: text as NSString) { return known.boolValue }
+        let told = judge(text)
+        memories.setObject(told as NSNumber, forKey: text as NSString)
+        return told
+    }
+
+    /// Long texts take a while to look through, and the shelf asks with every redraw.
+    nonisolated(unsafe) private static let memories: NSCache<NSString, NSNumber> = { let c = NSCache<NSString, NSNumber>(); c.countLimit = 300; return c }()
+
+    private static func judge(_ text: String) -> Bool {
         let s = " " + CorrectionBook.key(text).replacingOccurrences(of: "\n", with: " ") + " "
         let strong = ["в детстве", "в молодости", "в юности", "в моем детстве", "когда я был маленьк", "когда я была маленьк", "когда мне было", "мне тогда было", "много лет назад", "когда я учился", "когда я училась", "когда я служил", "в те годы", "в то время мы", "до сих пор помню", "как сейчас помню", "хочу рассказать о том, как", "воспоминани"]
         let weak = ["помню", "вспомин", "вспомнил", "тогда", "бабушк", "дедушк", "в школе", "в арми", "в институте", "одноклассник", "был маленьк", "была маленьк", "родител", "познакомил"]

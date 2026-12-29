@@ -12,9 +12,17 @@ struct PixelCat: View {
     private static let frame = 0.2
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: Self.frame, paused: reduceMotion)) { context in
-            PixelDrawing(rows: rows(reduceMotion ? 0 : Int(context.date.timeIntervalSince(start) / Self.frame)), ink: Theme.ink)
+        let first = rows(0)
+        let columns = first[0].count
+        GeometryReader { g in
+            let side = min(g.size.width / CGFloat(columns), g.size.height / CGFloat(first.count))
+            SquareField(every: Self.frame, paused: reduceMotion, columns: columns, pitch: side, side: side, steps: 1, smooth: false) { now in
+                let rows = rows(reduceMotion ? 0 : Int(now.timeIntervalSince(start) / Self.frame))
+                return .init(levels: rows.flatMap { $0.map { $0 == "#" ? 1 : 0 } }, grid: 0)
+            }
         }
+        .accessibilityHidden(true)
+        .aspectRatio(CGFloat(first[0].count) / CGFloat(first.count), contentMode: .fit)
     }
 
     private func rows(_ tick: Int) -> [String] {

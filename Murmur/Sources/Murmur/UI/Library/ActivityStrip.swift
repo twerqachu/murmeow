@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The pixel strip with a line under it that says in words what is being done.
+/// The pixel strip says with pictures what is being done. In words it is said only to VoiceOver, under the pointer,
+/// and to those who have switched the strip off.
 struct ActivityStrip: View {
     var recordings: [Recording]
     var pull: PullState
@@ -9,8 +10,18 @@ struct ActivityStrip: View {
     var body: some View {
         let activity = app.activity { id in recordings.first { $0.id == id }?.title }
         VStack(alignment: .leading, spacing: 0) {
-            if !StyleStore.shared.isHidden(.pixels) { PixelField(recordings: recordings, activity: activity, pull: pull) }
-            if let activity {
+            if !StyleStore.shared.isHidden(.pixels) {
+                PixelField(recordings: recordings, activity: activity, pull: pull)
+                    .help(words(activity))
+                    .overlay {
+                        if let activity {
+                            Color.clear.allowsHitTesting(false)
+                                .accessibilityElement()
+                                .accessibilityLabel(words(activity))
+                                .accessibilityAddTraits(.updatesFrequently)
+                        }
+                    }
+            } else if let activity {
                 HStack(spacing: 8) {
                     Text(activity.title)
                         .font(.footnote.weight(.semibold).monospacedDigit())
@@ -31,5 +42,27 @@ struct ActivityStrip: View {
             }
         }
         .animation(Theme.motion, value: activity?.kind)
+    }
+
+    private func words(_ a: Activity?) -> String {
+        guard let a else { return "" }
+        return [a.title, a.subject, a.more > 0 ? loc("ещё \(a.more)") : ""].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+}
+
+extension ActivityStrip {
+    /// On the iPhone the person stands in front of the squares; without them it keeps its own room.
+    func underProfile() -> some View {
+        #if os(iOS)
+        frame(maxWidth: .infinity, minHeight: 44, alignment: .top)
+            .overlay(alignment: .topTrailing) {
+                ProfileButton().buttonStyle(RingButtonStyle(size: 36))
+                    .background { Circle().fill(Theme.paper).padding(-3) }
+                    .padding(.trailing, 20)
+                    .padding(.top, 5)
+            }
+        #else
+        self
+        #endif
     }
 }

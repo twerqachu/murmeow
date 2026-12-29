@@ -57,10 +57,11 @@ struct PixelBoard: View {
     var body: some View {
         // Where time stands still nothing can go over: the new picture is simply there.
         let still = !isAlive || reduceMotion, paused = still || !isVisible || phase == .background
-        TimelineView(.animation(minimumInterval: interval, paused: paused)) { context in
-            Canvas { ctx, size in
-                let time = context.date.timeIntervalSince(start)
-                draw(still ? levels(0) : paused ? levels(time) : memory.mix(levels(time), key, time, columns), in: &ctx, size)
+        GeometryReader { g in
+            let pitch = min(g.size.width / (CGFloat(columns) - 0.2), g.size.height / (CGFloat(rows) - 0.2))
+            SquareField(every: interval, paused: paused, columns: columns, pitch: pitch, side: pitch * 0.8, steps: 20) { now in
+                let time = now.timeIntervalSince(start)
+                return .init(levels: still ? levels(0) : paused ? levels(time) : memory.mix(levels(time), key, time, columns), grid: 0.06)
             }
         }
         .aspectRatio(CGFloat(columns) / CGFloat(rows), contentMode: .fit)
@@ -70,17 +71,6 @@ struct PixelBoard: View {
             if !Task.isCancelled { changing = false }
         }
         .onScrollVisibilityChange(threshold: 0.05) { isVisible = $0 }
-    }
-
-    private func draw(_ levels: [Double], in ctx: inout GraphicsContext, _ size: CGSize) {
-        let pitch = min(size.width / (CGFloat(columns) - 0.2), size.height / (CGFloat(rows) - 0.2)), side = pitch * 0.8, steps = 20
-        var paths = [Path](repeating: Path(), count: steps + 1)
-        for (i, level) in levels.enumerated() {
-            paths[Int((max(0, min(1, level)) * Double(steps)).rounded())].addRect(CGRect(x: CGFloat(i % columns) * pitch, y: CGFloat(i / columns) * pitch, width: side, height: side))
-        }
-        for (step, path) in paths.enumerated() where !path.isEmpty {
-            ctx.fill(path, with: .color(Theme.ink.opacity(0.06 + 0.94 * Double(step) / Double(steps))))
-        }
     }
 }
 

@@ -18,6 +18,10 @@ final class NoteEditor {
     /// A picture is to be chosen, from Photos or from the files.
     var picking = false
     var importing = false
+    /// The chosen words are to lead somewhere.
+    var anchoring = false
+    /// The focus was switched.
+    @ObservationIgnored fileprivate(set) var repaint: (() -> Void)?
     /// A link was clicked.
     @ObservationIgnored var opens: ((MarkdownSyntax.Link) -> Void)?
     var ask: NoteEdit.Ask? { didSet { if ask != oldValue { choices = ask.flatMap { offers?($0) } ?? []; chosen = 0 } } }
@@ -33,7 +37,28 @@ final class NoteEditor {
     fileprivate(set) var caret = CGRect.zero
     /// The part of the text that can be seen.
     fileprivate(set) var seen = CGRect.zero
+    /// Where the chosen words stand, when they can become a link.
+    fileprivate(set) var selection: CGRect?
+    /// Where the words stood when it was asked what they lead to.
+    fileprivate(set) var spot = CGRect.zero
     #endif
+
+    /// With words chosen, or in a link: asks what they are to lead to. Otherwise a note is asked for right in the text.
+    func link() {
+        guard let now else { return }
+        if now.range.length > 0 || now.linkHere != nil { askAnchor() } else { run { $0.inserted("[[") } }
+    }
+
+    func askAnchor() {
+        #if os(macOS)
+        if let view = view as? MarkdownTextView, let now {
+            // The address of a link folds away once the list is up: only the words count.
+            let l = now.linkable
+            spot = view.place(of: NSRange(location: l.range.location, length: min(l.range.length, (l.shown as NSString).length + 1)))
+        }
+        #endif
+        anchoring = true
+    }
 
     func choose(_ c: NoteChoice) { choices = []; c.act(self) }
 
@@ -122,10 +147,10 @@ struct MarkdownEditor {
         var parent: MarkdownEditor
         init(parent: MarkdownEditor) { self.parent = parent }
 
-        #if os(macOS)
         /// Locked notes are shown as they are: a password is no Markdown.
         fileprivate lazy var painter: MarkdownPainter? = parent.secret ? nil : MarkdownPainter()
 
+        #if os(macOS)
         /// The text view does not always tell of what was undone, and it would be lost.
         @objc fileprivate func undone(_ n: Notification) {
             guard let v = parent.editor.view, v.undoManager === n.object as? UndoManager else { return }
@@ -140,6 +165,9 @@ struct MarkdownEditor {
             #if os(macOS)
             painter?.look(v)
             (v as? MarkdownTextView)?.measure()
+            (v as? MarkdownTextView)?.keepInMiddle()
+            #else
+            painter?.paint(v, again: true)
             #endif
         }
 
@@ -152,11 +180,7 @@ struct MarkdownEditor {
         }
 
         private func isCode(_ i: Int) -> Bool {
-            #if os(macOS)
             painter?.isCode(at: i) ?? false
-            #else
-            false
-            #endif
         }
 
         fileprivate func look(_ v: NoteTextView) {
@@ -208,9 +232,12 @@ extension MarkdownEditor: UIViewRepresentable {
         v.delegate = context.coordinator
         v.text = text
         v.backgroundColor = .clear
-        v.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .monospacedSystemFont(ofSize: 15, weight: .regular))
+        v.textStorage.setAttributes(MarkdownPainter.base, range: NSRange(location: 0, length: v.textStorage.length))
+        v.typingAttributes = MarkdownPainter.base
         v.adjustsFontForContentSizeCategory = true
-        v.textContainerInset = UIEdgeInsets(top: 4, left: 28, bottom: 40, right: 28)
+        v.tintColor = MarkdownPainter.cursor
+        // The margin is a part of the lines: the marks of headings hang in it.
+        v.textContainerInset = UIEdgeInsets(top: 4, left: 0, bottom: 40, right: MarkdownPainter.margin)
         v.textContainer.lineFragmentPadding = 0
         v.keyboardDismissMode = .interactive
         v.alwaysBounceVertical = true
@@ -219,7 +246,9 @@ extension MarkdownEditor: UIViewRepresentable {
         v.smartQuotesType = .no
         if secret { v.autocorrectionType = .no; v.spellCheckingType = .no; v.inlinePredictionType = .no; v.writingToolsBehavior = .none; v.autocapitalizationType = .none }
         v.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        context.coordinator.painter?.paint(v, again: true)
         editor.view = v
+        editor.repaint = { [weak c = context.coordinator, weak v] in if let v { c?.painter?.paint(v, again: true) } }
         placeCursor(v)
         return v
     }
@@ -228,13 +257,23 @@ extension MarkdownEditor: UIViewRepresentable {
         context.coordinator.parent = self
         // `text` may be a few keystrokes old; what is stored is not. Where it differs it was changed on another device.
         guard !editor.isApplying, v.markedTextRange == nil, let now = current(), v.text != now else { return }
-        if v.isFirstResponder { editor.apply(.following(NoteEditor.state(v), now)) } else { v.text = now }
+        if v.isFirstResponder { editor.apply(.following(NoteEditor.state(v), now)) } else { v.text = now; context.coordinator.painter?.paint(v, again: true) }
     }
 }
 
 extension MarkdownEditor.Coordinator: UITextViewDelegate {
+    func textView(_ v: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
+        guard range.length > 0 else { return nil }
+        return UIMenu(children: [UIAction(title: loc("Связать…"), image: UIImage(systemName: "link")) { [weak self] _ in self?.parent.editor.link() }] + suggestedActions)
+    }
+
     func textViewDidChange(_ v: UITextView) { changed(v) }
-    func textViewDidChangeSelection(_ v: UITextView) { look(v) }
+    func textViewDidChangeSelection(_ v: UITextView) {
+        look(v)
+        if !parent.editor.isApplying { painter?.paint(v, again: false) }
+    }
+    func textViewDidBeginEditing(_ v: UITextView) { painter?.paint(v, again: false) }
+    func textViewDidEndEditing(_ v: UITextView) { painter?.paint(v, again: false) }
     func textView(_ v: UITextView, shouldChangeTextIn range: NSRange, replacementText s: String) -> Bool { types(s, range, v) }
 }
 #else
@@ -281,6 +320,7 @@ final class MarkdownTextView: NSTextView {
     func measure() {
         guard let layoutManager, let textContainer, let editor else { return }
         layoutManager.ensureLayout(for: textContainer)
+        tellSelection()
         let h = ceil(layoutManager.usedRect(for: textContainer).height) + textContainerInset.height * 2
         guard abs(h - editor.height) > 0.5 else { return }
         Task { [weak self] in
@@ -290,6 +330,45 @@ final class MarkdownTextView: NSTextView {
             if let self, self.window?.firstResponder === self { self.scrollRangeToVisible(self.selectedRange()) }
         }
     }
+
+    /// As on a typewriter the line in hand stays where it is and the paper moves.
+    func keepInMiddle() {
+        guard NoteFocus.now != .off, window?.firstResponder === self, let layoutManager, let scroll = enclosingScrollView, let page = scroll.documentView else { return }
+        let text = string as NSString, at = selectedRange().location
+        let isNew = at == text.length && (at == 0 || text.character(at: at - 1) == 10)
+        var line = isNew ? layoutManager.extraLineFragmentRect : layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: min(at, text.length - 1)), effectiveRange: nil)
+        line = convert(line.offsetBy(dx: 0, dy: textContainerOrigin.y), to: page)
+        let clip = scroll.contentView, most = max(0, page.frame.height - clip.bounds.height)
+        // Near the top of the page there is nothing to move yet.
+        let y = min(most, max(0, line.midY - clip.bounds.height * 0.45))
+        guard abs(y - clip.bounds.minY) > 6, line.midY > clip.bounds.height * 0.45 else { return }
+        NSAnimationContext.runAnimationGroup { c in
+            c.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.18
+            clip.animator().setBoundsOrigin(NSPoint(x: clip.bounds.minX, y: y))
+        }
+        scroll.reflectScrolledClipView(clip)
+    }
+
+    private func tellSelection() {
+        guard let editor else { return }
+        let r = selectedRange(), isChosen = !isDragging && window?.firstResponder === self && r.length > 0 && !(string as NSString).substring(with: r).contains("\n")
+        let new = isChosen ? place(of: r) : nil
+        // Not while the page is being laid out.
+        if editor.selection != new { Task { editor.selection = new } }
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event)
+        if selectedRange().length > 0 {
+            let item = NSMenuItem(title: loc("Связать…"), action: #selector(askLink), keyEquivalent: "")
+            item.target = self
+            menu?.insertItem(item, at: 0)
+            menu?.insertItem(.separator(), at: 1)
+        }
+        return menu
+    }
+
+    @objc private func askLink() { editor?.link() }
 
     func place(of r: NSRange) -> CGRect {
         guard let layoutManager, let textContainer else { return .zero }
@@ -350,7 +429,7 @@ final class MarkdownTextView: NSTextView {
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
         guard let painter, let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else { return }
-        let o = textContainerOrigin, width = textContainer.size.width
+        let o = textContainerOrigin, left = o.x + MarkdownStyle.gutter, width = textContainer.size.width - MarkdownStyle.gutter
         let glyphs = layoutManager.glyphRange(forBoundingRect: rect.offsetBy(dx: -o.x, dy: -o.y), in: textContainer)
         let seen = layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
         func lines(_ r: NSRange) -> CGRect {
@@ -362,27 +441,12 @@ final class MarkdownTextView: NSTextView {
         for b in painter.page.blocks where b.style == .codeBlock && NSIntersectionRange(b.range, seen).length > 0 {
             let r = lines(b.range)
             NSColor.labelColor.withAlphaComponent(0.06).setFill()
-            NSBezierPath(roundedRect: CGRect(x: o.x, y: r.minY, width: width, height: r.height), xRadius: 10, yRadius: 10).fill()
-        }
-        each(.noteBar, in: seen) { r, _ in
-            let r = lines(r)
-            NSColor.labelColor.setFill()
-            CGRect(x: o.x, y: r.minY, width: 3, height: r.height - 4).fill()
-        }
-        each(.noteRule, in: seen) { r, _ in
-            let r = lines(r)
-            NSColor.separatorColor.setFill()
-            CGRect(x: o.x, y: r.midY.rounded(), width: width, height: 1).fill()
+            NSBezierPath(roundedRect: CGRect(x: left, y: r.minY - 5, width: width, height: r.height + 5), xRadius: 10, yRadius: 10).fill()
         }
         each(.noteRow, in: seen) { r, _ in
             let r = lines(r)
             NSColor.separatorColor.setFill()
-            CGRect(x: o.x, y: r.maxY - 1, width: width, height: 1).fill()
-        }
-        each(.noteBullet, in: seen) { r, _ in
-            let p = place(of: r), y = baseline(r.location)
-            NSColor.secondaryLabelColor.setFill()
-            NSBezierPath(ovalIn: CGRect(x: p.midX - 2.5, y: y - 7.5, width: 5, height: 5)).fill()
+            CGRect(x: left, y: r.maxY - 1, width: width, height: 1).fill()
         }
         each(.noteBox, in: seen) { r, done in
             let p = place(of: r), y = baseline(r.location), isDone = done as? Bool == true
@@ -393,7 +457,7 @@ final class MarkdownTextView: NSTextView {
         each(.notePicture, in: seen) { r, name in
             guard let id = (name as? String).flatMap(UUID.init(uuidString:)) else { return }
             let l = lines(r), size = painter.shownSize(id)
-            let place = CGRect(x: o.x, y: l.maxY - size.height - 7, width: size.width, height: size.height), shape = NSBezierPath(roundedRect: place, xRadius: 10, yRadius: 10)
+            let place = CGRect(x: left, y: l.maxY - size.height - 7, width: size.width, height: size.height), shape = NSBezierPath(roundedRect: place, xRadius: 10, yRadius: 10)
             guard let i = painter.pictures[id] else {
                 NSColor.labelColor.withAlphaComponent(0.06).setFill()
                 shape.fill()
@@ -450,8 +514,10 @@ extension MarkdownEditor: NSViewRepresentable {
         v.allowsUndo = true
         v.usesFindBar = true
         v.drawsBackground = false
-        v.font = .monospacedSystemFont(ofSize: 14, weight: .regular)
-        v.textColor = .labelColor
+        v.textStorage?.setAttributes(MarkdownStyle.base, range: NSRange(location: 0, length: (v.string as NSString).length))
+        v.typingAttributes = MarkdownStyle.base
+        v.defaultParagraphStyle = MarkdownStyle.base[.paragraphStyle] as? NSParagraphStyle
+        v.insertionPointColor = MarkdownStyle.cursor
         v.textContainer?.lineFragmentPadding = 0
         v.isVerticallyResizable = false
         v.isHorizontallyResizable = false
@@ -471,8 +537,9 @@ extension MarkdownEditor: NSViewRepresentable {
             v.inlinePredictionType = .no
             v.writingToolsBehavior = .none
         }
-        if let p = context.coordinator.painter { v.typingAttributes = MarkdownStyle.base; p.paint(v) }
+        if let p = context.coordinator.painter { p.paint(v) }
         editor.view = v
+        editor.repaint = { [weak c = context.coordinator, weak v] in if let v { c?.painter?.focus(v, again: true) } }
         placeCursor(v)
         for n in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
             NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.undone), name: n, object: nil)

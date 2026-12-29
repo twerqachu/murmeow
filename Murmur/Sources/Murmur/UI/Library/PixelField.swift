@@ -37,11 +37,11 @@ struct PixelField: View {
     private var height: CGFloat { pitch * CGFloat(PixelScene.rows) - gap }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: interval, paused: reduceMotion || !visible || phase == .background)) { context in
-            let extra = extra, distance = pull.distance, began = pull.began, ended = pull.ended
-            Canvas { ctx, _ in draw(&ctx, at: context.date, extra: extra, distance: distance, began: began, ended: ended) }
-                .frame(height: height + CGFloat(extra) * pitch)
+        let extra = extra, distance = pull.distance, began = pull.began, ended = pull.ended
+        SquareField(every: interval, paused: reduceMotion || !visible || phase == .background, columns: columns, pitch: pitch, side: pitch - gap) {
+            squares(at: $0, extra: extra, distance: distance, began: began, ended: ended)
         }
+        .frame(height: height + CGFloat(extra) * pitch)
         // The pulled out rows grow upwards, into the space the pull opens.
         .frame(height: height, alignment: .bottom)
         .frame(maxWidth: .infinity)
@@ -103,12 +103,12 @@ struct PixelField: View {
             if let old, old.kind != .offline { replace(with: PixelWork(kind: .done)) } else { replace(with: nil) }
             return
         }
-        var next = PixelWork(kind: a.kind, progress: a.progress)
+        var next = PixelWork(kind: a.kind, place: a.place, progress: a.progress)
         if a.kind == .listen {
             next.wave = work?.kind == .listen && old?.recordingID == a.recordingID ? work!.wave
                 : recordings.first { $0.id == a.recordingID }?.waveform ?? []
         }
-        if work?.kind == next.kind { work = next } else { replace(with: next) }
+        if work?.kind == next.kind, work?.place == next.place { work = next } else { replace(with: next) }
     }
 
     private func replace(with next: PixelWork?) {
@@ -117,7 +117,7 @@ struct PixelField: View {
         changed = .now
     }
 
-    private func draw(_ ctx: inout GraphicsContext, at date: Date, extra: Int, distance: CGFloat, began: Date?, ended: Date?) {
+    private func squares(at date: Date, extra: Int, distance: CGFloat, began: Date?, ended: Date?) -> SquareField.Frame {
         let columns = columns, pitch = pitch
         let rings = ripples.map {
             PixelScene.Ripple(age: date.timeIntervalSince($0.at), column: $0.point.x / pitch - 0.5, row: $0.point.y / pitch - 0.5)
@@ -156,17 +156,7 @@ struct PixelField: View {
             levels = PixelPull(amount: Double(distance / PullState.distance), refreshing: refreshing, fade: fade)
                 .frame(over: levels, columns: columns, extra: extra, time: reduceMotion ? 0 : time)
         }
-        let side = pitch - gap
-        // One fill per brightness step instead of one per square: several times cheaper.
-        let steps = 40, ink = Theme.ink
-        var paths = [Path](repeating: Path(), count: steps + 1)
-        for (i, level) in levels.enumerated() {
-            paths[Int((level * Double(steps)).rounded())]
-                .addRect(CGRect(x: CGFloat(i % columns) * pitch, y: CGFloat(i / columns) * pitch, width: side, height: side))
-        }
-        for (step, path) in paths.enumerated() where !path.isEmpty {
-            ctx.fill(path, with: .color(ink.opacity(grid + (1 - grid) * Double(step) / Double(steps))))
-        }
+        return .init(levels: levels, grid: grid)
     }
 
     private func ripple(at point: CGPoint) {

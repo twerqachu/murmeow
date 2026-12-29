@@ -5,10 +5,27 @@ enum WorkKind: String, CaseIterable {
     case importing, download, offline, sync, load, listen, read, summary, entities, moments, tasks, views, draw, done
 }
 
+/// What the library is being synced with: each has a pictogram of its own, twelve squares wide.
+enum SyncMark: String, CaseIterable {
+    case folder, server, drive, base
+
+    /// `#` is bright, `o` less so, `+` is half as bright.
+    var picture: [String] {
+        switch self {
+        case .folder: ["#####.......", "######......", "############", "#..........#", "#..........#", "#..........#", "#..........#", "#..........#", "############"]
+        case .server: ["############", "#..........#", "#.##...+++.#", "############", "............", "############", "#..........#", "#.##...+++.#", "############"]
+        // Three bars around a hole, each of its own brightness.
+        case .drive: ["....++##....", "....++##....", "...+++###...", "...++..##...", "..+++..###..", "..++....##..", ".+++....###.", ".++oooooo##.", "+++oooooo###", "++oooooooo##"]
+        case .base: ["..########..", ".##......##.", ".#........#.", ".##......##.", ".#.######.#.", ".#........#.", ".##......##.", ".#.######.#.", ".##......##.", "..########.."]
+        }
+    }
+}
+
 /// Drawings for `PixelField` while something is going on: a pictogram on the left and,
 /// next to it, the work itself. Where progress is known, its position is the progress.
 struct PixelWork {
     var kind: WorkKind
+    var place: SyncMark?
     /// 0…1, nil when unknown.
     var progress: Double?
     /// Waveform of the recording being transcribed.
@@ -24,9 +41,12 @@ struct PixelWork {
             guard col >= 0, col < columns, row >= 0, row < Self.rows else { return }
             out[row * columns + col] = max(out[row * columns + col], min(1, max(0, v)))
         }
-        for (r, line) in Self.icon(kind).enumerated() {
+        for (r, line) in (place?.picture ?? Self.icon(kind)).enumerated() {
             // A light runs over it from the left.
-            for (c, ch) in line.enumerated() where ch == "#" { put(c + 2, r + Self.top, 0.8 + 0.2 * sin(time * 3 - Double(c + r) * 0.35)) }
+            for (c, ch) in line.enumerated() where ch != "." {
+                let level = ch == "#" ? 1 : ch == "o" ? 0.75 : 0.5
+                put(c + (place == nil ? 2 : 1), r + Self.top, level * (0.8 + 0.2 * sin(time * 3 - Double(c + r) * 0.35)))
+            }
         }
         let n = columns - Self.trackStart - 2
         guard n > 8 else { return out }

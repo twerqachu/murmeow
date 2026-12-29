@@ -203,14 +203,15 @@ struct RecordingDetailView: View {
     // MARK: Toolbar
 
     private var favoriteButton: some View {
-        Button {
-            recording.isFavorite.toggle()
-            PixelStage.shared.show(recording.isFavorite ? .star : .unstar)
-        } label: {
-            Image(systemName: "star").symbolVariant(recording.isFavorite ? .fill : .none)
-        }
-        .sensoryFeedback(.selection, trigger: recording.isFavorite)
-        .accessibilityLabel(recording.isFavorite ? "Убрать из избранного" : "В избранное")
+        Button(action: star) { Image(systemName: "star").symbolVariant(recording.isFavorite ? .fill : .none) }
+            .sensoryFeedback(.selection, trigger: recording.isFavorite)
+            .accessibilityLabel(recording.isFavorite ? "Убрать из избранного" : "В избранное")
+            .hotkey(.s, star)
+    }
+
+    private func star() {
+        recording.isFavorite.toggle()
+        PixelStage.shared.show(recording.isFavorite ? .star : .unstar)
     }
 
     private var shareMenu: some View {

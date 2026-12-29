@@ -54,6 +54,8 @@ final class AppModel {
     var showWelcome = false
     @ObservationIgnored private var graphSources: [UUID: (key: Int, source: GraphSource)] = [:]
     var showProfile = false
+    /// The one question the profile is opened for.
+    var profileStep: ProfileView.Step?
     /// Recordings whose voices are being told apart at the wish of the user, 0…1.
     var splitting: [UUID: Double] = [:]
     /// The recording whose voice is being asked about.
@@ -70,6 +72,14 @@ final class AppModel {
     var lastImportedID: UUID?
     var debugTab: String?
     #endif
+    var tab = AppTab.library
+    /// Asked for from anywhere; the tab takes it up once it is there.
+    var wantsNote: NewNote?
+    var wantsSearch = false
+    /// What the first tab shows.
+    var feed = FeedSection.all
+    /// The buttons of the plus are out.
+    var creating = false
 
     init() {
         Prefs.registerDefaults()
@@ -300,6 +310,17 @@ final class AppModel {
             if a != before { rec.analysis = a }
         }
         try? context.save()
+    }
+
+    /// What the search looks through.
+    func readDigests(_ recordings: [Recording]) {
+        let titles = Dictionary(recordings.map { ($0.id, $0.shownTitle) }, uniquingKeysWith: { a, _ in a })
+        LibraryDigests.shared.update(recordings.map {
+            .init(id: $0.id, title: $0.title, createdAt: $0.createdAt, duration: $0.duration, transcript: $0.transcriptData, analysis: $0.analysisData,
+                  states: $0.itemStates, speaker: $0.speaker?.name, promises: $0.openPromises, favorite: $0.isFavorite,
+                  added: FollowUpStore.shared[$0.id]?.facts ?? [], parent: $0.replyTo.flatMap { titles[$0.recordingID] },
+                  asked: openQuestion(about: $0.id).map { QuestionTranslations.shared.shown($0.text) })
+        })
     }
 
     // MARK: Connections
@@ -619,7 +640,8 @@ final class AppModel {
                 toast = error.localizedDescription
             }
         }
-        if imported > 0 { toast = imported == 1 ? loc("Аудио импортировано") : loc("Импортировано: \(imported)") }
+        // The strip of the first tab shows the import itself.
+        if imported > 0, tab != .library { toast = imported == 1 ? loc("Аудио импортировано") : loc("Импортировано: \(imported)") }
         return failed
     }
 

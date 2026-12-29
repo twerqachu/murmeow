@@ -15,6 +15,8 @@ struct MiniPlayer: View {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                 }
                 .buttonStyle(RingButtonStyle(size: 34, filled: true))
+                // On a recording's page the key is for that recording.
+                .hotkey(page == nil ? .p : nil) { player.toggle() }
                 .accessibilityLabel(player.isPlaying ? "Пауза" : "Воспроизвести")
 
                 Button { app.openRecording(id) } label: {

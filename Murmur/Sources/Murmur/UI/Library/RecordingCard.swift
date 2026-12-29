@@ -9,19 +9,13 @@ struct RecordingCard: View {
     var inset: CGFloat = 4
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                RecordingMeta(date: recording.createdAt, duration: recording.hasAudio ? recording.duration : nil)
-                if recording.isFavorite {
-                    Image(systemName: "star.fill").font(.caption2).foregroundStyle(.secondary).accessibilityLabel("Избранное")
-                }
+        FeedRow(title: recording.shownTitle, inset: inset) {
+            KindIcon(symbol: "waveform", name: loc("Запись"))
+            RecordingMeta(date: recording.createdAt, duration: recording.hasAudio ? recording.duration : nil)
+            if recording.isFavorite {
+                Image(systemName: "star.fill").font(.caption2).foregroundStyle(.secondary).accessibilityLabel("Избранное")
             }
-
-            Text(recording.shownTitle)
-                .font(.headline)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-
+        } more: {
             Group {
                 if let stage = processing.stage(for: recording.id) {
                     HStack(spacing: 8) {
@@ -33,10 +27,43 @@ struct RecordingCard: View {
                 }
             }
             .font(.subheadline)
+        } backdrop: {
+            RecordingBackdrop(recording: recording)
+        }
+    }
+}
+
+/// Tells a recording from a note where they stand together.
+struct KindIcon: View {
+    var symbol: String
+    var name: String
+
+    var body: some View {
+        Image(systemName: symbol).font(.footnote).imageScale(.small).foregroundStyle(.secondary).accessibilityLabel(name)
+    }
+}
+
+/// One look for the rows of the recordings and of the notes.
+struct FeedRow<Meta: View, More: View, Backdrop: View>: View {
+    var title: String
+    /// From the text to the edge of the row; the picture goes all the way.
+    var inset: CGFloat = 4
+    @ViewBuilder var meta: Meta
+    @ViewBuilder var more: More
+    @ViewBuilder var backdrop: Backdrop
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) { meta }
+            Text(title)
+                .font(.headline)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+            more
         }
         .padding(.vertical, 20)
         .padding(.horizontal, inset)
         .frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
-        .background { if !StyleStore.shared.isHidden(.picture) { RecordingBackdrop(recording: recording) } }
+        .background { if !StyleStore.shared.isHidden(.picture) { backdrop } }
     }
 }

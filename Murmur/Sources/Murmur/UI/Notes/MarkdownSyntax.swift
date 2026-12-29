@@ -36,6 +36,17 @@ enum MarkdownSyntax {
         (regex(#"(==)(?=[^\s=])(.+?)(?<=[^\s=])(==)"#), .highlight),
     ]
 
+    /// A line that belongs to no paragraph before it: an empty one, a heading, an item.
+    private static let edge = #"[ \t]*(?:$|#{1,6}[ \t]|[-*+][ \t]|\d{1,9}[.)][ \t]|>|\||```|~~~|-{3,}|!\[)"#
+    private static let edgeLine = regex("^" + edge)
+    static func isEdge(_ line: NSRange, in string: String) -> Bool { edgeLine.firstMatch(in: string, options: .anchored, range: line) != nil }
+
+    /// The same marks around several lines of one paragraph. Only a pair that nothing in a line has claimed.
+    private static let wide: [(NSRegularExpression, Style)] = [(#"\*\*"#, #"\*"#, Style.bold), ("~~", "~", .strikethrough), ("==", "=", .highlight)].map { mark, sign, style in
+        let end = "\\n(?!\(edge))", word = "(?:(?!\(mark))(?:[^\\n]|\(end)))"
+        return (regex("(?<!\(sign))(\(mark))(?=[^\\s\(sign)])(\(word)*?\(end)\(word)*?)(?<=[^\\s\(sign)])(\(mark))(?!\(sign))"), style)
+    }
+
     /// Code blocks and the frontmatter: what spans lines, and where nothing else counts as Markdown.
     static func blocks(in string: String) -> [Span] {
         let text = string as NSString
@@ -146,9 +157,13 @@ enum MarkdownSyntax {
             add(match.range, .link)
             taken.append(match.range)
         }
-        for (regex, style) in emphasis {
+        var pairs: [NSRange] = []
+        for (regex, style) in emphasis + wide {
             each(regex) { match in
-                guard isFree(match.range(at: 1)), isFree(match.range(at: 3)) else { return }
+                let marks = [match.range(at: 1), match.range(at: 3)]
+                guard marks.allSatisfy(isFree) else { return }
+                if marks.contains(where: { m in pairs.contains { intersection($0, m) != nil } }) { return }
+                pairs += marks
                 add(match.range(at: 2), style)
                 add(match.range(at: 1), .marker)
                 add(match.range(at: 3), .marker)

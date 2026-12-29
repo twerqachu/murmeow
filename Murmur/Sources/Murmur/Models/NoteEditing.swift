@@ -9,15 +9,64 @@ struct NoteEdit: Equatable {
 
     private var ns: NSString { text as NSString }
 
-    /// Bold and the like: on, or off when it is there already.
+    /// Bold and the like: on, or off when it is there already. Every line gets marks of its own, inside the mark of a list
+    /// and without the spaces around: across lines, or beside a space, they would mean nothing.
     func wrapped(_ mark: String) -> NoteEdit {
-        let n = (mark as NSString).length, end = NSMaxRange(range)
-        if range.location >= n, end + n <= ns.length,
-           ns.substring(with: NSRange(location: range.location - n, length: n)) == mark, ns.substring(with: NSRange(location: end, length: n)) == mark {
-            let inside = ns.substring(with: range)
-            return NoteEdit(ns.replacingCharacters(in: NSRange(location: range.location - n, length: range.length + 2 * n), with: inside), NSRange(location: range.location - n, length: range.length))
+        let n = (mark as NSString).length, end = NSMaxRange(range), chosen = ns.substring(with: range)
+        if Self.closes(ns.substring(to: range.location).reversed(), mark), Self.closes(ns.substring(from: end), mark) {
+            return NoteEdit(ns.replacingCharacters(in: NSRange(location: range.location - n, length: range.length + 2 * n), with: chosen), NSRange(location: range.location - n, length: range.length))
         }
-        return NoteEdit(ns.replacingCharacters(in: range, with: mark + ns.substring(with: range) + mark), NSRange(location: range.location + n, length: range.length))
+        guard range.length > 0 else { return NoteEdit(ns.replacingCharacters(in: range, with: mark + mark), NSRange(location: range.location + n, length: 0)) }
+
+        // Half of a pair right beside what is chosen belongs to it.
+        if ["**", "~~"].contains(mark) {
+            // Hidden marks are so narrow that the pointer can get between their two signs.
+            func splits(_ i: Int) -> Bool { i > 0 && i < ns.length && ns.substring(with: NSRange(location: i - 1, length: 2)) == mark }
+            if range.length > 0, splits(range.location) || splits(end) {
+                let start = splits(range.location) ? range.location - 1 : range.location, stop = splits(end) ? end + 1 : end
+                return NoteEdit(text, NSRange(location: start, length: stop - start)).wrapped(mark)
+            }
+            let line = ns.lineRange(for: range), isOdd = { (s: String) in s.components(separatedBy: mark).count % 2 == 0 }
+            let before = ns.substring(with: NSRange(location: line.location, length: range.location - line.location)), after = ns.substring(with: NSRange(location: end, length: NSMaxRange(line) - end))
+            let left = before.hasSuffix(mark) && isOdd(before) ? n : 0, right = after.hasPrefix(mark) && isOdd(after) ? n : 0
+            if left + right > 0 { return NoteEdit(text, NSRange(location: range.location - left, length: range.length + left + right)).wrapped(mark) }
+        }
+
+        let isMany = chosen.contains("\n")
+        var lines = chosen.components(separatedBy: "\n").enumerated().map { i, l -> (lead: String, words: String, tail: String) in
+            let isWhole = i > 0 || startsLine
+            let m = isWhole ? l.prefixMatch(of: /\s*(?:#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+[.)] |> )?\s*/) : l.prefixMatch(of: /\s*/)
+            let lead = m.map { String($0.0) } ?? "", rest = l.dropFirst(lead.count), tail = String(rest.reversed().prefix { $0.isWhitespace }.reversed())
+            let words = String(rest.dropLast(tail.count))
+            // Fences, rules and tables are no words.
+            if words.isEmpty || isWhole && (words.hasPrefix("```") || words.hasPrefix("|") || words.allSatisfy { $0 == "-" }) { return (l, "", "") }
+            return (lead, words, tail)
+        }
+        guard lines.contains(where: { !$0.words.isEmpty }) else { return self }
+        let isOff = lines.allSatisfy { $0.words.isEmpty || Self.isWrapped($0.words, mark) }
+        for i in lines.indices where !lines[i].words.isEmpty {
+            let w = lines[i].words
+            if isOff { lines[i].words = String(w.dropFirst(mark.count).dropLast(mark.count)) } else if !Self.isWrapped(w, mark) {
+                // Marks inside, or half of a pair that began in another line, would break the new pair. "a == b" is no mark.
+                let bare = ["**", "~~"].contains(mark) ? w.replacing(mark, with: "") : w
+                lines[i].words = bare.isEmpty ? "" : mark + bare + mark
+            }
+        }
+        let done = lines.map { $0.lead + $0.words + $0.tail }.joined(separator: "\n"), text = ns.replacingCharacters(in: range, with: done)
+        if isMany { return NoteEdit(text, NSRange(location: range.location, length: (done as NSString).length)) }
+        let inside = isOff ? 0 : n
+        return NoteEdit(text, NSRange(location: range.location + (lines[0].lead as NSString).length + inside, length: (lines[0].words as NSString).length - 2 * inside))
+    }
+
+    /// Whether the text goes on with this mark. Of the stars one is for italic and two for bold.
+    private static func closes(_ s: some Sequence<Character>, _ mark: String) -> Bool {
+        guard mark.first == "*" else { return s.prefix(mark.count).elementsEqual(mark) }
+        let stars = s.prefix(3).prefix { $0 == "*" }.count
+        return mark.count == 1 ? stars % 2 == 1 : stars >= 2
+    }
+
+    private static func isWrapped(_ s: String, _ mark: String) -> Bool {
+        s.count > 2 * mark.count && closes(s, mark) && closes(s.reversed(), mark) && !s.dropFirst(mark.count).dropLast(mark.count).trimmingCharacters(in: ["*"]).contains(mark)
     }
 
     /// Every chosen line gets this in front, in place of another mark; taken off when all have it.

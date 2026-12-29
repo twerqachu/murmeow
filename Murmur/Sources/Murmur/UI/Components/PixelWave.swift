@@ -55,10 +55,10 @@ struct WaveformBars: View {
 
     var body: some View {
         let moves = isPlaying && !reduceMotion
-        TimelineView(.animation(minimumInterval: ProcessInfo.processInfo.isLowPowerModeEnabled ? 0.1 : 0.04, paused: !moves)) { context in
+        Ticker(every: ProcessInfo.processInfo.isLowPowerModeEnabled ? 0.1 : 0.04, paused: !moves) { now in
             Canvas { ctx, size in
                 guard !samples.isEmpty else { return }
-                let field = Self.field(samples, progress, moves ? context.date.timeIntervalSince(start) : nil, size)
+                let field = Self.field(samples, progress, moves ? now.timeIntervalSince(start) : nil, size)
                 field.draw(in: &ctx, size)
             }
         }
@@ -104,9 +104,9 @@ struct LiveWaveform: View {
     @State private var start = Date.now
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 0.05, paused: !active || reduceMotion)) { context in
+        Ticker(every: 0.05, paused: !active || reduceMotion) { now in
             Canvas { ctx, size in
-                let field = Self.field(levels, context.date.timeIntervalSince(start), size)
+                let field = Self.field(levels, now.timeIntervalSince(start), size)
                 field.draw(in: &ctx, size)
             }
         }

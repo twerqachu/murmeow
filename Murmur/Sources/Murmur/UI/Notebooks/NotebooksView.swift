@@ -9,6 +9,9 @@ struct NotebooksView: View {
     @Query(sort: \Recording.createdAt, order: .reverse) private var recordings: [Recording]
     @State private var naming = false
     @State private var settings: NotebookRef?
+    // Not `NavigationLink(value:)`: on the Mac it does nothing in this tab, see `RecordingPage`.
+    @State private var opened: NotebookRef?
+    @State private var reading: AppModel.Opened?
     @State private var shown = 4
 
     /// Whatever asks for a new cover, or for another look at what lies nowhere.
@@ -19,7 +22,7 @@ struct NotebooksView: View {
 
     var body: some View {
         let store = NotebookStore.shared
-        let loose = recordings.filter { $0.replyTo == nil && $0.transcript != nil && !store.isPlaced($0.id) }
+        let loose = recordings.filter { $0.replyTo == nil && $0.transcriptData != nil && !store.isPlaced($0.id) }
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 34) {
@@ -27,6 +30,7 @@ struct NotebooksView: View {
                         Text("Блокноты").font(.system(size: 30, weight: .semibold)).tracking(-0.4)
                         Spacer()
                         Button { naming = true } label: { Image(systemName: "plus") }.buttonStyle(RingButtonStyle(size: 36)).accessibilityLabel("Новый блокнот")
+                            .hotkey(.plus) { naming = true }
                         #if os(iOS)
                         ProfileButton().buttonStyle(RingButtonStyle(size: 36))
                         #endif
@@ -35,7 +39,7 @@ struct NotebooksView: View {
                     if !store.notebooks.isEmpty {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 140, maximum: 240), spacing: 14, alignment: .top)], spacing: 14) {
                             ForEach(store.notebooks) { n in
-                                NavigationLink(value: NotebookRef(id: n.id)) { NotebookCard(notebook: n) }
+                                Button { opened = NotebookRef(id: n.id) } label: { NotebookCard(notebook: n) }
                                     .buttonStyle(.plain)
                                     .contextMenu { Button { settings = NotebookRef(id: n.id) } label: { Label("Настройки блокнота", systemImage: "slider.horizontal.3") } }
                             }
@@ -47,7 +51,7 @@ struct NotebooksView: View {
                             SectionTitle(title: loc("Без блокнота · \(loose.count)"), symbol: "").padding(.bottom, 8)
                             ForEach(loose.prefix(shown)) { r in
                                 VStack(alignment: .leading, spacing: 10) {
-                                    NavigationLink(value: r.id) {
+                                    Button { reading = .init(id: r.id) } label: {
                                         VStack(alignment: .leading, spacing: 4) {
                                             Text(r.title).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
                                             Text(RelativeAge.short(r.createdAt)).font(.caption).foregroundStyle(.secondary)
@@ -83,14 +87,12 @@ struct NotebooksView: View {
             .toolbar(removing: .title)
             .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             #endif
-            .navigationDestination(for: NotebookRef.self) { NotebookView(ref: $0) }
+            .navigationDestination(item: $opened) { NotebookView(ref: $0) }
+            .navigationDestination(item: $reading) { RecordingPage(id: $0.id) }
             .navigationDestination(for: PersonRef.self) { PersonView(ref: $0) }
             #if DEBUG
             .modifier(DebugPush(step: "notebook", value: store.notebooks.first(where: \.isLife).map { NotebookRef(id: $0.id) }) { NotebookView(ref: $0) })
             #endif
-            .navigationDestination(for: UUID.self) { id in
-                if let rec = recordings.first(where: { $0.id == id }) { RecordingDetailView(recording: rec) } else { CatNotice("Запись удалена") }
-            }
         }
         .namesNotebook(isPresented: $naming) { name, life in NotebookStore.shared.create(name, isLife: life) }
         .sheet(item: $settings) { NotebookSettings(ref: $0) }
@@ -210,7 +212,7 @@ struct NotebookShelf: View {
                 } label: { Chip(text: loc("Изменить")) }
                     .menuStyle(.button).buttonStyle(.plain).fixedSize()
             }
-        } else if recording.replyTo == nil, recording.transcript != nil, !store.isPlaced(recording.id) {
+        } else if recording.replyTo == nil, recording.transcriptData != nil, !store.isPlaced(recording.id) {
             let offers = app.offers(for: recording, among: recordings)
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {

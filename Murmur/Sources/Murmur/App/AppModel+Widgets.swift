@@ -8,7 +8,7 @@ import WidgetKit
 /// The way out of the app: background playback, widgets and the links they open.
 extension AppModel {
     /// A recording opened from the mini player or a widget.
-    struct Opened: Identifiable, Equatable { var id: UUID }
+    struct Opened: Identifiable, Hashable { var id: UUID }
 
     func connectPlayer() {
         player.titleOf = { [weak self] in self?.recording($0)?.title }

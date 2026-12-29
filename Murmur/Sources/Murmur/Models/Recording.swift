@@ -59,7 +59,7 @@ final class Recording {
     }
 
     var promises: [Promise] {
-        get { promisesData.flatMap { try? JSONDecoder().decode([Promise].self, from: $0) } ?? [] }
+        get { Decoded.read(promisesData, as: [Promise].self) ?? [] }
         set { promisesData = try? JSONEncoder().encode(newValue) }
     }
 
@@ -93,7 +93,7 @@ final class Recording {
     var pictureURL: URL { FileStore.pictureURL(for: id) }
 
     var picture: Picture? {
-        get { pictureData.flatMap { try? JSONDecoder().decode(Picture.self, from: $0) } }
+        get { Decoded.read(pictureData, as: Picture.self) }
         set { pictureData = newValue.flatMap { try? JSONEncoder().encode($0) } }
     }
 
@@ -101,22 +101,22 @@ final class Recording {
     static let noPicture = Data("null".utf8)
 
     var transcript: Transcript? {
-        get { transcriptData.flatMap { try? JSONDecoder().decode(Transcript.self, from: $0) } }
+        get { Decoded.read(transcriptData, as: Transcript.self) }
         set { transcriptData = newValue.flatMap { try? JSONEncoder().encode($0) } }
     }
 
     var transcriptHistory: [Transcript] {
-        get { transcriptHistoryData.flatMap { try? JSONDecoder().decode([Transcript].self, from: $0) } ?? [] }
+        get { Decoded.read(transcriptHistoryData, as: [Transcript].self) ?? [] }
         set { transcriptHistoryData = try? JSONEncoder().encode(newValue) }
     }
 
     var analysis: RecordingAnalysis? {
-        get { analysisData.flatMap { try? JSONDecoder().decode(RecordingAnalysis.self, from: $0) } }
+        get { Decoded.read(analysisData, as: RecordingAnalysis.self) }
         set { analysisData = newValue.flatMap { try? JSONEncoder().encode($0) } }
     }
 
     var itemStates: [String: ItemState] {
-        get { itemStateData.flatMap { try? JSONDecoder().decode([String: ItemState].self, from: $0) } ?? [:] }
+        get { Decoded.read(itemStateData, as: [String: ItemState].self) ?? [:] }
         set { itemStateData = try? JSONEncoder().encode(newValue) }
     }
 
@@ -133,7 +133,7 @@ final class Recording {
     }
 
     var replyTo: ReplyTarget? {
-        get { replyToData.flatMap { try? JSONDecoder().decode(ReplyTarget.self, from: $0) } }
+        get { Decoded.read(replyToData, as: ReplyTarget.self) }
         set { replyToData = newValue.flatMap { try? JSONEncoder().encode($0) } }
     }
 

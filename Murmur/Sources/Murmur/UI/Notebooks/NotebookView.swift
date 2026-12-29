@@ -72,13 +72,16 @@ struct NotebookView: View {
     }
 
     @ViewBuilder private func add(_ n: Notebook) -> some View {
-        Button { app.tell(into: n.id) } label: { Label(n.isLife ? "Рассказать воспоминание" : "Записать сюда", systemImage: "mic") }.buttonStyle(.ink)
-        Button {
-            let id = NotesStore.shared.create()
-            NotebookStore.shared.put(note: id, into: n.id)
-            written = NoteRef(id: id, editing: true)
-        } label: { Label("Новая заметка", systemImage: "square.and.pencil") }
+        Button { app.tell(into: n.id) } label: { Label(n.isLife ? "Рассказать воспоминание" : "Записать сюда", systemImage: "mic") }.buttonStyle(.ink).hotkey(.r) { app.tell(into: n.id) }
+        Button { write(into: n) } label: { Label("Новая заметка", systemImage: "square.and.pencil") }
             .buttonStyle(.bordered)
+            .hotkey(.n) { write(into: n) }
+    }
+
+    private func write(into n: Notebook) {
+        let id = NotesStore.shared.create()
+        NotebookStore.shared.put(note: id, into: n.id)
+        written = NoteRef(id: id, editing: true)
     }
 
     // MARK: Plain

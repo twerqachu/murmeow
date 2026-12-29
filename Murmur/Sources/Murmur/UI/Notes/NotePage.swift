@@ -18,6 +18,7 @@ struct NotePage: View {
         .font(.reading)
         .lineSpacing(5)
         .environment(\.openURL, OpenURLAction { url in
+            if NoteAnchor(url.absoluteString) != nil { follow(url.absoluteString); return .handled }
             guard url.scheme == Self.scheme else { return .systemAction }
             if let t = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value { follow(t) }
             return .handled

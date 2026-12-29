@@ -1,6 +1,7 @@
 import SwiftData
 import SwiftUI
 
+/// The feed: recordings and notes together, or one of the two.
 struct LibraryView: View {
     @Environment(AppModel.self) private var app
     @Query(sort: \Recording.createdAt, order: .reverse) private var recordings: [Recording]
@@ -12,6 +13,8 @@ struct LibraryView: View {
     /// The row whose buttons are out.
     @State private var swiped: UUID?
     @State private var deleting: Recording?
+    @State private var deletingNote: Note?
+    @State private var desk = NoteDesk()
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var width
     /// On a phone the rows reach the edges of the screen, past the margins of the page.
@@ -23,27 +26,34 @@ struct LibraryView: View {
     var body: some View {
         // Deliberately no bound `path`: on macOS 26 a bound NavigationStack inside a
         // sidebar-adaptable TabView crashes in NavigationColumnState.boundPathChange.
+        @Bindable var app = app
+        // Questions and answers are on the page of the recording they belong to, and in the search.
+        let items = FeedItem.list(app.feed, recordings: app.feed == .notes ? [] : recordings.mainLine, notes: app.feed == .recordings ? [] : NotesStore.shared.plain)
         NavigationStack {
             ScrollView {
-                ActivityStrip(recordings: recordings, pull: pull)
-                    #if os(iOS)
-                    // The person stands in front of the squares; without them it keeps its own room.
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .top)
-                    .overlay(alignment: .topTrailing) {
-                        ProfileButton().buttonStyle(RingButtonStyle(size: 36))
-                            .background { Circle().fill(Theme.paper).padding(-3) }
-                            .padding(.trailing, 20)
-                            .padding(.top, 5)
-                    }
-                    #endif
+                ActivityStrip(recordings: recordings, pull: pull).underProfile()
                     .padding(.top, 4)
                 VStack(alignment: .leading, spacing: 18) {
-                    ProfileInvitation(cat: !recordings.isEmpty)
-                    ReminderInvitation()
-                    if recordings.isEmpty {
-                        EmptyLibraryView()
+                    #if os(iOS)
+                    // Whatever is new comes from the plus, where the thumb is.
+                    FeedPicker(section: $app.feed)
+                    #else
+                    FeedPicker(section: $app.feed).frame(maxWidth: 320).frame(maxWidth: .infinity)
+                    #endif
+                    if app.feed != .recordings { NoteTroubles() }
+                    if app.feed == .notes {
+                        NoteTiles(desk: desk)
                     } else {
-                        grid
+                        ProfileInvitation(cat: !recordings.isEmpty)
+                        ReminderInvitation()
+                    }
+                    if !items.isEmpty {
+                        list(items).id(app.feed)
+                    } else if app.feed == .notes {
+                        // Notes that are all in folders are not missing.
+                        if NotesStore.shared.plain.isEmpty { NoNotes(desk: desk) }
+                    } else {
+                        EmptyLibraryView()
                     }
                 }
                 .padding(.horizontal, 28)
@@ -61,6 +71,13 @@ struct LibraryView: View {
             } message: { _ in
                 Text("Аудио, текст и анализ будут удалены.")
             }
+            .deletesNote($deletingNote)
+            .onChange(of: app.feed) { shown = Self.page; swiped = nil }
+            .onChange(of: app.wantsNote, initial: true) { if let kind = app.wantsNote { app.wantsNote = nil; desk.make(kind) } }
+            // A note begun among the recordings would not be seen there on the way back.
+            .onChange(of: desk.opened) { _, page in
+                if case .note(let ref) = page, ref.editing, app.feed == .recordings { app.feed = .all }
+            }
             #if DEBUG && os(macOS)
             .task { await PullRehearsal.run() }
             #endif
@@ -76,8 +93,9 @@ struct LibraryView: View {
                 // Without a title nothing else pushes the buttons to the right.
                 ToolbarSpacer(.flexible)
                 ToolbarItemGroup(placement: .primaryAction) {
-                    Button { app.showRecorder = true } label: { Label("Записать", systemImage: "mic") }
-                    Button { app.showImporter = true } label: { Label("Импорт", systemImage: "square.and.arrow.down") }
+                    NewNoteMenu(desk: desk)
+                    Button { app.showRecorder = true } label: { Label("Записать", systemImage: "mic") }.hotkey(.r) { app.showRecorder = true }
+                    Button { app.showImporter = true } label: { Label("Импорт", systemImage: "square.and.arrow.down") }.hotkey(.i) { app.showImporter = true }
                 }
                 #endif
             }
@@ -87,17 +105,11 @@ struct LibraryView: View {
             .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             #endif
             .navigationDestination(for: PersonRef.self) { PersonView(ref: $0) }
-            .navigationDestination(for: UUID.self) { id in
-                if let rec = recordings.first(where: { $0.id == id }) {
-                    RecordingDetailView(recording: rec)
-                        #if os(iOS)
-                        .navigationTransition(.zoom(sourceID: id, in: zoom))
-                        #endif
-                } else {
-                    // Never return an empty destination (e.g. the recording was just deleted).
-                    CatNotice("Запись удалена")
-                }
-            }
+            #if os(iOS)
+            .opensPages(desk, zoom: zoom)
+            #else
+            .opensPages(desk)
+            #endif
         }
         .dropDestination(for: URL.self) { urls, _ in
             Task { await app.importFiles(urls) }
@@ -107,34 +119,38 @@ struct LibraryView: View {
 
     // MARK: List
 
-    /// Every recording that is not an answer, newest first, a page at a time.
-    private var grid: some View {
-        // Questions and answers are on the page of the recording they belong to, and in the search.
-        let recordings = recordings.mainLine
-        return LazyVStack(spacing: 0) {
-            ForEach(recordings.prefix(shown)) { rec in
-                SwipeActions(id: rec.id, open: $swiped, leading: quick(rec), trailing: [
-                    SwipeAction(title: loc("Удалить"), symbol: "trash") { deleting = rec },
-                    SwipeAction(title: loc("Поделиться"), symbol: "square.and.arrow.up", shares: rec)
-                ]) {
-                    NavigationLink(value: rec.id) {
-                        RecordingCard(recording: rec, inset: max(4, margin))
-                    }
-                    .buttonStyle(TapRowStyle())
+    /// A page at a time.
+    private func list(_ items: [FeedItem]) -> some View {
+        LazyVStack(spacing: 0) {
+            ForEach(items.prefix(shown)) { item in
+                switch item {
+                case .recording(let rec): line(rec)
+                case .note(let note):
+                    NoteLine(note: note, inset: max(4, margin), swiped: $swiped, deleting: $deletingNote) { desk.opened = .note(NoteRef(id: $0)) }
                 }
-                #if os(iOS)
-                .matchedTransitionSource(id: rec.id, in: zoom)
-                #endif
-                .contextMenu { RecordingMenu(recording: rec) }
-                Rectangle().fill(Theme.line).frame(height: 1)
             }
-            if recordings.count > shown {
+            if items.count > shown {
                 // A new identity each time, so it asks again while it is still on screen.
                 Color.clear.frame(height: 40).id(shown).onAppear { shown += Self.page }
             }
         }
         .padding(.horizontal, -margin)
-        .animation(Theme.motion, value: recordings.first?.id)
+        .animation(Theme.motion, value: items.first?.id)
+    }
+
+    @ViewBuilder private func line(_ rec: Recording) -> some View {
+        SwipeActions(id: rec.id, open: $swiped, leading: quick(rec), trailing: [
+            SwipeAction(title: loc("Удалить"), symbol: "trash") { deleting = rec },
+            SwipeAction(title: loc("Поделиться"), symbol: "square.and.arrow.up", shares: rec)
+        ]) {
+            Button { desk.opened = .recording(rec.id) } label: { RecordingCard(recording: rec, inset: max(4, margin)) }
+                .buttonStyle(TapRowStyle())
+        }
+        #if os(iOS)
+        .matchedTransitionSource(id: rec.id, in: zoom)
+        #endif
+        .contextMenu { RecordingMenu(recording: rec) }
+        Rectangle().fill(Theme.line).frame(height: 1)
     }
 
     /// The star is first for every row, so a long swipe always means the same.
@@ -200,7 +216,7 @@ struct RecordingMenu: View {
         ShareLink(items: MarkdownExporter.exportFiles(for: recording, audio: true, markdown: true, transcript: false)) {
             Label("Поделиться", systemImage: "square.and.arrow.up")
         }
-        if recording.transcript != nil {
+        if recording.transcriptData != nil {
             Button { PixelStage.shared.show(.spark); processing.enqueue(recording, .analyze) } label: { Label("Пересоздать анализ", systemImage: "sparkles") }
         } else {
             Button { processing.enqueue(recording, .full) } label: { Label("Транскрибировать", systemImage: "text.bubble") }

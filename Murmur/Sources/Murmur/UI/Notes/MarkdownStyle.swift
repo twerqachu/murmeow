@@ -7,21 +7,21 @@ extension NSAttributedString.Key {
     static let notePicture = Self("murmeow.picture")
     /// The box of a to-do, ticked or not.
     static let noteBox = Self("murmeow.box")
-    static let noteBullet = Self("murmeow.bullet")
-    /// A line across the page.
-    static let noteRule = Self("murmeow.rule")
-    /// The bar beside a quote.
-    static let noteBar = Self("murmeow.bar")
     /// The line under a row of a table.
     static let noteRow = Self("murmeow.row")
 }
 
-/// How Markdown looks while it is written: like the finished page. The marks show only where the cursor is.
+/// How Markdown looks while it is written: a typewriter's page. All letters are of one size and one width, the marks stay in sight
+/// but step back, and those of a heading hang in the margin, so that the text keeps one edge. Only addresses fold away.
 @MainActor
 enum MarkdownStyle {
     private static let size: CGFloat = 16
-    private static let font = NSFont.systemFont(ofSize: size)
-    private static let codeFont = NSFont.monospacedSystemFont(ofSize: size - 2.5, weight: .regular)
+    static let font = NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+    private static let strong = NSFont.monospacedSystemFont(ofSize: size, weight: .bold)
+    /// The margin the marks of headings hang in.
+    static let gutter: CGFloat = 40
+    static let cursor = NSColor(displayP3Red: 0, green: 0.75, blue: 1, alpha: 1)
+    static let faint = NSColor.tertiaryLabelColor
     private static let hidden: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 0.1), .foregroundColor: NSColor.clear]
 
     static let base: [NSAttributedString.Key: Any] = [
@@ -32,17 +32,13 @@ enum MarkdownStyle {
 
     private static func paragraph(indent: CGFloat = 0, first: CGFloat = 0, before: CGFloat = 0, after: CGFloat = 0, height: CGFloat? = nil) -> NSParagraphStyle {
         let style = NSMutableParagraphStyle()
-        style.lineSpacing = height == nil ? 5 : 0
-        style.headIndent = indent
-        style.firstLineHeadIndent = first
+        style.lineSpacing = height == nil ? 8 : 0
+        style.headIndent = gutter + indent
+        style.firstLineHeadIndent = max(0, gutter + first)
         style.paragraphSpacingBefore = before
         style.paragraphSpacing = after
         if let height { (style.minimumLineHeight, style.maximumLineHeight) = (height, height) }
         return style
-    }
-
-    private static func headingFont(_ level: Int) -> NSFont {
-        .systemFont(ofSize: [26, 21, 18, 16, 16, 16][min(max(level, 1), 6) - 1], weight: .semibold)
     }
 
     /// What the styles depend on besides the text.
@@ -74,41 +70,39 @@ enum MarkdownStyle {
             hide(r)
             storage.addAttribute(.paragraphStyle, value: paragraph(height: height), range: r)
         }
+        func dim(_ r: NSRange) { storage.addAttribute(.foregroundColor, value: faint, range: r) }
         func width(_ r: NSRange) -> CGFloat { storage.attributedSubstring(from: r).size().width }
 
         for span in MarkdownSyntax.spans(in: storage.string, range: range, blocks: page.blocks) {
             let r = span.range, line = text.lineRange(for: r), isActive = page.isActive(line)
             switch span.style {
             case .marker:
-                if isActive { storage.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: r) } else { hide(r) }
-            case .rule:
-                if isActive { storage.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: r) } else {
-                    storage.addAttributes([.foregroundColor: NSColor.clear, .noteRule: true], range: r)
-                }
+                // Of a link only its words are read.
+                if !isActive, text.substring(with: r).contains(where: { "[]".contains($0) }) { hide(r) } else { dim(r) }
+            case .rule: dim(r)
             case .heading(let level):
-                storage.addAttribute(.font, value: headingFont(level), range: r)
-                storage.addAttribute(.paragraphStyle, value: paragraph(before: r.location == 0 ? 0 : level < 3 ? 14 : 8, after: 2), range: line)
+                storage.addAttribute(.font, value: strong, range: r)
+                storage.addAttribute(.paragraphStyle, value: paragraph(first: -width(NSRange(location: line.location, length: min(level + 1, line.length)))), range: line)
             case .bold: addTrait(.bold, to: storage, r)
             case .italic: addTrait(.italic, to: storage, r)
             case .strikethrough: storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: r)
-            case .highlight: storage.addAttribute(.backgroundColor, value: NSColor.tertiaryLabelColor, range: r)
-            case .code: storage.addAttributes([.font: codeFont, .backgroundColor: NSColor.quaternaryLabelColor], range: r)
+            case .highlight: storage.addAttribute(.backgroundColor, value: faint, range: r)
+            case .code: storage.addAttributes([.backgroundColor: NSColor.quaternaryLabelColor], range: r)
             case .codeBlock:
-                storage.addAttributes([.font: codeFont, .paragraphStyle: paragraph(indent: 14, first: 14)], range: r)
+                storage.addAttributes([.paragraphStyle: paragraph(indent: 14, first: 14)], range: r)
                 // Its first and last line are nothing but marks.
                 guard let whole = page.blocks.first(where: { $0.style == .codeBlock && NSIntersectionRange($0.range, r).length > 0 })?.range else { continue }
                 let first = text.lineRange(for: NSRange(location: whole.location, length: 0)), last = text.lineRange(for: NSRange(location: NSMaxRange(whole), length: 0))
-                let isShown = page.isActive(whole)
                 for l in [first, last] {
                     let part = NSIntersectionRange(l, range), s = text.substring(with: l).drop { $0 == " " }
                     guard part.length > 0, s.hasPrefix("```") || s.hasPrefix("~~~") else { continue }
-                    if isShown { storage.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: part) } else { fold(part, height: 10) }
+                    dim(part)
                 }
             case .frontmatter:
-                if page.isActive(r) { storage.addAttributes([.font: codeFont, .foregroundColor: NSColor.tertiaryLabelColor], range: r) } else { fold(NSIntersectionRange(text.lineRange(for: r), range)) }
+                if page.isActive(r) { storage.addAttributes([.foregroundColor: faint], range: r) } else { fold(NSIntersectionRange(text.lineRange(for: r), range)) }
             case .link, .wikiLink:
                 storage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: r)
-                storage.addAttribute(.underlineColor, value: NSColor.tertiaryLabelColor, range: r)
+                storage.addAttribute(.underlineColor, value: faint, range: r)
                 // Of "Folder/Note|its name" only the name.
                 if span.style == .wikiLink, !isActive {
                     let s = text.substring(with: r) as NSString, bar = s.range(of: "|"), slash = s.range(of: "/", options: .backwards)
@@ -116,22 +110,19 @@ enum MarkdownStyle {
                     if cut > 0, cut < s.length { hide(NSRange(location: r.location, length: cut)) }
                 }
             case .quote:
-                storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: r)
-                storage.addAttributes([.paragraphStyle: paragraph(indent: 16, first: 16), .noteBar: true], range: line)
                 // "[!TIP] Title" is a title with something to say.
                 let s = text.substring(with: r)
                 if let m = s.prefixMatch(of: /\[!\w+\][+-]?[ \t]+(?=\S)/) {
                     let n = (String(m.0) as NSString).length
-                    storage.addAttributes([.font: NSFont.systemFont(ofSize: size, weight: .semibold), .foregroundColor: NSColor.labelColor], range: r)
-                    if !isActive { hide(NSRange(location: r.location, length: n)) }
+                    storage.addAttributes([.font: strong], range: r)
+                    dim(NSRange(location: r.location, length: n))
                 }
             case .quoteMark:
-                storage.addAttributes([.paragraphStyle: paragraph(indent: 16, first: 16), .noteBar: true], range: line)
-                if isActive { storage.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: r) } else { hide(r) }
+                storage.addAttribute(.paragraphStyle, value: paragraph(indent: width(NSRange(location: line.location, length: NSMaxRange(r) - line.location))), range: line)
+                dim(r)
             case .listMarker:
                 var end = NSMaxRange(r)
                 while end < NSMaxRange(line), text.character(at: end) == 32 || text.character(at: end) == 9 { end += 1 }
-                let mark = text.substring(with: r)
                 // Two spaces are little to tell an item under another by.
                 if r.location > line.location { storage.addAttribute(.kern, value: 6, range: NSRange(location: line.location, length: r.location - line.location)) }
                 if end + 3 < NSMaxRange(line), ["[ ] ", "[x] ", "[X] "].contains(text.substring(with: NSRange(location: end, length: 4))) {
@@ -140,20 +131,16 @@ enum MarkdownStyle {
                     hide(NSRange(location: r.location, length: end - r.location))
                     storage.addAttributes([.font: NSFont.monospacedSystemFont(ofSize: 11, weight: .regular), .foregroundColor: NSColor.clear, .noteBox: text.character(at: end + 1) != 32], range: box)
                     end += 4
-                } else if mark.first?.isNumber == true {
-                    storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: r)
-                } else {
-                    storage.addAttributes([.font: codeFont, .foregroundColor: NSColor.clear, .noteBullet: true], range: r)
-                }
+                } else { dim(r) }
                 // Further lines of an item start under its text, not under its mark
-                storage.addAttribute(.paragraphStyle, value: paragraph(indent: width(NSRange(location: line.location, length: end - line.location)), after: 2), range: line)
+                storage.addAttribute(.paragraphStyle, value: paragraph(indent: width(NSRange(location: line.location, length: end - line.location))), range: line)
             case .done:
                 storage.addAttributes([.foregroundColor: NSColor.secondaryLabelColor, .strikethroughStyle: NSUnderlineStyle.single.rawValue], range: r)
             case .picture(let id):
                 let h = page.picture(id).height
                 storage.addAttribute(.notePicture, value: id.uuidString, range: r)
                 if isActive {
-                    storage.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: r)
+                    storage.addAttribute(.foregroundColor, value: faint, range: r)
                     storage.addAttribute(.paragraphStyle, value: paragraph(after: h + 14), range: line)
                 } else {
                     hide(line)
@@ -177,9 +164,8 @@ enum MarkdownStyle {
         }
         guard rows.count > 1 else { return }
         func plain() {
-            let mono = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
-            storage.addAttributes([.font: mono, .paragraphStyle: paragraph()], range: range)
-            for r in rows { for b in r.bars where b < NSMaxRange(r.line) { storage.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: NSRange(location: b, length: 1)) } }
+            storage.addAttributes([.font: font, .paragraphStyle: paragraph()], range: range)
+            for r in rows { for b in r.bars where b < NSMaxRange(r.line) { storage.addAttribute(.foregroundColor, value: faint, range: NSRange(location: b, length: 1)) } }
         }
         guard !page.isActive(range) else { return plain() }
         addTrait(.bold, to: storage, rows[0].line)
@@ -251,31 +237,54 @@ final class MarkdownPainter: NSObject, @preconcurrency NSTextStorageDelegate {
         page.active = active(v)
         let all = NSRange(location: 0, length: storage.length)
         apply(same ? [NSIntersectionRange(edited, all), before, page.active].compactMap(\.self) : [all], v)
+        focus(v, again: true)
+    }
+
+    private var lit: NSRange?
+
+    /// All but the sentence or the paragraph in hand steps back. It is laid over the styles and changes nothing in them.
+    func focus(_ v: NSTextView, again: Bool = false) {
+        guard let layout = v.layoutManager, let storage = v.textStorage else { return }
+        let new = v.window?.firstResponder === v ? NoteFocus.now.lit(storage.string, v.selectedRange()) : nil
+        guard again || new != lit else { return }
+        lit = new
+        let all = NSRange(location: 0, length: storage.length)
+        layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: all)
+        guard let new else { return }
+        for part in [NSRange(location: 0, length: new.location), NSRange(location: NSMaxRange(new), length: all.length - NSMaxRange(new))] where part.length > 0 {
+            storage.enumerateAttribute(.foregroundColor, in: part) { color, r, _ in
+                // What is hidden stays so.
+                if color as? NSColor != .clear { layout.addTemporaryAttribute(.foregroundColor, value: MarkdownStyle.faint, forCharacterRange: r) }
+            }
+        }
     }
 
     /// The cursor has moved, or left.
     func look(_ v: NSTextView) {
         guard edited == nil, !v.hasMarkedText() else { return }
         let new = active(v)
-        guard new != page.active else { return }
+        guard new != page.active else { return focus(v) }
         let old = page.active
         page.active = new
         apply([old, new].compactMap(\.self), v)
+        focus(v, again: true)
     }
 
     func paintAll(_ v: NSTextView) {
         guard edited == nil, !v.hasMarkedText() else { return }
         apply([NSRange(location: 0, length: v.textStorage?.length ?? 0)], v)
+        focus(v, again: true)
     }
 
     private func apply(_ ranges: [NSRange], _ v: NSTextView) {
         guard let storage = v.textStorage else { return }
         let text = storage.string as NSString, all = NSRange(location: 0, length: text.length)
-        page.width = v.textContainer?.size.width ?? 600
+        page.width = (v.textContainer?.size.width ?? 600) - MarkdownStyle.gutter
         page.picture = { [weak self, weak v] id in self?.size(id, v) ?? .zero }
         var done: [NSRange] = []
         for r in ranges {
             var r = text.lineRange(for: NSRange(location: min(r.location, all.length), length: max(0, min(NSMaxRange(r), all.length) - min(r.location, all.length))))
+            r = paragraph(r, storage.string)
             for b in page.blocks.map(\.range) + page.tables where touches(b, r) { r = NSUnionRange(r, text.lineRange(for: b)) }
             guard !done.contains(where: { NSUnionRange($0, r) == $0 }) else { continue }
             MarkdownStyle.apply(to: storage, range: r, page: page)
@@ -283,6 +292,23 @@ final class MarkdownPainter: NSObject, @preconcurrency NSTextStorageDelegate {
         }
         v.typingAttributes = MarkdownStyle.base
         v.needsDisplay = true
+    }
+
+    /// With the lines around, as far as bold can reach from one to another. The nearest ones always: the edge may be new.
+    private func paragraph(_ r: NSRange, _ string: String) -> NSRange {
+        let text = string as NSString
+        var start = r.location, end = NSMaxRange(r)
+        while start > 0 {
+            let line = text.lineRange(for: NSRange(location: start - 1, length: 0))
+            start = line.location
+            if MarkdownSyntax.isEdge(line, in: string) { break }
+        }
+        while end < text.length {
+            let line = text.lineRange(for: NSRange(location: end, length: 0))
+            end = NSMaxRange(line)
+            if MarkdownSyntax.isEdge(line, in: string) { break }
+        }
+        return NSRange(location: start, length: end - start)
     }
 
     private func touches(_ a: NSRange, _ b: NSRange) -> Bool { NSIntersectionRange(a, b).length > 0 }
@@ -322,5 +348,97 @@ final class MarkdownPainter: NSObject, @preconcurrency NSTextStorageDelegate {
 
     func shownSize(_ id: UUID) -> CGSize { size(id, nil) }
     func isCode(at i: Int) -> Bool { page.blocks.contains { NSLocationInRange(i, $0.range) } }
+}
+#else
+import UIKit
+
+/// The same page on iPhone and iPad: one size and width of letters, marks and addresses step back, and so does all that is not being written.
+@MainActor
+final class MarkdownPainter {
+    static let margin: CGFloat = 28
+    static let cursor = UIColor(displayP3Red: 0, green: 0.75, blue: 1, alpha: 1)
+    /// Longer notes stay plain: all of it is styled anew with every letter.
+    private static let most = 40_000
+    private var blocks: [MarkdownSyntax.Span] = []
+    private var last: (lit: NSRange?, line: NSRange?)?
+
+    static func font(_ weight: UIFont.Weight = .regular) -> UIFont {
+        UIFontMetrics(forTextStyle: .body).scaledFont(for: .monospacedSystemFont(ofSize: 16, weight: weight))
+    }
+
+    private static func paragraph(first: CGFloat = 0, indent: CGFloat = 0) -> NSParagraphStyle {
+        let p = NSMutableParagraphStyle()
+        p.lineSpacing = 7
+        // Not against the very edge of the screen.
+        p.firstLineHeadIndent = max(8, margin + first)
+        p.headIndent = margin + indent
+        return p
+    }
+
+    static var base: [NSAttributedString.Key: Any] { [.font: font(), .foregroundColor: UIColor.label, .paragraphStyle: paragraph()] }
+
+    func isCode(at i: Int) -> Bool { blocks.contains { NSLocationInRange(i, $0.range) } }
+
+    /// `again`: the text itself has changed.
+    func paint(_ v: UITextView, again: Bool) {
+        // Text still being composed, as in Japanese, is left alone.
+        guard v.markedTextRange == nil else { return }
+        let storage = v.textStorage, string = storage.string, text = string as NSString, all = NSRange(location: 0, length: text.length)
+        let isLong = text.length > Self.most, chosen = v.selectedRange
+        let line = v.isFirstResponder && NSMaxRange(chosen) <= text.length ? text.lineRange(for: chosen) : nil
+        let lit = v.isFirstResponder && !isLong ? NoteFocus.now.lit(string, chosen) : nil
+        guard again || last == nil || last?.lit != lit || last?.line != line else { return }
+        if isLong, !again, last != nil { return }
+        last = (lit, line)
+        if again || blocks.isEmpty { blocks = isLong ? [] : MarkdownSyntax.blocks(in: string) }
+
+        storage.beginEditing()
+        storage.setAttributes(Self.base, range: all)
+        let faint = UIColor.tertiaryLabel, strong = Self.font(.bold)
+        func dim(_ r: NSRange) { storage.addAttribute(.foregroundColor, value: faint, range: r) }
+        func width(_ from: Int, _ to: Int) -> CGFloat { ceil((text.substring(with: NSRange(location: from, length: to - from)) as NSString).size(withAttributes: [.font: strong]).width) }
+        func trait(_ t: UIFontDescriptor.SymbolicTraits, _ r: NSRange) {
+            storage.enumerateAttribute(.font, in: r) { f, part, _ in
+                guard let f = f as? UIFont, let d = f.fontDescriptor.withSymbolicTraits(f.fontDescriptor.symbolicTraits.union(t)) else { return }
+                storage.addAttribute(.font, value: UIFont(descriptor: d, size: 0), range: part)
+            }
+        }
+        for s in isLong ? [] : MarkdownSyntax.spans(in: string, range: all, blocks: blocks) {
+            let r = s.range, whole = text.lineRange(for: r)
+            switch s.style {
+            case .marker:
+                // An address is long and says nothing: it is seen only in the line in hand.
+                if NSIntersectionRange(whole, line ?? NSRange(location: 0, length: 0)).length == 0, text.substring(with: r).hasPrefix("](") {
+                    storage.addAttributes([.font: UIFont.systemFont(ofSize: 0.1), .foregroundColor: UIColor.clear], range: NSRange(location: r.location + 1, length: r.length - 1))
+                    dim(NSRange(location: r.location, length: 1))
+                } else { dim(r) }
+            case .rule, .frontmatter, .picture: dim(r)
+            case .heading(let level):
+                storage.addAttribute(.font, value: strong, range: r)
+                storage.addAttribute(.paragraphStyle, value: Self.paragraph(first: -width(whole.location, min(NSMaxRange(whole), whole.location + level + 1))), range: whole)
+            case .bold: trait(.traitBold, r)
+            case .italic: trait(.traitItalic, r)
+            case .strikethrough: storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: r)
+            case .highlight: storage.addAttribute(.backgroundColor, value: UIColor.tertiaryLabel, range: r)
+            case .code: storage.addAttribute(.backgroundColor, value: UIColor.quaternarySystemFill, range: r)
+            case .codeBlock: storage.addAttribute(.foregroundColor, value: UIColor.secondaryLabel, range: r)
+            case .link, .wikiLink: storage.addAttributes([.underlineStyle: NSUnderlineStyle.single.rawValue, .underlineColor: faint], range: r)
+            case .quote: break
+            case .quoteMark, .listMarker:
+                var end = NSMaxRange(r)
+                while end < NSMaxRange(whole), [9, 32].contains(text.character(at: end)) { end += 1 }
+                storage.addAttribute(.paragraphStyle, value: Self.paragraph(indent: width(whole.location, end)), range: whole)
+                dim(r)
+            case .done: storage.addAttributes([.foregroundColor: UIColor.secondaryLabel, .strikethroughStyle: NSUnderlineStyle.single.rawValue], range: r)
+            }
+        }
+        if let lit {
+            for part in [NSRange(location: 0, length: lit.location), NSRange(location: NSMaxRange(lit), length: all.length - NSMaxRange(lit))] where part.length > 0 {
+                storage.enumerateAttribute(.foregroundColor, in: part) { c, r, _ in if c as? UIColor != .clear { dim(r) } }
+            }
+        }
+        storage.endEditing()
+        v.typingAttributes = Self.base
+    }
 }
 #endif

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The bar over every page that is opened from another one: the system's buttons, and the title
 /// only once the big one has gone under the bar. The page marks its column with `pageColumn` and the big title with `pageTitle`.
-/// The Mac keeps the system's back button and title.
+/// The Mac keeps the system's back button; the title stands on the page, and only the window's menu says it again.
 private struct PageBar<Actions: View>: ViewModifier {
     var title: String
     var isRoot: Bool
@@ -49,9 +49,14 @@ private struct PageBar<Actions: View>: ViewModifier {
         content
             .navigationTitle(title)
             .toolbar {
+                // Without a title nothing else pushes the buttons to the right.
+                ToolbarSpacer(.flexible)
                 ToolbarItemGroup(placement: .primaryAction) { actions }
             }
+            .toolbar(removing: .title)
             .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+            // The system's back button is just above.
+            .hotkey(.back, at: .topLeading) { dismiss() }
         #endif
     }
 }

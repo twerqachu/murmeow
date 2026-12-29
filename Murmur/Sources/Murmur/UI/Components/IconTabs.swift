@@ -17,5 +17,6 @@ struct IconTabs<Item: Identifiable & Hashable>: View {
         .labelsHidden()
         .controlSize(.large)
         .sensoryFeedback(.selection, trigger: selection)
+        .hotkeys(items) { i in withAnimation(Theme.motion) { selection = i } }
     }
 }

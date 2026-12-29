@@ -3,6 +3,8 @@ import Foundation
 /// The one thing the home screen shows as happening right now.
 struct Activity: Equatable {
     var kind: WorkKind
+    /// What it syncs with.
+    var place: SyncMark?
     var progress: Double?
     var title: String
     /// Which recording or model it is about.
@@ -18,7 +20,7 @@ extension AppModel {
         #if DEBUG
         // Testing hook: `-MurmurWork entities` shows one stage.
         if let raw = UserDefaults.standard.string(forKey: "MurmurWork"), let k = WorkKind(rawValue: raw) {
-            return Activity(kind: k, progress: 0.43, title: raw)
+            return Activity(kind: k, place: UserDefaults.standard.string(forKey: "MurmurPlace").flatMap(SyncMark.init), progress: k == .sync ? nil : 0.43, title: raw)
         }
         #endif
         let stages = processing.stages
@@ -50,10 +52,10 @@ extension AppModel {
                             title: d.phase == .held ? loc("Жду Wi‑Fi") : offline ? loc("Жду интернет") : d.phase == .verifying ? loc("Проверяю модель") : loc("Скачиваю модель · \(Int(d.fraction * 100))%"),
                             subject: models.descriptor(id)?.name ?? "", more: downloads.count - 1)
         }
-        if FolderSync.shared.isRunning { return Activity(kind: .sync, title: loc("Синхронизирую с папкой")) }
-        if FolderSync.server.isRunning { return Activity(kind: .sync, title: loc("Синхронизирую с сервером")) }
-        if FolderSync.drive.isRunning { return Activity(kind: .sync, title: loc("Синхронизирую с Google Диском")) }
-        if FolderSync.neon.isRunning { return Activity(kind: .sync, title: loc("Синхронизирую с базой Neon")) }
+        if FolderSync.shared.isRunning { return Activity(kind: .sync, place: .folder, title: loc("Синхронизирую с папкой")) }
+        if FolderSync.server.isRunning { return Activity(kind: .sync, place: .server, title: loc("Синхронизирую с сервером")) }
+        if FolderSync.drive.isRunning { return Activity(kind: .sync, place: .drive, title: loc("Синхронизирую с Google Диском")) }
+        if FolderSync.neon.isRunning { return Activity(kind: .sync, place: .base, title: loc("Синхронизирую с базой Neon")) }
         return stages.isEmpty ? nil : Activity(kind: .load, title: loc("В очереди"))
     }
 }

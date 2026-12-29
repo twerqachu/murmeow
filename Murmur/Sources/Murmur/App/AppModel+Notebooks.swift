@@ -97,10 +97,19 @@ extension AppModel {
     /// Where to put a recording that lies nowhere yet, the best place first.
     func offers(for rec: Recording, among all: [Recording]) -> [NotebookAdvisor.Advice] {
         let store = NotebookStore.shared
-        guard rec.replyTo == nil, rec.transcript != nil, !store.isPlaced(rec.id) else { return [] }
+        guard rec.replyTo == nil, rec.transcriptData != nil, !store.isPlaced(rec.id) else { return [] }
         let inside = Set(store.notebooks.flatMap(\.entries).map(\.recording))
         let pages = Dictionary(all.filter { inside.contains($0.id) }.map { ($0.id, NotebookAdvisor.Page($0)) }, uniquingKeysWith: { a, _ in a })
         return NotebookAdvisor.offers(.init(rec), notebooks: store.notebooks, pages: pages, guess: store.guesses[rec.id])
+    }
+
+    /// Looks through what lies nowhere yet before the shelf is opened.
+    func prepareOffers(_ all: [Recording]) {
+        let store = NotebookStore.shared
+        let texts = all.filter { $0.replyTo == nil && $0.transcriptData != nil && !store.isPlaced($0.id) }.prefix(30).compactMap(\.transcriptData)
+        Task.detached(priority: .utility) {
+            for t in texts { if let text = Decoded.read(t, as: Transcript.self)?.plainText { _ = NotebookAdvisor.isMemory(text) } }
+        }
     }
 
     func advice(for rec: Recording, among all: [Recording]) -> NotebookAdvisor.Advice? { offers(for: rec, among: all).first }

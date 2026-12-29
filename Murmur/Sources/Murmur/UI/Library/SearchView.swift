@@ -1,19 +1,23 @@
 import SwiftData
 import SwiftUI
 
-/// Search and overview in one: numbers, calendar, people, tags and everything else found in
+/// The tab about the user: who they are and their menu, then search and overview in one: numbers, calendar, people, tags and everything else found in
 /// the recordings. Tapping any of them narrows the whole screen; several combine.
 struct SearchView: View {
     @Binding var query: String
     @Query(sort: \Recording.createdAt, order: .reverse) private var recordings: [Recording]
-    @State private var digests: [RecordingDigest] = []
+    private var digests: [RecordingDigest] { LibraryDigests.shared.all }
     @State private var facets: [Facet] = []
     @State private var allResults = false
     @State private var opened: EntityRef?
+    // Not `NavigationLink(value:)`: on the Mac it does nothing in this tab, see `RecordingPage`.
+    @State private var reading: AppModel.Opened?
+    @State private var note: NoteRef?
     /// While on, tapping a name or tag corrects it instead of filtering.
     @State private var editing = false
     @Environment(AppModel.self) private var app
     @State private var scroll = ScrollPosition(edge: .top)
+    @FocusState private var searching: Bool
 
     /// Changes when anything the dashboard shows changes.
     private var signature: [Int] {
@@ -31,11 +35,7 @@ struct SearchView: View {
 
     /// Notes answer the words typed even while there are no recordings.
     private var hasNotes: Bool {
-        #if os(iOS)
         facets.isEmpty && !FoundNotes.all(query).isEmpty
-        #else
-        false
-        #endif
     }
 
     var body: some View {
@@ -44,9 +44,9 @@ struct SearchView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
-                    #if os(iOS)
-                    if facets.isEmpty { FoundNotes(query: query) }
-                    #endif
+                    // Looking for something, the results come first.
+                    if !narrowed { AboutUser() }
+                    if facets.isEmpty { FoundNotes(query: query) { note = NoteRef(id: $0) } }
                     if recordings.isEmpty, hasNotes {
                         EmptyView()
                     } else if recordings.isEmpty {
@@ -87,33 +87,26 @@ struct SearchView: View {
                 if new.count >= old.count { withAnimation(Theme.motion) { scroll.scrollTo(edge: .top) } }
             }
             .background { AuroraBackground() }
-            .navigationTitle("Поиск")
+            .navigationTitle("О вас")
             .searchable(text: $query, prompt: "Слова, люди, метки…")
-            #if os(iOS)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { ProfileButton() } }
-            .navigationDestination(for: NoteRef.self) { NoteView(ref: $0) }
-            #endif
+            .searchFocused($searching)
+            // The system's field is just above.
+            .hotkey(.f, at: .topTrailing) { searching = true }
+            .onChange(of: app.wantsSearch, initial: true) {
+                guard app.wantsSearch else { return }
+                app.wantsSearch = false
+                // The field comes with the tab.
+                Task { try? await Task.sleep(for: .seconds(0.2)); searching = true }
+            }
+            .navigationDestination(item: $note) { NoteView(ref: $0) }
             .navigationDestination(for: PersonRef.self) { PersonView(ref: $0) }
             .navigationDestination(item: $opened) { EntityPage(ref: $0) }
-            .navigationDestination(for: UUID.self) { id in
-                if let rec = recordings.first(where: { $0.id == id }) {
-                    RecordingDetailView(recording: rec)
-                } else {
-                    CatNotice("Запись удалена")
-                }
-            }
+            .navigationDestination(item: $reading) { RecordingPage(id: $0.id) }
         }
         .onChange(of: signature, initial: true) {
-            let titles = Dictionary(recordings.map { ($0.id, $0.shownTitle) }, uniquingKeysWith: { a, _ in a })
-            digests = recordings.map {
-                RecordingDigest(id: $0.id, title: $0.title, createdAt: $0.createdAt, duration: $0.duration,
-                                transcript: $0.transcript, analysis: $0.analysis, states: $0.itemStates,
-                                speaker: $0.speaker?.name, promises: $0.openPromises, favorite: $0.isFavorite,
-                                added: FollowUpStore.shared[$0.id]?.facts ?? [], parent: $0.replyTo.flatMap { titles[$0.recordingID] },
-                                asked: app.openQuestion(about: $0.id).map { QuestionTranslations.shared.shown($0.text) })
-            }
-            dropStaleFacets()
+            app.readDigests(recordings)
         }
+        .onChange(of: digests.map(\.facets)) { dropStaleFacets() }
         #if DEBUG && os(macOS)
         .onReceive(NotificationCenter.default.publisher(for: .openName)) { opened = $0.object as? EntityRef }
         #endif
@@ -232,7 +225,7 @@ struct SearchView: View {
                 Text("Ничего не нашлось").font(.subheadline).foregroundStyle(.secondary).padding(.top, 14)
             }
             ForEach(shown) { r in
-                NavigationLink(value: r.id) {
+                Button { reading = .init(id: r.id) } label: {
                     VStack(alignment: .leading, spacing: 5) {
                         RecordingMeta(date: r.createdAt, duration: r.duration > 0 ? r.duration : nil, tasks: r.openItems,
                                       importance: r.importance, mood: r.sentiment)
@@ -322,7 +315,7 @@ private struct DashboardTitle: View {
     }
 }
 
-private struct MoreButton: View {
+struct MoreButton: View {
     @Binding var expanded: Bool
     var total: Int
 

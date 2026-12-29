@@ -5550,6 +5550,40 @@
         }
       }
     },
+    "Всё": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё"
+          }
+        }
+      }
+    },
+    "Лента": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лента"
+          }
+        }
+      }
+    },
     "Записи": {
       "extractionState": "manual",
       "localizations": {
@@ -15850,19 +15884,19 @@
         }
       }
     },
-    "Если в старой записи осталось что-то недосказанное, на её странице появится вопрос. Все вопросы собраны в поиске, не больше пяти сразу; о цельных записях Murmeow не спрашивает.": {
+    "Если в старой записи осталось что-то недосказанное, на её странице появится вопрос. Все вопросы собраны на вкладке «О вас», не больше пяти сразу; о цельных записях Murmeow не спрашивает.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "If something was left unsaid in an old recording, a question appears on its page. All questions are gathered in Search, five at most at a time; Murmeow never asks about recordings that are complete."
+            "value": "If something was left unsaid in an old recording, a question appears on its page. All questions are gathered in the About you tab, five at most at a time; Murmeow never asks about recordings that are complete."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Если в старой записи осталось что-то недосказанное, на её странице появится вопрос. Все вопросы собраны в поиске, не больше пяти сразу; о цельных записях Murmeow не спрашивает."
+            "value": "Если в старой записи осталось что-то недосказанное, на её странице появится вопрос. Все вопросы собраны на вкладке «О вас», не больше пяти сразу; о цельных записях Murmeow не спрашивает."
           }
         }
       }
@@ -18243,6 +18277,244 @@
           "stringUnit": {
             "state": "translated",
             "value": "Черта"
+          }
+        }
+      }
+    },
+    "Связать": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Связать"
+          }
+        }
+      }
+    },
+    "Связать…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Связать…"
+          }
+        }
+      }
+    },
+    "С чем связать": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link to"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С чем связать"
+          }
+        }
+      }
+    },
+    "Человек, блокнот, запись": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Person, notebook, recording"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Человек, блокнот, запись"
+          }
+        }
+      }
+    },
+    "Человек, блокнот, запись…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Person, notebook, recording…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Человек, блокнот, запись…"
+          }
+        }
+      }
+    },
+    "Убрать ссылку": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove link"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать ссылку"
+          }
+        }
+      }
+    },
+    "С человеком, блокнотом, записью или заметкой": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To a person, notebook, recording or note"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С человеком, блокнотом, записью или заметкой"
+          }
+        }
+      }
+    },
+    "Фокус": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Focus"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фокус"
+          }
+        }
+      }
+    },
+    "Фокус на абзаце": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Focus on paragraph"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фокус на абзаце"
+          }
+        }
+      }
+    },
+    "Весь текст": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All text"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Весь текст"
+          }
+        }
+      }
+    },
+    "Предложение": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sentence"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предложение"
+          }
+        }
+      }
+    },
+    "Абзац": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paragraph"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Абзац"
+          }
+        }
+      }
+    },
+    "Остальной текст бледнеет, пока вы пишете": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The rest of the text fades while you write"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остальной текст бледнеет, пока вы пишете"
+          }
+        }
+      }
+    },
+    "Голос": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Голос"
           }
         }
       }

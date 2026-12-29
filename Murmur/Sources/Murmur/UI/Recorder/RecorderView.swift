@@ -91,6 +91,7 @@ struct RecorderView: View {
             }
             .buttonStyle(RingButtonStyle(size: 36))
             .keyboardShortcut(.cancelAction)
+            .keyHint("esc")
 
             Spacer()
 
@@ -154,23 +155,19 @@ struct RecorderView: View {
                 Image(systemName: "flag").font(.system(size: 17))
             }
             .buttonStyle(RingButtonStyle(size: 56))
+            .hotkey(.m) { recorder.addMarker() }
             .opacity(isActive ? 1 : 0)
             .disabled(!isActive)
             .sensoryFeedback(.impact(weight: .light), trigger: recorder.markers.count)
             .help("Отметить момент")
 
-            Button {
-                switch recorder.state {
-                case .idle: Task { await start() }
-                case .recording: recorder.pause()
-                case .paused: if recorder.isClosed { finish() } else { recorder.resume() }
-                }
-            } label: {
+            Button(action: pressMain) {
                 Image(systemName: recorder.state == .recording ? "pause.fill" : "mic.fill")
                     .font(.system(size: 26, weight: .regular))
                     .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(RingButtonStyle(size: 84, filled: true))
+            .hotkey(.r, pressMain)
             .overlay {
                 Circle()
                     .strokeBorder(Theme.ink.opacity(0.25), lineWidth: 1)
@@ -186,12 +183,21 @@ struct RecorderView: View {
                 Image(systemName: "checkmark").font(.system(size: 17, weight: .medium))
             }
             .buttonStyle(RingButtonStyle(size: 56))
+            .keyHint("⏎")
             .opacity(isActive ? 1 : 0)
             .disabled(!isActive)
             .keyboardShortcut(.return, modifiers: [])
             .help("Сохранить")
         }
         .animation(Theme.motion, value: isActive)
+    }
+
+    private func pressMain() {
+        switch recorder.state {
+        case .idle: Task { await start() }
+        case .recording: recorder.pause()
+        case .paused: if recorder.isClosed { finish() } else { recorder.resume() }
+        }
     }
 
     /// An answer and a story for a notebook are told, not brought in: a file would not get to where it belongs.

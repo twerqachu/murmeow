@@ -8,7 +8,16 @@ struct ProfileView: View {
     @Environment(\.dismiss) private var dismiss
     @Query private var recordings: [Recording]
 
-    private enum Step: Int, CaseIterable {
+    /// Opened to answer one question: closes after it.
+    var start: Step?
+
+    init(start: Step? = nil) {
+        self.start = start
+        _step = State(initialValue: start ?? (ProfileStore.shared.profile.isEmpty ? .name : nil))
+        _single = State(initialValue: start != nil)
+    }
+
+    enum Step: Int, CaseIterable {
         case name, work, people, focus, tone
         var question: String {
             switch self {
@@ -37,19 +46,30 @@ struct ProfileView: View {
             case .tone: loc("Тон")
             }
         }
+
+        /// What is known, empty when nothing is.
+        func value(_ p: UserProfile) -> String {
+            switch self {
+            case .name: [p.name, p.form?.title ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
+            case .work: (p.occupations.map(ProfileView.shown) + [p.work]).filter { !$0.isEmpty }.joined(separator: ", ")
+            case .people: p.people.map { $0.role.isEmpty ? $0.name : "\($0.name) — \($0.role)" }.joined(separator: "\n")
+            case .focus: p.focus
+            case .tone: p.tone?.title ?? ""
+            }
+        }
     }
 
     @State private var draft = ProfileStore.shared.profile
     /// nil shows what is known.
-    @State private var step: Step? = ProfileStore.shared.profile.isEmpty ? .name : nil
+    @State private var step: Step?
     /// Opened from the summary: goes back there instead of on to the next question.
-    @State private var single = false
+    @State private var single: Bool
     @State private var queued = false
     @State private var forgetting = false
 
     private static let occupations = ["Работаю в компании", "Своё дело", "Фриланс", "Учусь", "Дом и семья", "Сейчас не работаю"]
     /// Kept in Russian whatever the interface speaks, so that another language does not lose the choice.
-    private static func shown(_ occupation: String) -> String {
+    fileprivate static func shown(_ occupation: String) -> String {
         switch occupation {
         case "Работаю в компании": loc("Работаю в компании")
         case "Своё дело": loc("Своё дело")
@@ -214,21 +234,8 @@ struct ProfileView: View {
                 .font(.title2.weight(.semibold))
             ScrollView {
                 VStack(spacing: 0) {
-                    ForEach(Step.allCases, id: \.self) { s in
-                        Button { single = true; go(s) } label: {
-                            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                Text(s.label).font(.subheadline).foregroundStyle(.secondary).frame(width: 84, alignment: .leading)
-                                Text(isAnswered(s) ? value(s) : loc("Добавить")).foregroundStyle(isAnswered(s) ? .primary : .tertiary)
-                                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.vertical, 12)
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        Rectangle().fill(Theme.line).frame(height: 1)
-                    }
-                    learned
+                    ProfileFacts(profile: draft.tidy) { single = true; go($0) }
+                    LearnedTaste()
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -257,8 +264,54 @@ struct ProfileView: View {
         }
     }
 
-    /// What was concluded from ratings and skipped questions: in plain words, and it can be taken back.
-    @ViewBuilder private var learned: some View {
+    private func isAnswered(_ s: Step) -> Bool { !s.value(draft.tidy).isEmpty }
+
+    // MARK: Moves
+
+    private func next(_ s: Step) {
+        save()
+        if start != nil { dismiss() } else if single { single = false; go(nil) } else { go(Step(rawValue: s.rawValue + 1)) }
+    }
+
+    private func go(_ s: Step?) { withAnimation(Theme.motion) { step = s } }
+
+    private func save() {
+        guard draft.tidy != ProfileStore.shared.profile else { return }
+        ProfileStore.shared.save(draft)
+        PixelStage.shared.show(.smile)
+        app.profileChanged()
+    }
+}
+
+/// What the user told about themselves, a line for each question; tapping one asks it again.
+struct ProfileFacts: View {
+    var profile: UserProfile
+    var ask: (ProfileView.Step) -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(ProfileView.Step.allCases, id: \.self) { s in
+                let value = s.value(profile)
+                Button { ask(s) } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text(s.label).font(.subheadline).foregroundStyle(.secondary).frame(width: 84, alignment: .leading)
+                        Text(value.isEmpty ? loc("Добавить") : value).foregroundStyle(value.isEmpty ? .tertiary : .primary)
+                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.vertical, 12)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                Rectangle().fill(Theme.line).frame(height: 1)
+            }
+        }
+    }
+}
+
+/// What was concluded from ratings and skipped questions: in plain words, and it can be taken back.
+struct LearnedTaste: View {
+    var body: some View {
         let lines = TasteStore.shared.lines
         if !lines.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
@@ -272,34 +325,46 @@ struct ProfileView: View {
             .padding(.vertical, 16)
         }
     }
+}
 
-    private func isAnswered(_ s: Step) -> Bool { !value(s).isEmpty }
+/// The top of the tab about the user: what they told, what was understood, and the ways to the settings.
+struct AboutUser: View {
+    @Environment(AppModel.self) private var app
 
-    private func value(_ s: Step) -> String {
-        let p = draft.tidy
-        switch s {
-        case .name: return [p.name, p.form?.title ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
-        case .work: return (p.occupations.map(Self.shown) + [p.work]).filter { !$0.isEmpty }.joined(separator: ", ")
-        case .people: return p.people.map { $0.role.isEmpty ? $0.name : "\($0.name) — \($0.role)" }.joined(separator: "\n")
-        case .focus: return p.focus
-        case .tone: return p.tone?.title ?? ""
+    var body: some View {
+        VStack(alignment: .leading, spacing: 28) {
+            VStack(spacing: 0) {
+                ProfileFacts(profile: ProfileStore.shared.profile) { app.profileStep = $0; app.showProfile = true }
+                LearnedTaste()
+            }
+            VStack(spacing: 0) {
+                #if os(iOS)
+                // On the Mac they have a tab.
+                row("Настройки", "gearshape") { SettingsView() }
+                #endif
+                row("Внешний вид", "paintbrush.pointed") { StyleSettingsView() }
+                row("Напоминания", "bell") { RemindersView() }
+                row("Закрытые заметки", "lock") { VaultSettings() }
+                row("Хранение", "externaldrive") { StorageView() }
+            }
         }
     }
 
-    // MARK: Moves
-
-    private func next(_ s: Step) {
-        save()
-        if single { single = false; go(nil) } else { go(Step(rawValue: s.rawValue + 1)) }
-    }
-
-    private func go(_ s: Step?) { withAnimation(Theme.motion) { step = s } }
-
-    private func save() {
-        guard draft.tidy != ProfileStore.shared.profile else { return }
-        ProfileStore.shared.save(draft)
-        PixelStage.shared.show(.smile)
-        app.profileChanged()
+    private func row(_ title: LocalizedStringKey, _ symbol: String, @ViewBuilder _ page: @escaping () -> some View) -> some View {
+        VStack(spacing: 0) {
+            NavigationLink(destination: page) {
+                HStack(spacing: 12) {
+                    Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 24)
+                    Text(title)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.forward").font(.footnote).foregroundStyle(.tertiary)
+                }
+                .padding(.vertical, 12)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            Rectangle().fill(Theme.line).frame(height: 1)
+        }
     }
 }
 

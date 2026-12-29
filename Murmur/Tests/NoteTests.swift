@@ -177,6 +177,77 @@ final class NoteTests: XCTestCase {
         let word = NoteEdit("a b", NSRange(location: 2, length: 1)).wrapped("**")
         XCTAssertEqual(word, NoteEdit("a **b**", NSRange(location: 4, length: 1)))
         XCTAssertEqual(word.wrapped("**"), NoteEdit("a b", NSRange(location: 2, length: 1)))
+        func all(_ s: String, _ mark: String = "**") -> NoteEdit { NoteEdit(s, NSRange(location: 0, length: (s as NSString).length)).wrapped(mark) }
+        let many = all("- раз\n\n два \n# три\n---")
+        XCTAssertEqual(many.text, "- **раз**\n\n **два** \n# **три**\n---")
+        XCTAssertEqual(many.wrapped("**").text, "- раз\n\n два \n# три\n---")
+        XCTAssertEqual(all("а **б\nв\nг** д").text, "**а б**\n**в**\n**г д**", "halves of a pair are gathered")
+        XCTAssertEqual(NoteEdit("a b c", NSRange(location: 1, length: 3)).wrapped("**"), NoteEdit("a **b** c", NSRange(location: 4, length: 1)))
+        XCTAssertEqual(all("**a**").text, "a")
+        XCTAssertEqual(NoteEdit("x **a\nb** y", NSRange(location: 4, length: 3)).wrapped("**").text, "x a\nb y", "both marks are beside it")
+        XCTAssertEqual(NoteEdit("x **a\nb\nc** y", NSRange(location: 4, length: 3)).wrapped("**").text, "x **a**\n**b**\nc** y")
+        XCTAssertEqual(NoteEdit("x **a\nb\nc** y", NSRange(location: 3, length: 4)).wrapped("**").text, "x **a**\n**b**\nc** y", "from between the two stars")
+        XCTAssertEqual(NoteEdit("**a**b", NSRange(location: 5, length: 1)).wrapped("**").text, "**a****b**", "a whole pair is left alone")
+        XCTAssertEqual(all("**a** b **c**").text, "**a b c**")
+        XCTAssertEqual(NoteEdit("**a**", NSRange(location: 2, length: 1)).wrapped("*").text, "***a***", "bold is no italic")
+        XCTAssertEqual(NoteEdit("***a***", NSRange(location: 3, length: 1)).wrapped("*").text, "**a**")
+        XCTAssertEqual(edit("a |").wrapped("**"), NoteEdit("a ****", NSRange(location: 4, length: 0)))
+    }
+
+    func testBoldAcrossLines() {
+        func bold(_ s: String) -> [String] {
+            MarkdownSyntax.spans(in: s, range: NSRange(location: 0, length: (s as NSString).length), blocks: []).filter { $0.style == .bold }.map { (s as NSString).substring(with: $0.range) }
+        }
+        XCTAssertEqual(bold("а **ыв\nавы\nаы**в"), ["ыв\nавы\nаы"])
+        XCTAssertEqual(bold("**a\n\nb**"), [], "not out of a paragraph")
+        XCTAssertEqual(bold("**a\n- b**"), [])
+        XCTAssertEqual(bold("**a\nb **c** d"), ["c"], "what is whole in its line comes first")
+        XCTAssertEqual(bold("**a**,b\nc,**d**"), ["a", "d"])
+    }
+
+    func testAnchors() {
+        let id = UUID()
+        for a in [NoteAnchor.name(.person, "Оля Петрова-Ким"), .name(.place, "Бар (на углу) 50% / 2"), .notebook(id), .recording(id)] {
+            XCTAssertEqual(NoteAnchor(a.address), a)
+            XCTAssertNil(a.address.firstMatch(of: /[\s()]/))
+            let line = "к [слову](\(a.address)) и", at = MarkdownSyntax.link(in: line, at: 4)
+            XCTAssertEqual(at, .address(a.address))
+            XCTAssertEqual(NotePage.inline(line).runs.compactMap(\.link).map { NoteAnchor($0.absoluteString) }, [a], "the page opens what was written")
+        }
+        XCTAssertNil(NoteAnchor("murmur://record")); XCTAssertNil(NoteAnchor("https://person/a"))
+        XCTAssertEqual(NoteMarks.plain("к [Оле](murmur://person/Оля)"), "к Оле")
+
+        func link(_ s: String, _ from: Int, _ n: Int) -> String { NoteEdit(s, NSRange(location: from, length: n)).linked(title: "Имя") { "[\($0)](x:y)" }.text }
+        XCTAssertEqual(link("звонил Оле вчера", 6, 5), "звонил [Оле](x:y) вчера")
+        XCTAssertEqual(link("- раз\n- два", 0, 11), "- [раз](x:y)\n- два")
+        XCTAssertEqual(link("а ", 2, 0), "а [Имя](x:y)")
+        XCTAssertEqual(link("а [Оле](murmur://person/Оля) б", 3, 3), "а [Оле](x:y) б", "another aim for the same words")
+        XCTAssertEqual(link("а [[План|плану]] б", 9, 3), "а [плану](x:y) б")
+        XCTAssertEqual(NoteEdit("а [Оле](x:y) б", NSRange(location: 4, length: 0)).unlinked().text, "а Оле б")
+        XCTAssertNil(NoteEdit("[a](b) c", NSRange(location: 7, length: 1)).linkHere)
+
+        for (w, n) in [("Олей", "Оля"), ("оле", "Оля"), ("Марине", "Марина"), ("Петрову", "Петров")] { XCTAssertTrue(NoteAnchor.resembles(w, n), "\(w) \(n)") }
+        for (w, n) in [("Олег", "Ольга"), ("дом", "Марина"), ("а", "Анна")] { XCTAssertFalse(NoteAnchor.resembles(w, n), "\(w) \(n)") }
+    }
+
+    func testThePlusGoesTwoWays() {
+        XCTAssertEqual(Creation.at(CGSize(width: -60, height: -10)), .voice)
+        XCTAssertEqual(Creation.at(CGSize(width: -60, height: 30)), .voice)
+        XCTAssertEqual(Creation.at(CGSize(width: 12, height: -60)), .note)
+        for w in [CGSize(width: -10, height: -10), CGSize(width: 60, height: 5), CGSize(width: 0, height: 60), .zero] { XCTAssertNil(Creation.at(w)) }
+    }
+
+    func testFocus() {
+        let s = "Раз. Два два! Три\n\n- пункт" as NSString
+        func lit(_ f: NoteFocus, _ at: Int, _ n: Int = 0) -> String? { f.lit(s as String, NSRange(location: at, length: n)).map { s.substring(with: $0) } }
+        XCTAssertNil(lit(.off, 3))
+        XCTAssertEqual(lit(.paragraph, 7), "Раз. Два два! Три\n")
+        XCTAssertEqual(lit(.sentence, 7), "Два два! ")
+        XCTAssertEqual(lit(.sentence, 2, 5), "Раз. Два два! ")
+        XCTAssertEqual(lit(.sentence, s.length), "- пункт", "at the very end")
+        XCTAssertEqual(lit(.paragraph, 18), "\n", "an empty line: all the rest steps back")
+        XCTAssertNil(NoteFocus.sentence.lit("а", NSRange(location: 5, length: 0)))
+        XCTAssertEqual(NoteFocus.sentence.lit("", NSRange(location: 0, length: 0)), NSRange(location: 0, length: 0))
     }
 
     func testAsking() {
@@ -809,7 +880,9 @@ final class MacEditorTests: XCTestCase {
             w.contentView?.layoutSubtreeIfNeeded()
             let v = try XCTUnwrap(editor.view), text = v.string as NSString
             func font(_ s: String) -> NSFont { v.textStorage!.attribute(.font, at: text.range(of: s).location, effectiveRange: nil) as! NSFont }
-            XCTAssertEqual(font("Big").pointSize > font("plain").pointSize, !secret)
+            // As on a typewriter: a heading is darker, not larger.
+            XCTAssertEqual(font("Big").pointSize, font("plain").pointSize)
+            XCTAssertEqual(font("Big").fontDescriptor.symbolicTraits.contains(.bold), !secret)
             XCTAssertEqual(font("go").fontDescriptor.symbolicTraits.contains(.bold), !secret)
             if !secret {
                 XCTAssertTrue(w.makeFirstResponder(v))
@@ -837,9 +910,9 @@ final class MacEditorTests: XCTestCase {
         XCTAssertEqual(MarkdownSyntax.link(in: "[a](https://b.c)", at: 1), .address("https://b.c"))
     }
 
-    func testMarksShowOnlyAtTheCursor() async throws {
+    func testMarksStepBackAndAddressesFold() async throws {
         let editor = NoteEditor()
-        var stored = "# Big\n\n**go** now\n\n| a | b |\n|---|---|\n| long cell | c |\n"
+        var stored = "# Big\n\n**go** now [Ann](murmur://person/Ann)\n\n| a | b |\n|---|---|\n| long cell | c |\n"
         editor.offers = { ask in if case .command = ask { [NoteChoice(title: "one", symbol: "1") { _ in }, NoteChoice(title: "two", symbol: "2") { $0.run { $0.answered { $0.inserted("TWO") } } }] } else { [] } }
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 500, height: 400), styleMask: .titled, backing: .buffered, defer: false)
         w.isReleasedWhenClosed = false
@@ -847,12 +920,23 @@ final class MacEditorTests: XCTestCase {
         show()
         let v = try XCTUnwrap(editor.view)
         func isSeen(_ s: String) -> Bool { (v.textStorage!.attribute(.font, at: (v.string as NSString).range(of: s).location, effectiveRange: nil) as! NSFont).pointSize > 1 }
-        XCTAssertFalse(isSeen("# Big")); XCTAssertFalse(isSeen("**go")); XCTAssertFalse(isSeen("|---"))
+        func color(_ s: String) -> NSColor? { v.textStorage!.attribute(.foregroundColor, at: (v.string as NSString).range(of: s).location, effectiveRange: nil) as? NSColor }
+        func isFaded(_ s: String) -> Bool { v.layoutManager!.temporaryAttribute(.foregroundColor, atCharacterIndex: (v.string as NSString).range(of: s).location, effectiveRange: nil) as? NSColor == MarkdownStyle.faint }
+        XCTAssertTrue(isSeen("# Big")); XCTAssertTrue(isSeen("**go")); XCTAssertFalse(isSeen("](murmur")); XCTAssertFalse(isSeen("|---"))
+        XCTAssertEqual(color("# Big"), MarkdownStyle.faint); XCTAssertEqual(color("**go"), MarkdownStyle.faint); XCTAssertEqual(color("now"), .labelColor)
+        XCTAssertFalse(isFaded("Big"), "nobody writes: all of it is there to be read")
+        let focus = UserDefaults.standard.string(forKey: NoteFocus.key)
+        defer { UserDefaults.standard.set(focus, forKey: NoteFocus.key) }
+        UserDefaults.standard.set(NoteFocus.paragraph.rawValue, forKey: NoteFocus.key)
         XCTAssertTrue(w.makeFirstResponder(v))
         v.setSelectedRange((v.string as NSString).range(of: "now"))
-        XCTAssertTrue(isSeen("**go")); XCTAssertFalse(isSeen("# Big"))
+        XCTAssertTrue(isSeen("](murmur")); XCTAssertTrue(isFaded("Big")); XCTAssertFalse(isFaded("now"))
+        UserDefaults.standard.set(NoteFocus.off.rawValue, forKey: NoteFocus.key)
+        editor.repaint?()
+        XCTAssertFalse(isFaded("Big"))
+        UserDefaults.standard.set(NoteFocus.paragraph.rawValue, forKey: NoteFocus.key)
         v.setSelectedRange(NSRange(location: (v.string as NSString).range(of: "long").location, length: 0))
-        XCTAssertTrue(isSeen("|---")); XCTAssertFalse(isSeen("**go"))
+        XCTAssertTrue(isSeen("|---")); XCTAssertFalse(isSeen("](murmur")); XCTAssertTrue(isFaded("now")); XCTAssertFalse(isFaded("long"))
         XCTAssertEqual(stored, v.string)
         // The list for "/" is worked with the keys.
         v.setSelectedRange(NSRange(location: 6, length: 0))
@@ -872,6 +956,10 @@ final class MacEditorTests: XCTestCase {
     func testPixelPicturesFitTheStrip() {
         for s in PixelShape.allCases { for p in s.fine { XCTAssertLessThanOrEqual(p.count, PixelScene.rows); XCTAssertEqual(Set(p.map(\.count)).count, 1, s.rawValue) } }
         for k in WorkKind.allCases { for c in [20, 66, 170] { XCTAssertEqual(PixelWork(kind: k, progress: 1).frame(columns: c, time: 2).count, c * PixelScene.rows) } }
+        for m in SyncMark.allCases {
+            XCTAssertEqual(Set(m.picture.map(\.count)), [12], m.rawValue); XCTAssertLessThanOrEqual(m.picture.count, 10)
+            for c in [20, 66, 170] { XCTAssertEqual(PixelWork(kind: .sync, place: m).frame(columns: c, time: 2).count, c * PixelScene.rows) }
+        }
         for t in stride(from: 0.0, to: 90, by: 0.7) { XCTAssertTrue(PixelScene().frame(columns: 66, time: t).allSatisfy { (0...1).contains($0) }); _ = PixelScene().cat(columns: 66, time: t) }
     }
 
@@ -897,3 +985,20 @@ final class MacEditorTests: XCTestCase {
     }
 }
 #endif
+
+@MainActor
+final class FeedTests: XCTestCase {
+    func testTheFeedPutsRecordingsAndNotesInOneOrder() {
+        func note(_ day: Double, pinned: Bool = false, folder: String = "") -> Note {
+            var n = Note()
+            n.modified = Date(timeIntervalSince1970: day * 86400); n.pinned = pinned; n.folder = folder
+            return n
+        }
+        func recording(_ day: Double) -> Recording { Recording(title: "r", createdAt: Date(timeIntervalSince1970: day * 86400), duration: 1, source: .recorded) }
+        let old = note(1, pinned: true), filed = note(3, folder: "Дом"), new = note(5), r4 = recording(4), r2 = recording(2)
+        func ids(_ s: FeedSection) -> [UUID] { FeedItem.list(s, recordings: [r4, r2], notes: [old, new, filed]).map(\.id) }
+        XCTAssertEqual(ids(.all), [new.id, r4.id, filed.id, r2.id, old.id])
+        XCTAssertEqual(ids(.recordings), [r4.id, r2.id])
+        XCTAssertEqual(ids(.notes), [old.id, new.id])
+    }
+}
