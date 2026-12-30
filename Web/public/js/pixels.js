@@ -185,18 +185,22 @@ function clay(columns, rows, seed) {
   return out;
 }
 const patterns = new Map();
+/** The picture of a recording: 96 by 48 marks from 0 to 3, as `SquareArt`. */
+const lit = (lines) => [...lines.join("")].map((m) => [0, 0.3, 0.6, 1][m] ?? 0), pictures = new WeakMap();
 /** Drawn when the row comes into sight; the style sheet fades it out towards the words. */
 const rowsInSight = new IntersectionObserver((all) => {
   for (const e of all) {
     if (!e.isIntersecting) continue;
     rowsInSight.unobserve(e.target);
-    const seed = Number(e.target.dataset.seed);
+    const seed = Number(e.target.dataset.seed), own = pictures.get(e.target);
+    if (own) { paint(e.target, lit(own), 96, 48, { pitch: 3, side: 2.4, grid: 0, width: 288, height: 144 }); continue; }
     if (!patterns.has(seed)) patterns.set(seed, clay(96, 48, seed));
     paint(e.target, patterns.get(seed), 96, 48, { pitch: 3, side: 2.4, grid: 0, width: 288, height: 144 });
   }
 }, { rootMargin: "200px" });
-export function backdrop(id) {
+export function backdrop(id, squares) {
   const canvas = document.createElement("canvas");
+  if (squares?.length === 48 && squares.every((l) => l.length === 96)) pictures.set(canvas, squares);
   canvas.className = "backdrop";
   canvas.dataset.seed = seedOf(id);
   canvas.setAttribute("aria-hidden", "true");

@@ -10,7 +10,9 @@ struct MurmurApp: App {
 
     var body: some Scene {
         WindowGroup {
-            content.frame(minWidth: 860, minHeight: 600)
+            // Opening the sidebar, macOS adds it to this least width. Where the window is narrower than both together, the
+            // sidebar comes in halfway and jumps the rest of the way at the end: so this stays well below a usual window.
+            content.frame(minWidth: 560, minHeight: 600)
         }
         .windowToolbarStyle(.unified)
         .commands {

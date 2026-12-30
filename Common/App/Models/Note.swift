@@ -217,11 +217,15 @@ enum NoteBlock: Equatable {
     case rule
     case picture(UUID)
 
-    static func parse(_ body: String) -> [NoteBlock] {
+    static func parse(_ body: String) -> [NoteBlock] { pieces(body).map(\.block) }
+
+    /// With the last line of each, so that it can be found in the text.
+    static func pieces(_ body: String) -> [(block: NoteBlock, last: Int)] {
         let lines = body.components(separatedBy: "\n")
         let top = NoteMarks.frontMatter(body)
-        var i = top.isEmpty ? 0 : top.count + 2, out: [NoteBlock] = [], text: [String] = []
-        func close() { if !text.isEmpty { out.append(.text(text.joined(separator: "\n"))); text = [] } }
+        var i = top.isEmpty ? 0 : top.count + 2, out: [(block: NoteBlock, last: Int)] = [], text: [String] = []
+        func add(_ b: NoteBlock, _ last: Int) { out.append((b, min(last, lines.count - 1))) }
+        func close() { if !text.isEmpty { add(.text(text.joined(separator: "\n")), i - 1); text = [] } }
         while i < lines.count {
             let line = lines[i], t = line.trimmingCharacters(in: .whitespaces)
             let level = line.prefix { $0 == " " || $0 == "\t" }.reduce(0) { $0 + ($1 == "\t" ? 2 : 1) } / 2
@@ -232,7 +236,7 @@ enum NoteBlock: Equatable {
                 i += 1
                 while i < lines.count, lines[i].trimmingCharacters(in: .whitespaces) != "```" { code.append(lines[i]); i += 1 }
                 i += 1
-                out.append(.code(t.dropFirst(3).trimmingCharacters(in: .whitespaces), code.joined(separator: "\n")))
+                add(.code(t.dropFirst(3).trimmingCharacters(in: .whitespaces), code.joined(separator: "\n")), i - 2)
                 continue
             }
             if t.hasPrefix(">") {
@@ -241,7 +245,7 @@ enum NoteBlock: Equatable {
                 while i < lines.count, case let q = lines[i].trimmingCharacters(in: .whitespaces), q.hasPrefix(">") {
                     said.append(q.dropFirst().trimmingCharacters(in: .whitespaces)); i += 1
                 }
-                if let m = said[0].wholeMatch(of: /\[!(\w+)\][+-]?\s*(.*)/) { out.append(.callout(m.1.lowercased(), title: String(m.2), Array(said.dropFirst()))) } else { out.append(.quote(said)) }
+                if let m = said[0].wholeMatch(of: /\[!(\w+)\][+-]?\s*(.*)/) { add(.callout(m.1.lowercased(), title: String(m.2), Array(said.dropFirst())), i - 1) } else { add(.quote(said), i - 1) }
                 continue
             }
             if t.contains("|"), i + 1 < lines.count, lines[i + 1].contains("-"), lines[i + 1].contains("|"), lines[i + 1].allSatisfy({ "|-: \t".contains($0) }) {
@@ -250,15 +254,15 @@ enum NoteBlock: Equatable {
                 i += 2
                 while i < lines.count, lines[i].contains("|") { rows.append(cells(lines[i])); i += 1 }
                 let width = rows[0].count
-                out.append(.table(rows.map { Array(($0 + Array(repeating: "", count: width)).prefix(width)) }))
+                add(.table(rows.map { Array(($0 + Array(repeating: "", count: width)).prefix(width)) }), i - 1)
                 continue
             }
-            if t.wholeMatch(of: /!\[[^\]]*\]\(picture:[0-9A-Fa-f-]{36}\)/) != nil, let p = NoteMarks.pictures(t).first { close(); out.append(.picture(p)) }
-            else if t.wholeMatch(of: /(?:-{3,}|\*{3,}|_{3,})/) != nil { close(); out.append(.rule) }
-            else if let m = t.wholeMatch(of: /(#{1,6})\s+(.*)/) { close(); out.append(.heading(m.1.count, String(m.2))) }
-            else if let m = t.wholeMatch(of: /[-*+] \[([ xX])\](?:\s+(.*))?/) { close(); out.append(.task(line: i, level, done: m.1 != " ", String(m.2 ?? ""))) }
-            else if let m = t.wholeMatch(of: /[-*+]\s+(.*)/) { close(); out.append(.bullet(level, String(m.1))) }
-            else if let m = t.wholeMatch(of: /(\d{1,9}[.)])\s+(.*)/) { close(); out.append(.number(level, String(m.1), String(m.2))) }
+            if t.wholeMatch(of: /!\[[^\]]*\]\(picture:[0-9A-Fa-f-]{36}\)/) != nil, let p = NoteMarks.pictures(t).first { close(); add(.picture(p), i) }
+            else if t.wholeMatch(of: /(?:-{3,}|\*{3,}|_{3,})/) != nil { close(); add(.rule, i) }
+            else if let m = t.wholeMatch(of: /(#{1,6})\s+(.*)/) { close(); add(.heading(m.1.count, String(m.2)), i) }
+            else if let m = t.wholeMatch(of: /[-*+] \[([ xX])\](?:\s+(.*))?/) { close(); add(.task(line: i, level, done: m.1 != " ", String(m.2 ?? "")), i) }
+            else if let m = t.wholeMatch(of: /[-*+]\s+(.*)/) { close(); add(.bullet(level, String(m.1)), i) }
+            else if let m = t.wholeMatch(of: /(\d{1,9}[.)])\s+(.*)/) { close(); add(.number(level, String(m.1), String(m.2)), i) }
             else { text.append(t) }
             i += 1
         }
@@ -282,6 +286,12 @@ enum NoteBlock: Equatable {
 }
 
 extension NoteBlock {
+    /// Where a line ends, as a text view counts.
+    static func end(ofLine n: Int, in body: String) -> Int {
+        let lines = body.components(separatedBy: "\n").prefix(n + 1)
+        return lines.reduce(-1) { $0 + ($1 as NSString).length + 1 }
+    }
+
     /// The headings of a text and where they stand, as a text view counts.
     static func headings(_ body: String) -> [(level: Int, title: String, at: Int)] {
         var out: [(level: Int, title: String, at: Int)] = [], at = 0, isCode = false

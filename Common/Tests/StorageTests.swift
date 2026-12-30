@@ -149,8 +149,58 @@ final class StorageTests: XCTestCase {
     }
 }
 
+/// Stands in for the database: only there the texts of recordings go.
+extension FolderPlace: TextPlace {
+    @MainActor static var said: [String: Data] = [:]
+    @MainActor static var sent = 0
+    public func texts() async -> Set<String> { await Set(Self.said.keys) }
+    public func put(texts: [String: Data]) async { await MainActor.run { Self.said.merge(texts) { $1 }; Self.sent += texts.count } }
+    public func erase(texts: Set<String>?) async { await MainActor.run { Self.said = Self.said.filter { texts?.contains($0.key) == false } } }
+}
+
 @MainActor
 final class SyncTests: XCTestCase {
+    func testTheWordsOfRecordingsGoOnlyWhenAskedFor() async throws {
+        (FolderPlace.said, FolderPlace.sent) = ([:], 0)
+        let a = try Device(try folder()), one = try a.add("one"), two = try a.add("two")
+        try a.add("nothing said")
+        for r in [one, two] {
+            r.transcript = Transcript(engineName: "", modelID: "", language: "ru", segments: [.init(start: 0, end: 2, text: " Привет\0 ", speaker: "Аня"), .init(start: 2, end: 3, text: "Да", speaker: "Оля")])
+        }
+        one.analysis = RecordingAnalysis(title: "one", tldr: "Коротко", summary: ["Раз"], sentiment: .init(score: 0, label: "", emotions: []), importance: 5, people: [], keyMoments: [.init(time: 2, text: "Момент")], actionItems: ["Купить", "Не надо"], tags: ["дом"], perspectives: [], followUpsStore: ["Узнать"], modelName: "", language: "ru")
+        one.updateState(.action, "Купить") { $0.done = true }
+        one.updateState(.action, "Не надо") { $0.rating = -1 }
+        try a.context.save()
+        await a.run()
+        XCTAssertEqual(FolderPlace.said, [:], "off until the user turns it on")
+
+        a.sync.takesTexts = true
+        await a.run()
+        XCTAssertEqual(Set(FolderPlace.said.keys), [one.id.uuidString, two.id.uuidString])
+        let t = try JSONDecoder().decode(RecordingText.self, from: try XCTUnwrap(FolderPlace.said[one.id.uuidString]))
+        XCTAssertEqual(t.said, [.init(start: 0, who: "Аня", text: "Привет"), .init(start: 2, who: "Оля", text: "Да")])
+        XCTAssertEqual(t.tasks, [.init(text: "Купить", done: true), .init(text: "Узнать", done: false)])
+        XCTAssertEqual([t.short, t.title, t.tags.first], ["Коротко", "one", "дом"])
+
+        // Only what has changed goes again, and another version there is left alone.
+        XCTAssertEqual(FolderPlace.sent, 2)
+        FolderPlace.said[two.id.uuidString] = Data("another device".utf8)
+        one.title = "renamed"
+        await a.run()
+        XCTAssertEqual(FolderPlace.sent, 3)
+        XCTAssertEqual(FolderPlace.said[two.id.uuidString], Data("another device".utf8))
+
+        try a.delete(two)
+        await a.run()
+        XCTAssertEqual(Array(FolderPlace.said.keys), [one.id.uuidString])
+        // Also after the library was put back from a copy.
+        a.sync.startOver()
+        a.sync.takesTexts = false
+        await a.run()
+        XCTAssertEqual(FolderPlace.said, [:])
+        XCTAssertFalse(UserDefaults.standard.bool(forKey: "sync.neon.texts"), "the user's own switch is not touched")
+    }
+
     /// A device with a library of its own and the folder both see.
     @MainActor final class Device {
         let root: URL, sync: FolderSync, container: ModelContainer

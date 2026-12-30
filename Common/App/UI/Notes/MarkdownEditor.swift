@@ -29,7 +29,11 @@ final class NoteEditor {
     @ObservationIgnored var offers: ((NoteEdit.Ask) -> [NoteChoice])?
     private(set) var choices: [NoteChoice] = []
     private(set) var chosen = 0
-    #if os(macOS)
+    #if os(iOS)
+    /// What is being replaced at this moment, and what was typed meanwhile.
+    @ObservationIgnored var own: (NSRange, String)?
+    @ObservationIgnored var late = ""
+    #else
     /// Where the pictures of the note are.
     @ObservationIgnored var source: ((UUID) -> NotesStore.Source)?
     /// How high the text is, and where the cursor stands in it.
@@ -87,7 +91,12 @@ final class NoteEditor {
     func apply(_ e: NoteEdit) {
         guard let view else { return }
         isApplying = true
-        defer { isApplying = false }
+        defer {
+            isApplying = false
+            #if os(iOS)
+            typeLate(view)
+            #endif
+        }
         let old = Self.state(view).text as NSString, new = e.text as NSString
         var a = 0
         while a < old.length, a < new.length, old.character(at: a) == new.character(at: a) { a += 1 }
@@ -146,6 +155,10 @@ struct MarkdownEditor {
     final class Coordinator: NSObject {
         var parent: MarkdownEditor
         init(parent: MarkdownEditor) { self.parent = parent }
+        #if os(iOS)
+        /// Where the cursor stood before.
+        var was = NSRange(location: 0, length: 0)
+        #endif
 
         /// Locked notes are shown as they are: a password is no Markdown.
         lazy var painter: MarkdownPainter? = parent.secret ? nil : MarkdownPainter()
@@ -162,21 +175,32 @@ struct MarkdownEditor {
         func changed(_ v: NoteTextView) {
             parent.changed(NoteEditor.state(v).text)
             look(v)
-            #if os(macOS)
             painter?.look(v)
+            #if os(macOS)
             (v as? MarkdownTextView)?.measure()
             (v as? MarkdownTextView)?.keepInMiddle()
-            #else
-            painter?.paint(v, again: true)
             #endif
         }
 
         /// Whether the text view goes on by itself.
         func types(_ s: String, _ range: NSRange, _ v: NoteTextView) -> Bool {
             let now = NoteEdit(NoteEditor.state(v).text, range)
+            if painter != nil, !v.isComposing, !isCode(range.location), let e = now.typed(s) { parent.editor.apply(e); return false }
             guard s == "\n", !isCode(range.location), let e = (parent.secret ? now.nextField() : nil) ?? now.returned() else { return true }
             parent.editor.apply(e)
             return false
+        }
+
+        /// What Backspace takes away where the marks are not to be seen.
+        func erased(_ v: NoteTextView) -> NoteEdit? {
+            let now = NoteEditor.state(v)
+            guard painter != nil, !v.isComposing, !isCode(now.range.location) else { return nil }
+            return now.erased()
+        }
+
+        /// A cursor among hidden marks goes to where it can be seen.
+        func settled(_ v: NoteTextView, _ new: NSRange, from old: NSRange) -> Int? {
+            isCode(new.location) ? nil : NoteEdit(NoteEditor.state(v).text, new).settled(from: old)
         }
 
         private func isCode(_ i: Int) -> Bool {

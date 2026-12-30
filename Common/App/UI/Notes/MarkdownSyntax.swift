@@ -3,12 +3,14 @@ import Foundation
 /// Finds the Markdown in a note, for the editor to show it styled while the marks stay in the text.
 enum MarkdownSyntax {
     enum Style: Equatable {
-        case marker, heading(Int), bold, italic, strikethrough, code, link, wikiLink, quote, highlight, listMarker, done, codeBlock, frontmatter, rule, quoteMark, picture(UUID)
+        case marker, linkMark, headingMark, heading(Int), bold, italic, strikethrough, code, link, wikiLink, quote, highlight, listMarker, done, codeBlock, frontmatter, rule, quoteMark, picture(UUID)
     }
 
     struct Span: Equatable {
         var range: NSRange
         var style: Style
+        /// Of a mark and of what it marks: both with everything between them. The marks are shown while the cursor is in there.
+        var whole: NSRange?
     }
 
     private static func regex(_ pattern: String) -> NSRegularExpression {
@@ -39,6 +41,7 @@ enum MarkdownSyntax {
     /// A line that belongs to no paragraph before it: an empty one, a heading, an item.
     private static let edge = #"[ \t]*(?:$|#{1,6}[ \t]|[-*+][ \t]|\d{1,9}[.)][ \t]|>|\||```|~~~|-{3,}|!\[)"#
     private static let edgeLine = regex("^" + edge)
+    static func isRule(_ line: String) -> Bool { rule.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) != nil }
     static func isEdge(_ line: NSRange, in string: String) -> Bool { edgeLine.firstMatch(in: string, options: .anchored, range: line) != nil }
 
     /// The same marks around several lines of one paragraph. Only a pair that nothing in a line has claimed.
@@ -102,13 +105,13 @@ enum MarkdownSyntax {
             // Look past the range's edges, so that a lookbehind sees what stands there
             regex.enumerateMatches(in: string, options: .withTransparentBounds, range: range) { match, _, _ in match.map(body) }
         }
-        func add(_ range: NSRange, _ style: Style) {
-            if range.location != NSNotFound, range.length > 0 { spans.append(Span(range: range, style: style)) }
+        func add(_ range: NSRange, _ style: Style, _ whole: NSRange? = nil) {
+            if range.location != NSNotFound, range.length > 0 { spans.append(Span(range: range, style: style, whole: whole)) }
         }
 
         each(heading) { match in
             add(match.range, .heading(self.string(match.range(at: 1), in: string).prefix { $0 == "#" }.count))
-            add(match.range(at: 1), .marker)
+            add(match.range(at: 1), .headingMark)
         }
         each(quote) { match in
             add(match.range(at: 2), .quote)
@@ -138,8 +141,8 @@ enum MarkdownSyntax {
         each(code) { match in
             add(match.range, .code)
             let marks = match.range(at: 1).length
-            add(NSRange(location: match.range.location, length: marks), .marker)
-            add(NSRange(location: NSMaxRange(match.range) - marks, length: marks), .marker)
+            add(NSRange(location: match.range.location, length: marks), .marker, match.range)
+            add(NSRange(location: NSMaxRange(match.range) - marks, length: marks), .marker, match.range)
             taken.append(match.range)
         }
         for (regex, style) in [(wikiLink, Style.wikiLink), (link, .link)] {
@@ -147,8 +150,8 @@ enum MarkdownSyntax {
                 guard isFree(match.range) else { return }
                 // A picture from elsewhere is shown as it is written: hidden marks would leave nothing of it.
                 let isPicture = self.string(match.range(at: 1), in: string).hasPrefix("!")
-                add(match.range(at: 2), style)
-                if !isPicture { add(match.range(at: 1), .marker); add(match.range(at: 3), .marker) }
+                add(match.range(at: 2), style, match.range)
+                if !isPicture { add(match.range(at: 1), .linkMark, match.range); add(match.range(at: 3), .linkMark, match.range) }
                 if style == .wikiLink { taken.append(match.range) } else { taken.append(match.range(at: 3)) }
             }
         }
@@ -164,9 +167,9 @@ enum MarkdownSyntax {
                 guard marks.allSatisfy(isFree) else { return }
                 if marks.contains(where: { m in pairs.contains { intersection($0, m) != nil } }) { return }
                 pairs += marks
-                add(match.range(at: 2), style)
-                add(match.range(at: 1), .marker)
-                add(match.range(at: 3), .marker)
+                add(match.range(at: 2), style, match.range)
+                add(match.range(at: 1), .marker, match.range)
+                add(match.range(at: 3), .marker, match.range)
             }
         }
     }

@@ -43,7 +43,8 @@ struct PixelField: View {
         }
         .frame(height: height + CGFloat(extra) * pitch)
         // The pulled out rows grow upwards, into the space the pull opens.
-        .frame(height: height, alignment: .bottom)
+        // The squares grow and shrink a little with the width; the list below must not tremble with them.
+        .frame(height: CGFloat(PixelScene.rows) * 6, alignment: .bottom)
         .frame(maxWidth: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .contentShape(.rect)

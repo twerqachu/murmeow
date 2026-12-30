@@ -1,7 +1,7 @@
 import SwiftData
 import SwiftUI
 
-/// The feed: recordings and notes together, or one of the two.
+/// The feed: recordings and notes together, one of the two, or what is locked.
 struct LibraryView: View {
     @Environment(AppModel.self) private var app
     @Query(sort: \Recording.createdAt, order: .reverse) private var recordings: [Recording]
@@ -31,7 +31,7 @@ struct LibraryView: View {
         // sidebar-adaptable TabView crashes in NavigationColumnState.boundPathChange.
         @Bindable var app = app
         // Questions and answers are on the page of the recording they belong to, and in the search.
-        let items = FeedItem.list(app.feed, recordings: app.feed == .notes ? [] : recordings.mainLine, notes: app.feed == .recordings ? [] : NotesStore.shared.plain)
+        let items = FeedItem.list(app.feed, recordings: app.feed == .notes || app.feed == .locked ? [] : recordings.mainLine, notes: app.feed == .recordings ? [] : NotesStore.shared.plain)
         NavigationStack {
             ScrollView {
                 ActivityStrip(recordings: recordings, pull: pull)
@@ -48,11 +48,13 @@ struct LibraryView: View {
                         if app.feed != .recordings { NoteTroubles() }
                         if app.feed == .notes {
                             NoteTiles(desk: desk)
-                        } else {
+                        } else if app.feed != .locked {
                             ProfileInvitation(cat: !recordings.isEmpty)
                             ReminderInvitation()
                         }
-                        if !items.isEmpty {
+                        if app.feed == .locked {
+                            LockedNotes(desk: desk)
+                        } else if !items.isEmpty {
                             list(items)
                         } else if app.feed == .notes {
                             NoNotes(desk: desk)
@@ -74,18 +76,15 @@ struct LibraryView: View {
             .scrollBounceBehavior(.always, axes: .vertical)
             .pixelRefresh(pull) { await app.refresh() }
             .onScrollPhaseChange { _, phase in if phase == .interacting { swiped = nil } }
-            .confirmationDialog("Удалить запись навсегда?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible, presenting: deleting) { rec in
-                Button("Удалить", role: .destructive) { withAnimation(Theme.motion) { app.delete(rec) } }
-            } message: { _ in
-                Text("Аудио, текст и анализ будут удалены.")
-            }
+            .deletesRecording($deleting)
             .deletesNote($deletingNote)
             // Another section is read from its beginning; left alone, the list holds on to the row it showed.
             .onChange(of: app.feed) { shown = Self.page; swiped = nil; place.scrollTo(edge: .top) }
             .onChange(of: app.wantsNote, initial: true) { if let kind = app.wantsNote { app.wantsNote = nil; desk.make(kind) } }
             // A note begun among the recordings would not be seen there on the way back.
             .onChange(of: desk.opened) { _, page in
-                if case .note(let ref) = page, ref.editing, app.feed == .recordings { app.feed = .all }
+                guard case .note(let ref) = page, ref.editing else { return }
+                if NotesStore.shared[ref.id]?.isLocked == true { app.feed = .locked } else if app.feed == .recordings || app.feed == .locked { app.feed = .all }
             }
             #if DEBUG && os(macOS)
             .task { await PullRehearsal.run() }
@@ -133,7 +132,8 @@ struct LibraryView: View {
         LazyVStack(spacing: 0) {
             ForEach(items.prefix(shown)) { item in
                 switch item {
-                case .recording(let rec): line(rec)
+                case .recording(let rec):
+                    RecordingLine(recording: rec, row: row, zoom: zoom, swiped: $swiped, deleting: $deleting) { desk.opened = .recording($0) }
                 case .note(let note):
                     NoteLine(note: note, row: row, swiped: $swiped, deleting: $deletingNote) { desk.opened = .note(NoteRef(id: $0)) }
                 }
@@ -146,24 +146,46 @@ struct LibraryView: View {
         .padding(.horizontal, -margin)
         .animation(Theme.motion, value: items.first?.id)
     }
+}
 
-    @ViewBuilder private func line(_ rec: Recording) -> some View {
-        SwipeActions(id: rec.id, open: $swiped, leading: quick(rec), trailing: [
-            SwipeAction(title: loc("Удалить"), symbol: "trash") { deleting = rec },
-            SwipeAction(title: loc("Поделиться"), symbol: "square.and.arrow.up", shares: rec)
+/// A recording's row with everything that can be done to it, and the line under it.
+struct RecordingLine: View {
+    var recording: Recording
+    var row: RowShape
+    /// Where the row grows into its page.
+    var zoom: Namespace.ID
+    /// The row whose buttons are out.
+    @Binding var swiped: UUID?
+    @Binding var deleting: Recording?
+    /// The notebook it is shown in, to be taken out of.
+    var notebook: UUID?
+    var open: (UUID) -> Void
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        SwipeActions(id: recording.id, open: $swiped, leading: quick, trailing: [
+            SwipeAction(title: loc("Удалить"), symbol: "trash") { deleting = recording },
+            SwipeAction(title: loc("Поделиться"), symbol: "square.and.arrow.up", shares: recording)
         ], shape: row.shape) {
-            Button { desk.opened = .recording(rec.id) } label: { RecordingCard(recording: rec, row: row) }
+            Button { open(recording.id) } label: { RecordingCard(recording: recording, row: row) }
                 .buttonStyle(TapRowStyle(row: row))
         }
         #if os(iOS)
-        .matchedTransitionSource(id: rec.id, in: zoom)
+        .matchedTransitionSource(id: recording.id, in: zoom)
         #endif
-        .contextMenu { RecordingMenu(recording: rec) }
+        .contextMenu {
+            if let notebook {
+                Button("Убрать из блокнота", systemImage: "minus.circle") { withAnimation(Theme.motion) { NotebookStore.shared.take(recording.id, from: notebook) } }
+                Divider()
+            }
+            RecordingMenu(recording: recording)
+        }
         row.line
     }
 
     /// The star is first for every row, so a long swipe always means the same.
-    private func quick(_ rec: Recording) -> [SwipeAction] {
+    private var quick: [SwipeAction] {
+        let rec = recording
         let star = SwipeAction(title: loc("Избранное"), symbol: rec.isFavorite ? "star.slash" : "star", spoken: rec.isFavorite ? loc("Убрать из избранного") : loc("В избранное")) {
             withAnimation(Theme.motion) { rec.isFavorite.toggle() }
             PixelStage.shared.show(rec.isFavorite ? .star : .unstar)
@@ -171,6 +193,23 @@ struct LibraryView: View {
         guard rec.hasAudio else { return [star] }
         let playing = app.player.isPlaying && app.player.loadedURL == rec.audioURL
         return [star, SwipeAction(title: playing ? loc("Пауза") : loc("Слушать"), symbol: playing ? "pause" : "play") { app.player.toggle(rec.audioURL) }]
+    }
+}
+
+extension View {
+    func deletesRecording(_ recording: Binding<Recording?>) -> some View { modifier(RecordingDeletion(recording: recording)) }
+}
+
+private struct RecordingDeletion: ViewModifier {
+    @Binding var recording: Recording?
+    @Environment(AppModel.self) private var app
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog("Удалить запись навсегда?", isPresented: Binding(get: { recording != nil }, set: { if !$0 { recording = nil } }), titleVisibility: .visible, presenting: recording) { rec in
+            Button("Удалить", role: .destructive) { withAnimation(Theme.motion) { app.delete(rec) } }
+        } message: { _ in
+            Text("Аудио, текст и анализ будут удалены.")
+        }
     }
 }
 

@@ -6,12 +6,14 @@ import UniformTypeIdentifiers
 struct NoteView: View {
     var ref: NoteRef
     @State private var editing: Bool
+    /// Where the text was tapped to go on writing there.
+    @State private var tapped: Int?
     /// The title before it was edited, so that links can follow.
     @State private var oldTitle = ""
     @State private var editor = NoteEditor()
     @State private var next: NoteRef?
     @State private var anchor: NoteAnchor?
-    @AppStorage(NoteFocus.key) private var focus = NoteFocus.paragraph
+    @AppStorage(NoteFocus.key) private var focus = NoteFocus.off
     @State private var missing: String?
     @State private var confirmDelete = false
     @State private var confirmReveal = false
@@ -88,12 +90,12 @@ struct NoteView: View {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 8) {
                     if n.isLocked { Label("Закрытая", systemImage: "lock").eyebrow() }
-                    Text(store.title(n.id)).pageTitle()
+                    Text(store.title(n.id)).font(MarkdownStyle.title).pageTitle()
                 }
                 if t.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Button("Написать") { startEditing() }.buttonStyle(.bordered)
                 } else {
-                    NotePage(note: n, body: t.body, edit: startEditing) { follow($0) }
+                    NotePage(note: n, body: t.body, edit: { startEditing(at: $0) }) { follow($0) }
                 }
                 backlinks(n)
             }
@@ -204,7 +206,8 @@ struct NoteView: View {
         }
     }
 
-    private func startEditing() {
+    private func startEditing(at i: Int? = nil) {
+        tapped = i
         oldTitle = NotesStore.shared.text(ref.id)?.title ?? ""
         NotesStore.shared.startEditing(ref.id)
         withAnimation(Theme.motion) { editing = true }
@@ -224,7 +227,11 @@ struct NoteView: View {
 
     private func title(_ n: Note) -> some View {
         let store = NotesStore.shared
-        return TextField("Название", text: Binding(get: { store.text(n.id)?.title ?? "" }, set: { s in store.write(n.id) { $0.title = s } }))
+        return TextField("Название", text: Binding(get: { store.text(n.id)?.title ?? "" }, set: { s in
+            // A long title takes several lines, but Return leaves it.
+            if s.contains("\n") { editor.focus() }
+            store.write(n.id) { $0.title = s.replacing("\n", with: "") }
+        }), axis: .vertical)
             .textFieldStyle(.plain)
             .focused($naming)
             .submitLabel(.next)
@@ -239,7 +246,8 @@ struct NoteView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 title(n)
-                    .font(.system(size: 22, weight: .bold, design: .monospaced))
+                    .font(MarkdownStyle.title)
+                    .tracking(-0.4)
                     .onKeyPress(.downArrow) { editor.focus(); return .handled }
                 text(n, t)
                     .frame(height: editor.height)
@@ -247,7 +255,7 @@ struct NoteView: View {
                     .overlay(alignment: .topLeading) { LinkOffer(editor: editor) }
                     .popover(isPresented: $editor.anchoring, attachmentAnchor: .rect(.rect(editor.spot)), arrowEdge: .bottom) { AnchorPicker(editor: editor, note: n.id) }
                     .overlay(alignment: .topLeading) {
-                        if t.body.isEmpty { Text("Пишите. «/» — вставить, «[[» — сослаться").font(.system(size: 16, design: .monospaced)).foregroundStyle(.tertiary).padding(.top, 4).padding(.leading, MarkdownStyle.gutter).allowsHitTesting(false) }
+                        if t.body.isEmpty { Text("Пишите. «/» — вставить, «[[» — сослаться").font(Font(MarkdownStyle.font(MarkdownStyle.size))).foregroundStyle(.tertiary).padding(.top, 4).padding(.leading, MarkdownStyle.gutter).allowsHitTesting(false) }
                     }
                     // The marks of headings hang left of the column.
                     .padding(.leading, -MarkdownStyle.gutter)
@@ -279,7 +287,8 @@ struct NoteView: View {
         let store = NotesStore.shared
         return VStack(alignment: .leading, spacing: 0) {
             title(n)
-                .font(.system(size: 22, weight: .bold, design: .monospaced))
+                .font(MarkdownStyle.title)
+                .tracking(-0.4)
                 .padding(.horizontal, 28)
                 .padding(.vertical, 12)
                 .frame(maxWidth: 680)
@@ -300,14 +309,14 @@ struct NoteView: View {
         .toolbar(.hidden, for: .tabBar)
         .onChange(of: focus) { editor.repaint?() }
         .onAppear { editor.opens = open }
-        .task { if t.title.isEmpty { naming = true } else { editor.focus() } }
+        .task { if t.title.isEmpty { naming = true } else { editor.focus(); if let tapped { editor.go(to: tapped) } } }
     }
     #endif
 }
 
 /// What stays dark while a note is written.
 struct FocusPicker: View {
-    @AppStorage(NoteFocus.key) private var focus = NoteFocus.paragraph
+    @AppStorage(NoteFocus.key) private var focus = NoteFocus.off
 
     var body: some View {
         Picker("Фокус", selection: $focus) {

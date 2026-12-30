@@ -1,0 +1,60 @@
+{
+  "recordings": [
+    {
+      "id": "DE000000-0000-4000-8000-000000000001", "title": "Kitchen quote with Marina", "days": 0.15, "favorite": true,
+      "short": "Marina measured the kitchen. The oak worktop fits the budget, and the final quote arrives on Friday.",
+      "summary": ["The oak worktop costs less than the stone one and stays within the budget", "The sink moves to the window, so the plumber comes first", "Work starts on the second week of the month and takes nine days"],
+      "tasks": [["Measure the window", true], ["Choose the handles", false], ["Ask the neighbours about the noise", false]],
+      "promises": [{"mine": true, "person": "Marina", "text": "send the photos of the wall", "days": 1}, {"mine": false, "person": "Marina", "text": "send the final quote", "days": 3}],
+      "moments": [[9, "Oak instead of stone"], [27, "The sink moves to the window"]],
+      "tags": ["home", "kitchen"], "people": [["Marina", "designer"]], "mood": 0.5,
+      "said": [["Marina", "I measured everything twice. If we take oak instead of stone, we stay within your budget."], ["You", "Oak is fine. I like it more anyway. Can the sink go under the window?"], ["Marina", "It can, but then the plumber has to come first. That adds one day."], ["You", "One day is all right. I will send you the photos of the wall tomorrow."], ["Marina", "Perfect. You will have the final quote on Friday."]],
+      "scene": "a woman measuring a kitchen table with a big ruler, in a kitchen"
+    },
+    {
+      "id": "DE000000-0000-4000-8000-000000000002", "title": "Fixed the bike with Leo", "days": 1.2,
+      "short": "A whole evening in the garage, and the old bike rides again. Leo changed the chain himself.",
+      "summary": ["The chain was worn out, the brakes only needed tightening", "Leo wants to ride to the lake on Sunday"],
+      "tasks": [["Buy a spare inner tube", false]], "promises": [{"mine": true, "person": "Leo", "text": "ride to the lake together", "days": 4}],
+      "moments": [[6, "Leo changes the chain"]], "tags": ["family", "bike"], "people": [["Leo", "son"]], "mood": 0.9,
+      "said": [["", "We finally fixed the old bike today. The whole evening in the garage, and it was worth it."], ["", "Leo changed the chain himself, I only held the wheel. He was so proud."], ["", "I promised him that we ride to the lake on Sunday. I need to buy a spare inner tube before that."]],
+      "scene": "a man and a young boy fixing a bicycle, in a garage"
+    },
+    {
+      "id": "DE000000-0000-4000-8000-000000000003", "title": "Three days in Lisbon", "days": 2.4,
+      "short": "A plan for a long weekend: trams and viewpoints first, the ocean on the last day.",
+      "summary": ["Stay in Alfama, close to tram 28", "Day trip to Sintra on Saturday", "Leave the last day free for the ocean"],
+      "tasks": [["Book the hotel in Alfama", false], ["Check the passport", true]], "promises": [],
+      "moments": [[8, "Tram 28 on the first morning"]], "tags": ["travel"], "people": [], "mood": 0.7,
+      "said": [["", "So, Lisbon. Three days are not much, so we stay in Alfama and take tram twenty eight on the first morning."], ["", "Saturday is for Sintra. On the last day no plans at all, only the ocean."], ["", "I still have to book the hotel."]],
+      "scene": "an old tram climbing a hill with houses, in a city"
+    },
+    {
+      "id": "DE000000-0000-4000-8000-000000000004", "title": "Grandma and the lighthouse", "days": 5.3,
+      "short": "How grandma carried lamp oil up the lighthouse stairs every evening when she was nine.",
+      "summary": ["Her father kept the lighthouse for eleven years", "She counted the stairs aloud: one hundred and forty two", "The smell of oil still reminds her of the sea"],
+      "tasks": [["Scan the photo of the lighthouse", false]], "promises": [],
+      "moments": [[7, "One hundred and forty two stairs"]], "tags": ["family", "memory"], "people": [["Grandma", ""]], "mood": 0.6,
+      "said": [["", "Grandma told me about the lighthouse again. Every evening she carried the oil up, and she counted the stairs aloud."], ["", "One hundred and forty two. She was nine years old."], ["", "She says that the smell of oil is the smell of the sea for her."]],
+      "scene": "a tall lighthouse with light beams above sea waves, at night"
+    },
+    {
+      "id": "DE000000-0000-4000-8000-000000000005", "title": "An idea after the run", "days": 8.1,
+      "short": "A small notebook app for walks: talk while you go, read it at home.",
+      "summary": ["The best ideas come at the third kilometre", "Talking is easier than typing with cold hands"],
+      "tasks": [], "promises": [], "moments": [], "tags": ["ideas"], "people": [], "mood": 0.4,
+      "said": [["", "Third kilometre, and here comes the idea again. Talking is so much easier than typing with cold hands."], ["", "I want to say it now and read it at home with a cup of tea."]],
+      "scene": "a person running with a dog under a big tree, in a park"
+    }
+  ],
+  "notes": [
+    {"title": "Lisbon checklist", "days": 0.4, "pinned": true, "body": "A long weekend, **light bags only**. The plan itself is in the recording.\n\n## Before we go\n\n- [x] Check the passports\n- [ ] Book the hotel in Alfama\n- [ ] Download the offline map\n\n## Days\n\n| Day | Plan |\n|---|---|\n| Friday | Tram 28, viewpoints |\n| Saturday | Sintra |\n| Sunday | The ocean |\n\n> [!tip] Tram 28\n> Get on at the first stop before nine, or there will be no seats.\n\nSee also [[Kitchen budget]] #travel"},
+    {"title": "Kitchen budget", "days": 1.6, "body": "What we agreed on with Marina.\n\n| What | Planned | Quote |\n|---|---|---|\n| Worktop, oak | 900 | 840 |\n| Plumber | 300 | 320 |\n| Handles | 120 | |\n\n- [x] Measure the walls\n- [ ] Choose the handles\n\n#home"},
+    {"title": "Books for the winter", "days": 6.2, "body": "- [ ] *The Summer Book*, Tove Jansson\n- [ ] *Invisible Cities*, Italo Calvino\n- [x] *The Old Man and the Sea*, Ernest Hemingway\n\n#reading"}
+  ],
+  "notebooks": [
+    {"name": "Kitchen", "subject": "a teapot", "recordings": [0], "notes": [1]},
+    {"name": "Lisbon", "subject": "a sailing boat", "recordings": [2], "notes": [0]},
+    {"name": "Family", "subject": "a lighthouse", "recordings": [1, 3], "notes": [2]}
+  ]
+}

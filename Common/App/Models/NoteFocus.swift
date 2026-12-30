@@ -1,11 +1,11 @@
 import Foundation
 
-/// While a note is written only the sentence or the paragraph under the cursor is dark, the rest steps back.
+/// For who asks for it: while a note is written only the sentence or the paragraph under the cursor is dark, the rest steps back.
 enum NoteFocus: String, CaseIterable {
     case off, sentence, paragraph
 
     static let key = "note.focus"
-    static var now: NoteFocus { UserDefaults.standard.string(forKey: key).flatMap(Self.init) ?? .paragraph }
+    static var now: NoteFocus { UserDefaults.standard.string(forKey: key).flatMap(Self.init) ?? .off }
 
     /// What stays dark; nil when everything does.
     func lit(_ string: String, _ chosen: NSRange) -> NSRange? {

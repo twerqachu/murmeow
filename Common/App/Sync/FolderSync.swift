@@ -60,6 +60,10 @@ final class FolderSync {
         var buried: Set<String>?
         /// Pictures of notes that are of no use any longer, and may still lie there.
         var pictures: Set<UUID>?
+        /// Prints of the texts of recordings that were sent; nil when none lie there, see `takesTexts`.
+        var texts: [String: String]?
+        /// Of those, the ones whose recording was deleted.
+        var textsGone: Set<String>?
     }
     private(set) var isRunning = false
     private(set) var error: String?
@@ -92,8 +96,11 @@ final class FolderSync {
     @ObservationIgnored private var compared: Set<String> = []
     @ObservationIgnored private var touch: Task<Void, Never>?
     private let profileKey: String
-    private let isDrive: Bool
+    private let isDrive: Bool, isNeon: Bool
     var takesProfile: Bool { didSet { UserDefaults.standard.set(takesProfile, forKey: profileKey) } }
+    /// Whether the words of the recordings go to the database, to be read in the browser. Off, they are erased there.
+    var takesTexts: Bool { didSet { if isNeon { UserDefaults.standard.set(takesTexts, forKey: Self.textsKey) } } }
+    private static let textsKey = "sync.neon.texts"
     private static let key = "sync.folder", serverKey = "sync.server", secret = "sync_server_key", driveKey = "sync.drive", driveSecret = "google_drive_key", neonSecret = "neon_connection"
 
     init(root: URL, _ kind: Kind = .folder) {
@@ -101,6 +108,8 @@ final class FolderSync {
         profileKey = kind.names.profile
         isDrive = if case .drive = kind { true } else { false }
         takesProfile = UserDefaults.standard.bool(forKey: profileKey)
+        isNeon = if case .neon = kind { true } else { false }
+        takesTexts = isNeon && UserDefaults.standard.bool(forKey: Self.textsKey)
         file = JSONFile(kind.names.file, in: root)
         state = file.load() ?? State()
         last = state.last
@@ -238,6 +247,8 @@ final class FolderSync {
         } else if base != nil {
             Keychain.save("", for: Self.neonSecret)
             base = nil
+            // Another database has to be asked for anew.
+            takesTexts = false
         } else {
             UserDefaults.standard.removeObject(forKey: Self.key)
             folderName = nil
@@ -249,6 +260,10 @@ final class FolderSync {
     /// The user deleted it, which is something else than not having it.
     func deleted(_ id: UUID) {
         for p in partners { p.deleted(id) }
+        if state.texts?.removeValue(forKey: id.uuidString) != nil {
+            state.textsGone = (state.textsGone ?? []).union([id.uuidString])
+            file.save(state)
+        }
         guard isOn, state.known[id]?.base != nil else { return }
         state.deleted.insert(id)
         file.save(state)
@@ -296,7 +311,8 @@ final class FolderSync {
     /// The library was put back or built anew: it is older than what was last agreed on, and must not pass for a newer one.
     func startOver() {
         for p in partners { p.startOver() }
-        state = State()
+        // The texts still lie there, and have to go when they are switched off.
+        state = State(texts: state.texts, textsGone: state.textsGone)
         last = nil
     }
 
@@ -351,13 +367,52 @@ final class FolderSync {
 
     private func pass(_ place: any SyncPlace, _ context: ModelContext, _ busy: (UUID) -> Bool, _ allowDeletions: Bool, _ remove: (Recording) -> Void) async throws {
         let library = try await place.open()
-        if state.library != library { state = State(library: library) }
+        if state.library != library { state = state.library == nil ? State(library: library, texts: state.texts, textsGone: state.textsGone) : State(library: library) }
 
         if place.holdsRecordings { guard try await recordings(place, context, busy, allowDeletions, remove) else { return } }
         // A picture goes before the note that shows it, and comes after it.
         let lying = await send(place)
         for s in shelves { await pass(place, s) }
         if let lying { await fetch(place, lying) }
+        if let place = place as? any TextPlace { await texts(place, context) }
+    }
+
+    private func texts(_ place: any TextPlace, _ context: ModelContext) async {
+        do {
+            guard takesTexts else {
+                guard state.texts != nil || state.textsGone != nil else { return }
+                try await place.erase(texts: nil)
+                (state.texts, state.textsGone) = (nil, nil)
+                return
+            }
+            let all = await RecordingText.all(try context.fetch(FetchDescriptor<Recording>()).map(SyncRecord.init)), there = try await place.texts()
+            // Known before anything is sent: whatever arrives has to be erased one day.
+            state.texts = state.texts ?? [:]
+            file.save(state)
+            if let gone = state.textsGone {
+                try await place.erase(texts: gone)
+                state.textsGone = state.textsGone?.subtracting(gone)
+                if state.textsGone?.isEmpty == true { state.textsGone = nil }
+            }
+            var part: [String: Data] = [:], size = 0
+            func send() async throws {
+                // Deleted or switched off while the others were on their way.
+                let some = part.filter { state.textsGone?.contains($0.key) != true }
+                (part, size) = ([:], 0)
+                guard takesTexts, !some.isEmpty else { return }
+                for k in some.keys { state.texts?[k] = "" }
+                try await place.put(texts: some)
+                for (k, d) in some where state.texts?[k] != nil { state.texts?[k] = SyncShelf.print(d) }
+                file.save(state)
+            }
+            // Sent when it has changed here, not when it is different there: two devices would never come to an end.
+            for (k, d) in all where !there.contains(k) || state.texts?[k] != SyncShelf.print(d) {
+                part[k] = d
+                size += d.count
+                if part.count == 50 || size > 2_000_000 { try await send() }
+            }
+            try await send()
+        } catch { missed("texts", error) }
     }
 
     /// false while the user is being asked: what goes with those recordings waits as well.

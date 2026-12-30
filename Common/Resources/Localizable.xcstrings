@@ -1,6 +1,74 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Главы": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chapters"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Главы"
+          }
+        }
+      }
+    },
+    "Задач пока нет": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No tasks yet"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задач пока нет"
+          }
+        }
+      }
+    },
+    "Вложить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indent"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вложить"
+          }
+        }
+      }
+    },
+    "Вынести": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outdent"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вынести"
+          }
+        }
+      }
+    },
     "Не удалось войти в Google": {
       "extractionState": "manual",
       "localizations": {
@@ -83,7 +151,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Database"
+            "value": "База"
           }
         }
       }
@@ -100,7 +168,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Neon database"
+            "value": "База Neon"
           }
         }
       }
@@ -117,7 +185,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Neon database is not answering right now. Will try again later"
+            "value": "База Neon сейчас не отвечает. Попробую позже"
           }
         }
       }
@@ -134,7 +202,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "The database did not accept the name or password"
+            "value": "База не приняла имя или пароль"
           }
         }
       }
@@ -151,7 +219,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "The database answered with an error: %@"
+            "value": "База ответила ошибкой: %@"
           }
         }
       }
@@ -219,7 +287,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Neon database is out of space"
+            "value": "В базе Neon кончилось место"
           }
         }
       }
@@ -287,7 +355,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Heading 1"
+            "value": "Заголовок 1"
           }
         }
       }
@@ -304,7 +372,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Heading 2"
+            "value": "Заголовок 2"
           }
         }
       }
@@ -321,7 +389,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Heading 3"
+            "value": "Заголовок 3"
           }
         }
       }
@@ -394,19 +462,36 @@
         }
       }
     },
-    "Заметки, блокноты и напоминания хранятся прямо в вашей базе Postgres, без сервера. Если в ней живёт Pumice, его документы станут заметками, а открытые заметки — документами Pumice: правка с любой стороны видна на другой. Закрытые заметки уходят только зашифрованными, а то, что зашифровал Pumice, Murmeow не трогает. Записи со звуком туда не попадают. Строка подключения лежит в Связке ключей этого устройства.": {
+    "Заметки, блокноты и напоминания хранятся прямо в вашей базе Postgres, без сервера. Если в ней живёт Pumice, его документы станут заметками, а открытые заметки — документами Pumice: правка с любой стороны видна на другой. Закрытые заметки уходят только зашифрованными, а то, что зашифровал Pumice, Murmeow не трогает. Звук записей туда не попадает. Их тексты и итоги уходят, только если включить «Тексты записей»: в базе они лежат незашифрованными, как открытые заметки, и их можно читать в вебе. Когда выключаете, тексты из базы стираются; включается это на каждом устройстве отдельно. Строка подключения лежит в Связке ключей этого устройства.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notes, notebooks and reminders are kept right in your Postgres database, with no server. If Pumice lives in it, its documents become notes and open notes become Pumice documents: an edit on either side shows on the other. Locked notes leave this device only encrypted, and Murmeow does not touch what Pumice has encrypted. Recordings do not go there. The connection string is kept in this device's Keychain."
+            "value": "Notes, notebooks and reminders are kept right in your Postgres database, with no server. If Pumice lives in it, its documents become notes and open notes become Pumice documents: an edit on either side shows on the other. Locked notes leave this device only encrypted, and Murmeow does not touch what Pumice has encrypted. The sound of recordings never goes there. Their texts and summaries go only if you turn on “Recording Texts”: they lie in the database unencrypted, like open notes, and can be read on the web. When you turn it off, the texts are erased from the database; each device has its own switch. The connection string is kept in this device's Keychain."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notes, notebooks and reminders are kept right in your Postgres database, with no server. If Pumice lives in it, its documents become notes and open notes become Pumice documents: an edit on either side shows on the other. Locked notes leave this device only encrypted, and Murmeow does not touch what Pumice has encrypted. Recordings do not go there. The connection string is kept in this device's Keychain."
+            "value": "Заметки, блокноты и напоминания хранятся прямо в вашей базе Postgres, без сервера. Если в ней живёт Pumice, его документы станут заметками, а открытые заметки — документами Pumice: правка с любой стороны видна на другой. Закрытые заметки уходят только зашифрованными, а то, что зашифровал Pumice, Murmeow не трогает. Звук записей туда не попадает. Их тексты и итоги уходят, только если включить «Тексты записей»: в базе они лежат незашифрованными, как открытые заметки, и их можно читать в вебе. Когда выключаете, тексты из базы стираются; включается это на каждом устройстве отдельно. Строка подключения лежит в Связке ключей этого устройства."
+          }
+        }
+      }
+    },
+    "Тексты записей": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording Texts"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тексты записей"
           }
         }
       }
@@ -457,7 +542,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Strikethrough"
+            "value": "Зачеркнуть"
           }
         }
       }
@@ -525,7 +610,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "A Neon connection string is needed: postgresql://…neon.tech/…"
+            "value": "Нужна строка подключения Neon: postgresql://…neon.tech/…"
           }
         }
       }
@@ -576,7 +661,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Syncing with the Neon database, %@"
+            "value": "Синхронизация с базой Neon, %@"
           }
         }
       }
@@ -933,7 +1018,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Syncing with the Neon database"
+            "value": "Синхронизирую с базой Neon"
           }
         }
       }
@@ -1103,7 +1188,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Connection string"
+            "value": "Строка подключения"
           }
         }
       }
@@ -13879,7 +13964,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Format"
+            "value": "Формат"
           }
         }
       }
@@ -18774,13 +18859,64 @@
         }
       }
     },
+    "Из веб-версии": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From the Web"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из веб-версии"
+          }
+        }
+      }
+    },
+    "Заметки из веб-версии сейчас не загрузить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes from the web version cannot be loaded right now"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заметки из веб-версии сейчас не загрузить"
+          }
+        }
+      }
+    },
+    "Правится в веб-версии": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edited in the web version"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правится в веб-версии"
+          }
+        }
+      }
+    },
     "Закрытые": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Locked notes"
+            "value": "Locked"
           }
         },
         "ru": {

@@ -3,6 +3,20 @@ import SwiftUI
 
 struct ChapterRef: Hashable { var notebook: UUID; var recording: UUID }
 
+/// What lies in a notebook, one kind at a time.
+private enum NotebookTab: String, Identifiable {
+    case recordings, notes, tasks
+    var id: Self { self }
+
+    func title(isLife: Bool) -> String {
+        switch self {
+        case .recordings: isLife ? loc("Главы") : loc("Записи")
+        case .notes: loc("Заметки")
+        case .tasks: loc("Задачи")
+        }
+    }
+}
+
 /// One notebook. A plain one lists its recordings; a book about a life reads as chapters and asks about them.
 struct NotebookView: View {
     var ref: NotebookRef
@@ -12,30 +26,52 @@ struct NotebookView: View {
     @State private var showSettings = false
     @State private var confirmDelete = false
     @State private var choosing = false
-    @State private var written: NoteRef?
+    @State private var asking = false
+    /// nil until one is chosen: the recordings, or the notes where there is nothing else.
+    @State private var chosen: NotebookTab?
+    @State private var opened: Page?
+    @Namespace private var zoom
     @State private var door = VaultDoor()
+
+    private enum Page: Hashable { case recording(UUID), note(NoteRef), chapter(ChapterRef) }
 
     var body: some View {
         if let n = NotebookStore.shared[ref.id] {
             let inside = Set(n.entries.map(\.recording)), mine = recordings.filter { inside.contains($0.id) }
+            let tabs: [NotebookTab] = n.isLife ? [.recordings, .notes] : [.recordings, .notes, .tasks]
+            let tab = Binding(get: { chosen ?? (mine.isEmpty && n.pageCount > 0 ? .notes : .recordings) }, set: { chosen = $0 })
             ScrollView {
-                VStack(alignment: .leading, spacing: 30) {
+                VStack(alignment: .leading, spacing: 24) {
                     HStack(alignment: .center, spacing: 20) {
                         Button { showSettings = true } label: { NotebookFace(notebook: n).frame(width: 104) }
                             .buttonStyle(.plain).help("Настройки блокнота").accessibilityHint("Открывает настройки блокнота")
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(n.countLabel).eyebrow()
+                        VStack(alignment: .leading, spacing: 10) {
                             Text(n.name).pageTitle()
+                            NotebookFacts(notebook: n, recordings: mine)
                         }
                     }
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 10) { add(n) }
-                        VStack(alignment: .leading, spacing: 10) { add(n) }
+                    HStack(spacing: 10) { actions(n, isEmpty: mine.isEmpty && n.pageCount == 0) }
+                    Picker("Раздел", selection: tab.animation(Theme.motion)) {
+                        ForEach(tabs) { Text($0.title(isLife: n.isLife)).tag($0) }
                     }
-                    if !mine.isEmpty || !(n.notes ?? []).isEmpty { AskInvitation(query: "", notebook: n.id) }
-                    if n.isLife { book(n, mine) } else { NotebookTasks(notebook: n, recordings: mine) }
-                    NotebookNotes(notebook: n, door: door)
-                    if !n.isLife { list(n, mine) }
+                    .pickerStyle(.segmented).labelsHidden().controlSize(.large)
+                    .sensoryFeedback(.selection, trigger: tab.wrappedValue)
+                    .hotkeys(tabs) { t in withAnimation(Theme.motion) { chosen = t } }
+                    #if os(macOS)
+                    .frame(maxWidth: 320).frame(maxWidth: .infinity)
+                    #endif
+                    TabSwipe(items: tabs, selection: tab) {
+                        switch tab.wrappedValue {
+                        case .recordings:
+                            if n.isLife { book(n, mine) } else if mine.isEmpty {
+                                Text("Запишите что-нибудь сюда или выберите этот блокнот на странице записи.").foregroundStyle(.secondary)
+                            } else {
+                                NotebookRecordings(notebook: n.id, recordings: mine, zoom: zoom) { opened = .recording($0) }
+                            }
+                        case .notes: NotebookNotes(notebook: n, door: door) { opened = .note(NoteRef(id: $0)) }
+                        case .tasks: NotebookTasks(notebook: n, recordings: mine)
+                        }
+                    }
                 }
                 .padding(.horizontal, 28)
                 .padding(.top, 12)
@@ -59,7 +95,19 @@ struct NotebookView: View {
             }
             .sheet(isPresented: $showSettings) { NotebookSettings(ref: ref) }
             .sheet(isPresented: $choosing) { NotebookNotePicker(ref: ref) }
-            .navigationDestination(item: $written) { NoteView(ref: $0) }
+            .sheet(isPresented: $asking) { AskView(question: "", notebook: n.id) }
+            .navigationDestination(item: $opened) { page in
+                switch page {
+                case .recording(let id):
+                    #if os(iOS)
+                    RecordingPage(id: id).navigationTransition(.zoom(sourceID: id, in: zoom))
+                    #else
+                    RecordingPage(id: id)
+                    #endif
+                case .note(let ref): NoteView(ref: ref).id(ref)
+                case .chapter(let ref): ChapterView(ref: ref)
+                }
+            }
             .opensVault(door)
             .confirmationDialog("Удалить «\(n.name)»?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Удалить", role: .destructive) { dismiss(); NotebookStore.shared.delete(n.id) }
@@ -71,30 +119,23 @@ struct NotebookView: View {
         }
     }
 
-    @ViewBuilder private func add(_ n: Notebook) -> some View {
-        Button { app.tell(into: n.id) } label: { Label(n.isLife ? "Рассказать воспоминание" : "Записать сюда", systemImage: "mic") }.buttonStyle(.ink).hotkey(.r) { app.tell(into: n.id) }
-        Button { write(into: n) } label: { Label("Новая заметка", systemImage: "square.and.pencil") }
-            .buttonStyle(.bordered)
+    /// Icons alone: the names are there for VoiceOver and under the pointer. The frame takes off what the system leaves around a circle.
+    @ViewBuilder private func actions(_ n: Notebook, isEmpty: Bool) -> some View {
+        let tell = n.isLife ? loc("Рассказать воспоминание") : loc("Записать сюда")
+        Button { app.tell(into: n.id) } label: { Image(systemName: "mic") }
+            .buttonStyle(RingButtonStyle(size: 44, filled: true)).frame(width: 44, height: 44).help(tell).accessibilityLabel(tell)
+            .hotkey(.r) { app.tell(into: n.id) }
+        Button { write(into: n) } label: { Image(systemName: "square.and.pencil") }
+            .buttonStyle(RingButtonStyle(size: 44)).frame(width: 44, height: 44).help("Новая заметка").accessibilityLabel("Новая заметка")
             .hotkey(.n) { write(into: n) }
+        if !isEmpty {
+            Button { asking = true } label: { PixelCat().frame(width: 22) }
+                .buttonStyle(RingButtonStyle(size: 44)).frame(width: 44, height: 44).help("Спросить этот блокнот").accessibilityLabel("Спросить этот блокнот")
+        }
     }
 
     private func write(into n: Notebook) {
-        written = NoteRef(id: NotesStore.shared.create(in: n.id), editing: true)
-    }
-
-    // MARK: Plain
-
-    @ViewBuilder private func list(_ n: Notebook, _ mine: [Recording]) -> some View {
-        if mine.isEmpty { Text("Запишите что-нибудь сюда или выберите этот блокнот на странице записи.").foregroundStyle(.secondary) }
-        VStack(alignment: .leading, spacing: 0) {
-            if !mine.isEmpty { SectionTitle(title: loc("Записи"), symbol: "") }
-            ForEach(mine) { r in
-                NavigationLink { RecordingPage(id: r.id) } label: { RecordingCard(recording: r) }
-                    .buttonStyle(RowButtonStyle(reach: 0))
-                    .contextMenu { Button("Убрать из блокнота") { withAnimation(Theme.motion) { NotebookStore.shared.take(r.id, from: n.id) } } }
-                RowShape().line
-            }
-        }
+        opened = .note(NoteRef(id: NotesStore.shared.create(in: n.id), editing: true))
     }
 
     // MARK: A life
@@ -113,26 +154,101 @@ struct NotebookView: View {
             OpeningQuestion()
         }
         ForEach(waiting) { ChapterWaiting(recording: $0) }
-        VStack(alignment: .leading, spacing: 0) {
+        EdgeRows { row in
             ForEach(chapters) { e in
                 if let c = e.chapter, let r = byID[e.recording] {
-                    NavigationLink { ChapterView(ref: ChapterRef(notebook: n.id, recording: r.id)) } label: {
-                        VStack(alignment: .leading, spacing: 8) {
-                            if !c.time.isEmpty { Text(c.time).eyebrow() }
-                            Text(r.title).font(.title3.weight(.semibold)).multilineTextAlignment(.leading)
-                            Text(c.text.replacingOccurrences(of: "\n\n", with: " ")).font(.reading).foregroundStyle(.secondary).lineSpacing(3).lineLimit(4).multilineTextAlignment(.leading)
-                            if !c.openQuestions.isEmpty {
-                                Text(loc("Можно дополнить: \(c.openQuestions.count) вопросов")).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                        .padding(.vertical, 18)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .buttonStyle(RowButtonStyle())
-                    .contextMenu { Button("Убрать из книги", role: .destructive) { withAnimation(Theme.motion) { NotebookStore.shared.take(r.id, from: n.id) } } }
-                    Rectangle().fill(Theme.line).frame(height: 1)
+                    Button { opened = .chapter(ChapterRef(notebook: n.id, recording: r.id)) } label: { ChapterRow(recording: r, chapter: c, row: row) }
+                        .buttonStyle(TapRowStyle(row: row))
+                        .contextMenu { Button("Убрать из книги", role: .destructive) { withAnimation(Theme.motion) { NotebookStore.shared.take(r.id, from: n.id) } } }
+                    row.line
                 }
             }
+        }
+    }
+}
+
+/// What a notebook holds, in numbers and names.
+private struct NotebookFacts: View {
+    var notebook: Notebook
+    var recordings: [Recording]
+
+    var body: some View {
+        let sound = recordings.reduce(0) { $0 + ($1.hasAudio ? $1.duration : 0) }, pages = notebook.pageCount
+        let tasks = notebook.isLife ? 0 : OpenItemsSection.count(recordings) + NotebookTasks.todos(notebook).count
+        let questions = notebook.entries.reduce(0) { $0 + ($1.chapter?.openQuestions.count ?? 0) }
+        VStack(alignment: .leading, spacing: 6) {
+            if notebook.entries.isEmpty, pages == 0 {
+                Text(notebook.countLabel)
+            } else {
+                FlowLayout(spacing: 12) {
+                    if !notebook.entries.isEmpty { fact(notebook.isLife ? "book" : "waveform", "\(notebook.entries.count)", notebook.isLife ? loc("\(notebook.entries.count) глав") : loc("\(notebook.entries.count) записей")) }
+                    if sound > 0 { fact("clock", TimeFormat.human(sound), loc("Длительность \(TimeFormat.human(sound))")) }
+                    if pages > 0 { fact("note.text", "\(pages)", loc("\(pages) заметок")) }
+                    if tasks > 0 { fact("checklist", "\(tasks)", loc("\(tasks) открытых дел")) }
+                    if questions > 0 { fact("questionmark.circle", "\(questions)", loc("\(questions) вопросов")) }
+                }
+                if !names.isEmpty { fact("person", names.prefix(3).joined(separator: ", ") + (names.count > 3 ? " +\(names.count - 3)" : ""), names.joined(separator: ", ")).lineLimit(1) }
+                if let span { fact("calendar", span, span) }
+            }
+        }
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+    }
+
+    /// Who is spoken of, the most often first.
+    private var names: [String] {
+        var seen: [String: (name: String, count: Int, at: Int)] = [:]
+        for p in recordings.flatMap({ $0.analysis?.people ?? [] }) {
+            let key = CorrectionBook.key(p.name)
+            if !key.isEmpty { seen[key] = (seen[key]?.name ?? p.name, (seen[key]?.count ?? 0) + 1, seen[key]?.at ?? seen.count) }
+        }
+        return seen.values.sorted { ($1.count, $0.at) < ($0.count, $1.at) }.map(\.name)
+    }
+
+    /// From the first day to the last one.
+    private var span: String? {
+        let pages = Set(notebook.notes?.map(\.note) ?? [])
+        let days = recordings.map(\.createdAt) + NotesStore.shared.notes.filter { pages.contains($0.id) }.map(\.modified)
+        guard let first = days.min(), let last = days.max() else { return nil }
+        let style = Date.FormatStyle.dateTime.day().month(.abbreviated).locale(UILanguage.locale)
+        return Calendar.current.isDate(first, inSameDayAs: last) ? first.formatted(style) : first.formatted(style) + " – " + last.formatted(style)
+    }
+
+    private func fact(_ symbol: String, _ text: String, _ spoken: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol).imageScale(.small)
+            Text(text).monospacedDigit()
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+    }
+}
+
+/// A chapter in the look of the feed; its text is on its page.
+private struct ChapterRow: View {
+    var recording: Recording
+    var chapter: Chapter
+    var row: RowShape
+
+    var body: some View {
+        FeedRow(title: recording.title, row: row) {
+            KindIcon(symbol: "book", name: loc("Глава"))
+            HStack(spacing: 12) {
+                if !chapter.time.isEmpty { Text(chapter.time).lineLimit(1) }
+                if recording.hasAudio { Text(TimeFormat.short(recording.duration)).monospacedDigit() }
+                if !chapter.openQuestions.isEmpty {
+                    HStack(spacing: 4) {
+                        Image(systemName: "questionmark.circle").imageScale(.small)
+                        Text("\(chapter.openQuestions.count)").monospacedDigit()
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(loc("\(chapter.openQuestions.count) вопросов"))
+                }
+            }
+            .font(.footnote).foregroundStyle(.secondary)
+        } more: {
+        } backdrop: {
+            RecordingBackdrop(recording: recording)
         }
     }
 }

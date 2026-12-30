@@ -4,19 +4,35 @@ import SwiftUI
 struct NotePage: View {
     var note: Note
     var text: String
-    var edit: () -> Void
+    /// With the place in the text where it was asked for.
+    var edit: (Int?) -> Void
     var follow: (String) -> Void
+    /// It is not in the store: nothing here can be ticked or filled in.
+    private var isForReading = false
 
-    init(note: Note, body: String, edit: @escaping () -> Void, follow: @escaping (String) -> Void) {
+    /// With the fields and the covered secrets of a locked one.
+    init(web n: WebNote) {
+        self.init(note: Note(modified: n.modified, sealed: Data()), body: n.body, edit: { _ in }, follow: { _ in })
+        isForReading = true
+    }
+
+    init(note: Note, body: String, edit: @escaping (Int?) -> Void, follow: @escaping (String) -> Void) {
         (self.note, text, self.edit, self.follow) = (note, body, edit, follow)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array(NoteBlock.parse(text).enumerated()), id: \.offset) { _, b in row(b) }
+            ForEach(Array(NoteBlock.pieces(text).enumerated()), id: \.offset) { _, p in
+                // Fields of a locked note have buttons, a picture opens, and a rule is nothing to write in.
+                switch p.block {
+                case .picture, .rule: row(p.block)
+                case _ where note.isLocked: row(p.block)
+                default: row(p.block).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect).onTapGesture { edit(NoteBlock.end(ofLine: p.last, in: text)) }
+                }
+            }
         }
-        .font(.reading)
-        .lineSpacing(5)
+        .font(Font(MarkdownStyle.font(MarkdownStyle.size)))
+        .lineSpacing(MarkdownStyle.lineSpacing)
         .environment(\.openURL, OpenURLAction { url in
             if NoteAnchor(url.absoluteString) != nil { follow(url.absoluteString); return .handled }
             guard url.scheme == Self.scheme else { return .systemAction }
@@ -28,10 +44,10 @@ struct NotePage: View {
     @ViewBuilder private func row(_ b: NoteBlock) -> some View {
         switch b {
         case .heading(let n, let s):
-            line(s).font(n == 1 ? .title2.weight(.semibold) : n == 2 ? .title3.weight(.semibold) : .headline).padding(.top, n < 3 ? 12 : 6).accessibilityAddTraits(.isHeader)
+            line(s).font(Font(MarkdownStyle.heading(n))).padding(.top, n < 3 ? 12 : 6).accessibilityAddTraits(.isHeader)
         case .text(let s): line(s)
         case .bullet(let level, let s):
-            if note.isLocked, let f = NoteField(s) { NoteFieldRow(field: f, edit: edit) } else { item(level) { Text(verbatim: "—").foregroundStyle(.tertiary) } _: { line(s) } }
+            if note.isLocked, let f = NoteField(s), !isForReading || !f.value.isEmpty { NoteFieldRow(field: f) { edit(nil) } } else { item(level) { Text(verbatim: "•").foregroundStyle(.secondary) } _: { line(s) } }
         case .number(let level, let n, let s): item(level) { Text(verbatim: n).monospacedDigit().foregroundStyle(.secondary) } _: { line(s) }
         case .task(let at, let level, let done, let s):
             item(level) {
@@ -39,6 +55,7 @@ struct NotePage: View {
                     Image(systemName: done ? "checkmark.square.fill" : "square").contentShape(.rect.inset(by: -10))
                 }
                 .buttonStyle(.plain)
+                .disabled(isForReading)
                 .accessibilityLabel(done ? "Сделано" : "Не сделано")
             } _: { line(s).strikethrough(done).foregroundStyle(done ? .secondary : .primary) }
         case .quote(let l): aside { line(l.joined(separator: "\n")).foregroundStyle(.secondary) }
@@ -80,7 +97,7 @@ struct NotePage: View {
     }
 
     private func aside(@ViewBuilder _ words: () -> some View) -> some View {
-        words().padding(.leading, 16).overlay(alignment: .leading) { Rectangle().fill(Theme.ink).frame(width: 3) }
+        words().padding(.leading, 16).overlay(alignment: .leading) { Capsule().fill(.tertiary).frame(width: 3) }
     }
 
     private func line(_ s: String) -> some View {
@@ -121,8 +138,9 @@ struct NotePage: View {
         }
         var out = (try? AttributedString(markdown: linked, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
         for r in out.runs where r.link != nil { out[r.range].underlineStyle = .single }
+        for r in out.runs where r.inlinePresentationIntent?.contains(.code) == true { out[r.range].backgroundColor = Color.primary.opacity(0.07) }
         while let a = out.range(of: "=="), let b = out[a.upperBound...].range(of: "=="), a.upperBound < b.lowerBound {
-            out[a.upperBound..<b.lowerBound].backgroundColor = Color.primary.opacity(0.14)
+            out[a.upperBound..<b.lowerBound].backgroundColor = Color(red: 1, green: 0.84, blue: 0).opacity(0.38)
             out.removeSubrange(b)
             out.removeSubrange(a)
         }

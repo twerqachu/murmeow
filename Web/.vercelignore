@@ -3,3 +3,4 @@ node_modules
 tests
 server.js
 README.md
+/editor

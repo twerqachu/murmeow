@@ -25,7 +25,7 @@ private struct RootPage: ViewModifier {
         .onChange(of: app.selectedRecordingID) { _, id in
             guard id != nil else { return }
             if app.tab != .library { app.tab = .library }
-            if app.feed == .notes { app.feed = .all }
+            if app.feed == .notes || app.feed == .locked { app.feed = .all }
             app.selectedRecordingID = nil
         }
         #if DEBUG
@@ -68,6 +68,7 @@ private struct RootPage: ViewModifier {
         case "models", "settings": app.tab = .settings
         #endif
         case "notes": app.tab = .library; app.feed = .notes
+        case "locked": app.tab = .library; app.feed = .locked
         case "search", "about": app.tab = .about
         case "notebooks": app.tab = .notebooks
         case "library": app.tab = .library; app.feed = .all

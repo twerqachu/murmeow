@@ -10,7 +10,7 @@ const root = fileURLToPath(new URL("public/", import.meta.url));
 const { headers } = JSON.parse(fs.readFileSync(new URL("vercel.json", import.meta.url), "utf8")).headers[0];
 const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json" };
 const api = {};
-for (const n of ["auth", "doc", "img", "shelves"]) api[`/api/${n}`] = (await import(`./api/${n}.js`)).default;
+for (const n of ["auth", "doc", "img", "locks", "recordings", "shelves"]) api[`/api/${n}`] = (await import(`./api/${n}.js`)).default;
 
 const server = http.createServer((req, res) => {
   const pathname = req.url.split("?")[0];

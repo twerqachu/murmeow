@@ -76,6 +76,29 @@ final class NoteVaultTests: XCTestCase {
         XCTAssertFalse(s.isOpen)
     }
 
+    /// Made by `Web/public/js/locks.js` and `crypto.js`; `Web/tests/locks.test.js` has what is sealed here.
+    func testOpensWhatTheWebVersionEncrypted() throws {
+        let link = try JSONDecoder().decode(NoteVault.Link.self, from: Data(#"{"id": "5B1C0E6A-0F3D-4C55-9A53-1D2E3F405162", "key": "PMWHUyOV2vJn+YGga/ly1R+g96uAzeREeGpGnLqA++brGueVofduxeFg+bbPHA9qEAf8jw2V1DRuQELT", "master": "F/9h1jiF/k7y28RqhonKrQgF2t11PxlYmKv///KpK9Y7l3ydto32dfses0uVF7LY2CMyNno0eOwK7+IO"}"#.utf8)), key = SymmetricKey(data: Data((0..<32).map { UInt8($0) }))
+        let master = try NoteVault.master(link, key: key)
+        XCTAssertEqual(try NoteVault.open(web: "pumice:enc:v1:dM0-azdacLYX9kyf:NqYesToku8vgLfmhvm9cH6rIVO_jVj4ZfAsSlC9Ida76e3xNkA", master: master), "Привет\n- PIN: 1")
+        XCTAssertEqual(try NoteVault.open(web: "pumice:enc:link:v1:BRn8Roa7_80X39Zz.yu2qvP4Xe3gc6akKIk6OhYkwLI1F_7uM77r-cR6x5OCm2UHtP6RoNDOMVfwep-mI:U3SRqICrh3KQO4zf:Wwl9mN6pd8wroyJlDEUfiYjcx5rN_Fx5dIw", master: master), "Общая")
+        XCTAssertThrowsError(try NoteVault.master(link, key: SymmetricKey(size: .bits256)))
+        for s in ["", "pumice:enc:v1:", "pumice:enc:v1:a:b", "pumice:enc:link:v1:a:b:c", "words"] { XCTAssertThrowsError(try NoteVault.open(web: s, master: master), s) }
+    }
+
+    func testWhatCameFromTheWebGoesWithTheLock() async throws {
+        let s = NotesStore(root: try folder(), safe: TestSafe())
+        await s.openFromWeb { XCTFail("not while it is closed"); return ([], []) }
+        _ = try await s.setUp()
+        await s.openFromWeb { throw URLError(.notConnectedToInternet) }
+        XCTAssertNotNil(s.webTrouble)
+        await s.openFromWeb { ([], [WebNote(id: "Work/a.md", modified: .now, body: "pumice:enc:v1:a:b")]) }
+        XCTAssertNil(s.webTrouble)
+        XCTAssertTrue(s.fromWeb.isEmpty, "nothing without its key")
+        s.lock()
+        await s.openFromWeb { XCTFail("not while it is closed"); return ([], []) }
+    }
+
     func testSealedTextBelongsToItsNote() throws {
         let key = SymmetricKey(size: .bits256), a = UUID(), v = UUID(), d = try NoteVault.seal(.init(title: "x"), note: a, vault: v, key: key)
         XCTAssertEqual(try NoteVault.open(d, note: a, vault: v, key: key).title, "x")
@@ -153,6 +176,47 @@ final class NoteTests: XCTestCase {
         XCTAssertEqual(show(edit("- a\n- |").returned()), "- a\n|")
         XCTAssertNil(edit("words|").returned())
         XCTAssertNil(edit("|- a").returned())
+        XCTAssertEqual(show(edit("- a\n  - |").returned()), "- a\n- |", "out of the depth first")
+        XCTAssertEqual(show(edit("- |b").returned()), "- \n- |b", "the words are not taken out of the list")
+        XCTAssertEqual(show(edit("1. a|\n2. b\n   - c\n3. d\n\n1. e").returned()), "1. a\n2. |\n3. b\n   - c\n4. d\n\n1. e")
+    }
+
+    func testBackspaceTakesAWholeMark() {
+        for (a, b) in [("- |a", "|a"), ("- [x] |a", "|a"), ("  - |a", "- |a"), ("12. |a", "|a"), ("## |a", "|a"), ("> |a", "|a"), ("> > |a", "> |a"), ("a **|** b", "a | b"), ("a `|`", "a |"),
+                       ("[Оля](murmur://person/a)| b", "Оля| b"), ("см. [[Дом/План|план]]", nil), ("a\n![](picture:6E1B7B1C-0B3C-4B7E-9D51-2B2E5C1B8A11)|\nb", "a\n|\nb")] as [(String, String?)] {
+            if let b { XCTAssertEqual(show(edit(a).erased()), b, a) }
+        }
+        let link = NoteEdit("см. [[Дом/План|план]]", NSRange(location: 21, length: 0)).erased()
+        XCTAssertEqual(link?.text, "см. план")
+        for s in ["a|", "- a|", "|- a", "a) b|", "f(x)|", "|"] { XCTAssertNil(edit(s).erased(), s) }
+    }
+
+    func testTypingOverChosenWords() {
+        let chosen = NoteEdit("a word b", NSRange(location: 2, length: 4))
+        XCTAssertEqual(chosen.typed("*"), NoteEdit("a *word* b", NSRange(location: 3, length: 4)))
+        XCTAssertEqual(chosen.typed("*")?.typed("*")?.text, "a **word** b")
+        XCTAssertEqual(chosen.typed("=")?.text, "a ==word== b")
+        XCTAssertNil(chosen.typed("x"))
+        XCTAssertNil(NoteEdit("a\nb", NSRange(location: 0, length: 3)).typed("*"))
+        XCTAssertEqual(show(edit("[]|").typed(" ")), "- [ ] |")
+        XCTAssertNil(edit("a []|").typed(" "))
+        XCTAssertEqual(chosen.pasted(" https://a.b/c \n")?.text, "a [word](https://a.b/c) b")
+        for s in ["word", "https://a b", "ftp://a"] { XCTAssertNil(chosen.pasted(s)) }
+        XCTAssertNil(edit("a |").pasted("https://a.b"))
+    }
+
+    func testTheCursorIsNeverAmongHiddenMarks() {
+        func at(_ s: String, from: Int) -> Int? { edit(s).settled(from: NSRange(location: from, length: 0)) }
+        XCTAssertEqual(at("a\n|- [ ] b", from: 9), 8, "to the start of the line")
+        XCTAssertEqual(at("a\n- [ ]| b", from: 8), 1, "on the way left")
+        XCTAssertEqual(at("-| b", from: 2), 2, "there is no line above")
+        XCTAssertEqual(at("|> a", from: 4), 2)
+        for s in ["a|", "- |b", "|## a", "|1. a", "|---", "|- - -"] where s != "|- - -" { XCTAssertNil(at(s, from: 0), s) }
+    }
+
+    func testWhereABlockEnds() {
+        let s = "# A\none\ntwo\n\n```\nls\n```\n> q\n- x"
+        XCTAssertEqual(NoteBlock.pieces(s).map { (s as NSString).substring(to: NoteBlock.end(ofLine: $0.last, in: s)).split(separator: "\n").last.map(String.init) ?? "" }, ["# A", "two", "ls", "> q", "- x"])
     }
 
     func testReturnGoesToTheNextEmptyField() {
@@ -488,6 +552,27 @@ final class NoteSyncTests: XCTestCase {
         return .init(connection: "postgresql://user:scratch@localhost/test", endpoint: u)
     }
 
+    func testNeonTakesTheWordsOfRecordings() async throws {
+        let n = try neon(), p = NeonPlace(n), context = try SyncTests.Device(try folder()), r = try context.add("Смета")
+        r.transcript = Transcript(engineName: "", modelID: "", language: "ru", segments: [.init(start: 0, end: 2, text: "Привет", speaker: "Аня"), .init(start: 65, end: 70, text: "Да, договорились", speaker: "Оля")])
+        r.analysis = RecordingAnalysis(title: "Смета", tldr: "Коротко о смете", summary: ["Раз", "Два"], sentiment: .init(score: 0, label: "", emotions: []), importance: 5, people: [], keyMoments: [.init(time: 65, text: "Договорились")], actionItems: ["Купить краску"], tags: ["дом"], perspectives: [], modelName: "", language: "ru")
+        r.promises = [.init(mine: true, person: "Аня", text: "позвонить", due: .now, quote: "")]
+        let all = await RecordingText.all([SyncRecord(r)]), before = try await NeonPlace.revision(n)
+        _ = try await p.open()
+        try await p.put(texts: all)
+        try await p.put(texts: all)
+        let there = try await p.texts(), after = try await NeonPlace.revision(n)
+        XCTAssertTrue(there.contains(r.id.uuidString))
+        XCTAssertNotEqual(before, after, "the browser hears of it")
+        if ProcessInfo.processInfo.environment["MURMEOW_KEEP"] == nil {
+            try await p.erase(texts: [r.id.uuidString])
+            let left = try await p.texts(), last = try await NeonPlace.revision(n)
+            XCTAssertFalse(left.contains(r.id.uuidString))
+            XCTAssertNotEqual(after, last)
+        }
+        await p.close()
+    }
+
     func testNeon() async throws {
         let n = try neon()
         try await travels(try Device { _ in NeonPlace(n) }, try Device { _ in NeonPlace(n) })
@@ -671,9 +756,10 @@ final class NoteSyncTests: XCTestCase {
 
     /// A locks a note while B, which has no key, goes on writing it.
     func testALockAndAnEditLeaveNothingOpen() async throws {
+        // Words, not digits: those turn up by chance in ids and prints.
         let f = try folder(), a = try Device(f), b = try Device(f), image = try jpeg()
         let code = try await a.store.setUp()
-        let id = a.store.create(NoteText(title: "Card", body: "4111"), folder: "Bank")
+        let id = a.store.create(NoteText(title: "Card", body: "quince"), folder: "Bank")
         await a.run(); await b.run()
         let day = b.sync.root.appending(path: "Backups/2026-12-26")
         b.store.flush()
@@ -681,19 +767,19 @@ final class NoteSyncTests: XCTestCase {
         try FileManager.default.copyItem(at: b.sync.root.appending(path: "notes.json"), to: day.appending(path: "notes.json"))
         try a.store.hide(id)
         let p = try b.store.add(picture: image, to: id)
-        b.store.write(id) { $0.body = "4111 pin 9876\n" + NoteMarks.mark(p) }
+        b.store.write(id) { $0.body = "quince pin walrus\n" + NoteMarks.mark(p) }
         await a.run(); await b.run(); await b.run(); await a.run()
-        XCTAssertFalse(words(f).contains("9876")); XCTAssertFalse(words(f).contains("4111"))
-        XCTAssertFalse(words(day).contains("4111"))
+        XCTAssertFalse(words(f).contains("walrus")); XCTAssertFalse(words(f).contains("quince"))
+        XCTAssertFalse(words(day).contains("quince"))
         XCTAssertEqual(b.store.waiting.count, 1)
-        XCTAssertEqual(b.store.plain.count, 0); XCTAssertTrue(b.store.find("9876").isEmpty)
+        XCTAssertEqual(b.store.plain.count, 0); XCTAssertTrue(b.store.find("walrus").isEmpty)
         XCTAssertNil(b.store.text(b.store.waiting[0].id))
         XCTAssertEqual(a.store.notes.count, 1)
         try await b.store.recover(code)
         XCTAssertEqual(b.store.waiting.count, 0)
-        XCTAssertFalse(words(b.sync.root).contains("9876"))
+        XCTAssertFalse(words(b.sync.root).contains("walrus"))
         await b.run(); await a.run()
-        XCTAssertFalse(words(f).contains("9876"))
+        XCTAssertFalse(words(f).contains("walrus"))
         XCTAssertEqual(a.store.locked.count, 2)
         XCTAssertEqual(a.titles, ["Card", loc("\("Card") (другая версия)")])
         let other = try XCTUnwrap(a.store.locked.first { $0.id != id })
@@ -701,11 +787,11 @@ final class NoteSyncTests: XCTestCase {
         // The other way round: the edit is there first, and the one who locks merges with the vault open.
         let two = a.store.create(NoteText(title: "Door", body: "1"))
         await a.run(); await b.run()
-        b.store.write(two) { $0.body = "code 5544" }
+        b.store.write(two) { $0.body = "code zephyr" }
         await b.run()
         try a.store.hide(two)
         await a.run(); await a.run(); await b.run()
-        XCTAssertFalse(words(f).contains("5544")); XCTAssertFalse(words(a.sync.root).contains("5544"))
+        XCTAssertFalse(words(f).contains("zephyr")); XCTAssertFalse(words(a.sync.root).contains("zephyr"))
         XCTAssertEqual(b.store.locked.count, 4)
         XCTAssertEqual(b.titles, a.titles)
     }
@@ -980,8 +1066,7 @@ final class MacEditorTests: XCTestCase {
             w.contentView?.layoutSubtreeIfNeeded()
             let v = try XCTUnwrap(editor.view), text = v.string as NSString
             func font(_ s: String) -> NSFont { v.textStorage!.attribute(.font, at: text.range(of: s).location, effectiveRange: nil) as! NSFont }
-            // As on a typewriter: a heading is darker, not larger.
-            XCTAssertEqual(font("Big").pointSize, font("plain").pointSize)
+            XCTAssertEqual(font("Big").pointSize > font("plain").pointSize, !secret)
             XCTAssertEqual(font("Big").fontDescriptor.symbolicTraits.contains(.bold), !secret)
             XCTAssertEqual(font("go").fontDescriptor.symbolicTraits.contains(.bold), !secret)
             if !secret {
@@ -998,7 +1083,7 @@ final class MacEditorTests: XCTestCase {
                 v.setSelectedRange(NSRange(location: 0, length: 0))
                 v.insertText("```\n", replacementRange: NSRange(location: NSNotFound, length: 0))
                 let at = (v.string as NSString).range(of: "plain").location
-                XCTAssertTrue((v.textStorage!.attribute(.font, at: at, effectiveRange: nil) as! NSFont).isFixedPitch)
+                XCTAssertTrue((v.textStorage!.attribute(.font, at: at, effectiveRange: nil) as! NSFont).fontDescriptor.symbolicTraits.contains(.monoSpace))
                 v.undoManager?.undo()
                 try await Task.sleep(for: .milliseconds(50))
                 XCTAssertEqual(stored, v.string)
@@ -1022,18 +1107,28 @@ final class MacEditorTests: XCTestCase {
         func isSeen(_ s: String) -> Bool { (v.textStorage!.attribute(.font, at: (v.string as NSString).range(of: s).location, effectiveRange: nil) as! NSFont).pointSize > 1 }
         func color(_ s: String) -> NSColor? { v.textStorage!.attribute(.foregroundColor, at: (v.string as NSString).range(of: s).location, effectiveRange: nil) as? NSColor }
         func isFaded(_ s: String) -> Bool { v.layoutManager!.temporaryAttribute(.foregroundColor, atCharacterIndex: (v.string as NSString).range(of: s).location, effectiveRange: nil) as? NSColor == MarkdownStyle.faint }
-        XCTAssertTrue(isSeen("# Big")); XCTAssertTrue(isSeen("**go")); XCTAssertFalse(isSeen("](murmur")); XCTAssertFalse(isSeen("|---"))
-        XCTAssertEqual(color("# Big"), MarkdownStyle.faint); XCTAssertEqual(color("**go"), MarkdownStyle.faint); XCTAssertEqual(color("now"), .labelColor)
+        for s in ["# Big", "**go", "](murmur", "|---"] { XCTAssertFalse(isSeen(s), s) }
+        XCTAssertEqual(color("now"), .labelColor)
         XCTAssertFalse(isFaded("Big"), "nobody writes: all of it is there to be read")
         let focus = UserDefaults.standard.string(forKey: NoteFocus.key)
         defer { UserDefaults.standard.set(focus, forKey: NoteFocus.key) }
         UserDefaults.standard.set(NoteFocus.paragraph.rawValue, forKey: NoteFocus.key)
         XCTAssertTrue(w.makeFirstResponder(v))
         v.setSelectedRange((v.string as NSString).range(of: "now"))
-        XCTAssertTrue(isSeen("](murmur")); XCTAssertTrue(isFaded("Big")); XCTAssertFalse(isFaded("now"))
+        XCTAssertFalse(isSeen("**go"), "chosen words do not run away"); XCTAssertTrue(isFaded("Big")); XCTAssertFalse(isFaded("now"))
         UserDefaults.standard.set(NoteFocus.off.rawValue, forKey: NoteFocus.key)
         editor.repaint?()
         XCTAssertFalse(isFaded("Big"))
+        // Only the marks around the cursor come up, and the words beside them stay where they are.
+        let text = v.string as NSString
+        func place(_ s: String) -> CGRect { (v as! MarkdownTextView).place(of: text.range(of: s)) }
+        v.setSelectedRange(NSRange(location: text.range(of: "go**").location + 1, length: 0))
+        XCTAssertTrue(isSeen("**go")); XCTAssertFalse(isSeen("](murmur")); XCTAssertEqual(color("**go"), MarkdownStyle.faint)
+        v.setSelectedRange(NSRange(location: text.range(of: "Ann]").location + 1, length: 0))
+        XCTAssertFalse(isSeen("**go")); XCTAssertTrue(isSeen("](murmur"))
+        let big = place("Big")
+        v.setSelectedRange(NSRange(location: 4, length: 0))
+        XCTAssertTrue(isSeen("# Big")); XCTAssertEqual(place("Big").minX, big.minX, accuracy: 0.6, "the mark hangs in the margin"); XCTAssertEqual(place("Big").minY, big.minY, accuracy: 0.6)
         UserDefaults.standard.set(NoteFocus.paragraph.rawValue, forKey: NoteFocus.key)
         v.setSelectedRange(NSRange(location: (v.string as NSString).range(of: "long").location, length: 0))
         XCTAssertTrue(isSeen("|---")); XCTAssertFalse(isSeen("](murmur")); XCTAssertTrue(isFaded("now")); XCTAssertFalse(isFaded("long"))
@@ -1053,6 +1148,56 @@ final class MacEditorTests: XCTestCase {
         XCTAssertEqual(NoteBlock.headings("a\n# B\n```\n# c\n```\n## **D**").map(\.title), ["B", "D"])
     }
 
+    func testMarksAreDrawnAndErasedAsOne() async throws {
+        let editor = NoteEditor()
+        var stored = "- [ ] one\n- two\n  - three\n> said\n"
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 500, height: 400), styleMask: .titled, backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false
+        w.contentView = NSHostingView(rootView: MarkdownEditor(text: stored, editor: editor, secret: false, current: { stored }) { stored = $0 })
+        w.contentView?.layoutSubtreeIfNeeded()
+        let v = try XCTUnwrap(editor.view as? MarkdownTextView), here = NSRange(location: NSNotFound, length: 0)
+        XCTAssertTrue(w.makeFirstResponder(v))
+        func has(_ k: NSAttributedString.Key, _ i: Int) -> Bool { v.textStorage!.attribute(k, at: i, effectiveRange: nil) != nil }
+        XCTAssertTrue(has(.noteBox, 2)); XCTAssertTrue(has(.noteDot, 10)); XCTAssertTrue(has(.noteBar, 27))
+        XCTAssertEqual(v.place(of: NSRange(location: 12, length: 1)).minX + 22, v.place(of: NSRange(location: 20, length: 1)).minX, accuracy: 0.6, "one step deeper")
+        v.setSelectedRange(NSRange(location: 1, length: 0))
+        XCTAssertEqual(v.selectedRange().location, 6)
+        v.moveToEndOfLine(nil); v.moveToBeginningOfLine(nil)
+        XCTAssertEqual(v.selectedRange().location, 6)
+        v.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+        XCTAssertEqual(stored, "one\n- two\n  - three\n> said\n")
+        v.undoManager?.undo()
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(stored, "- [ ] one\n- two\n  - three\n> said\n")
+        v.setSelectedRange(NSRange(location: 6, length: 3))
+        v.insertText("*", replacementRange: here); v.insertText("*", replacementRange: here)
+        XCTAssertTrue(stored.hasPrefix("- [ ] **one**\n"), stored)
+        v.setSelectedRange(NSRange(location: 13, length: 0))
+        v.doCommand(by: #selector(NSResponder.insertLineBreak(_:)))
+        XCTAssertTrue(stored.hasPrefix("- [ ] **one**\n\n- two"), stored)
+        w.close()
+    }
+
+    /// A long note must not be slower to write in than a short one.
+    func testTypingInALongNoteIsQuick() throws {
+        let editor = NoteEditor()
+        var stored = String(repeating: "## Day\nWords with **bold** ones, a [[link]] and `code`.\n- [ ] one\n- two\n\n> said\n\n", count: 1500)
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 600), styleMask: .titled, backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false
+        w.contentView = NSHostingView(rootView: MarkdownEditor(text: stored, editor: editor, secret: false, current: { stored }) { stored = $0 })
+        w.contentView?.layoutSubtreeIfNeeded()
+        let v = try XCTUnwrap(editor.view as? MarkdownTextView)
+        XCTAssertTrue(w.makeFirstResponder(v))
+        v.setSelectedRange((v.string as NSString).range(of: "Words"))
+        v.insertText("W", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let start = Date()
+        for _ in 0..<40 { v.insertText("a", replacementRange: NSRange(location: NSNotFound, length: 0)); w.displayIfNeeded() }
+        let each = Date().timeIntervalSince(start) / 40
+        print("TYPING", each)
+        XCTAssertLessThan(each, 0.05)
+        w.close()
+    }
+
     func testPixelPicturesFitTheStrip() {
         for s in PixelShape.allCases { for p in s.fine { XCTAssertLessThanOrEqual(p.count, PixelScene.rows); XCTAssertEqual(Set(p.map(\.count)).count, 1, s.rawValue) } }
         for k in WorkKind.allCases { for c in [20, 66, 170] { XCTAssertEqual(PixelWork(kind: k, progress: 1).frame(columns: c, time: 2).count, c * PixelScene.rows) } }
@@ -1066,16 +1211,19 @@ final class MacEditorTests: XCTestCase {
     /// For a look: TEST_RUNNER_MURMEOW_SHOTS=<folder>
     func testPagesAreDrawn() async throws {
         let store = NotesStore.shared, picture = try XCTUnwrap(NoteImage.jpeg(NoteSyncTests.drawing()))
-        let id = store.create(NoteText(title: "Trip plan", body: "## Before\n- [x] tickets\n- [ ] hotel, see [[Budget]]\n\n> [!TIP] Cheap\n> go in **May** #travel"))
+        let id = store.create(NoteText(title: "Trip plan", body: "# Spring\nTwo weeks with **Ann**, *perhaps* three. The ==dates== are in `plan.md` and on [the site](https://example.com/a/long/address), which has all that one has to know before one goes.\n\n## Before\n- [x] tickets\n- [ ] hotel, see [[Budget]]\n- one\n  - under it, with so many words that they take a second line and one can see where that begins\n1. first\n2. second\n\n> [!TIP] Cheap\n> go in **May** #travel\n\n| What | How much |\n|---|---|\n| Plane | 200 |\n| Hotel | 450 |\n\n```sh\nls -la\n```\n---\n### After"))
         let p = try store.add(picture: picture, to: id)
         store.write(id) { $0.body += "\n\n" + NoteMarks.mark(p) }
         for editing in [false, true] {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 640), styleMask: .titled, backing: .buffered, defer: false)
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 1100), styleMask: .titled, backing: .buffered, defer: false)
             w.isReleasedWhenClosed = false
             let v = NSHostingView(rootView: NavigationStack { NoteView(ref: NoteRef(id: id, editing: editing)) })
             w.contentView = v
             v.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(600))
+            // Where a cursor brings the marks up.
+            func texts(_ v: NSView) -> [MarkdownTextView] { (v as? MarkdownTextView).map { [$0] } ?? v.subviews.flatMap(texts) }
+            if editing, let t = texts(v).first { w.makeFirstResponder(t); t.setSelectedRange(NSRange(location: (t.string as NSString).range(of: "Ann").location, length: 0)); try await Task.sleep(for: .milliseconds(200)) }
             let b = try XCTUnwrap(v.bitmapImageRepForCachingDisplay(in: v.bounds))
             v.cacheDisplay(in: v.bounds, to: b)
             if let to = ProcessInfo.processInfo.environment["MURMEOW_SHOTS"] { try b.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: to).appending(path: "note-\(editing).png")) }
@@ -1100,5 +1248,6 @@ final class FeedTests: XCTestCase {
         XCTAssertEqual(ids(.all), [new.id, r4.id, filed.id, r2.id, old.id])
         XCTAssertEqual(ids(.recordings), [r4.id, r2.id])
         XCTAssertEqual(ids(.notes), [old.id, new.id, filed.id])
+        XCTAssertEqual(ids(.locked), [])
     }
 }

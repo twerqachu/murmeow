@@ -24,7 +24,10 @@ struct NoteKeys: View {
     @ViewBuilder private var marks: some View {
         let blocks = NoteOffers.blocks
         Group {
+            Button("Отменить", systemImage: "arrow.uturn.backward") { editor.undo() }
             ForEach(blocks.prefix(2), id: \.symbol) { b in Button(b.name, systemImage: b.symbol) { editor.run(b.act) } }
+            Button("Вложить", systemImage: "increase.indent") { editor.run { $0.indented(outward: false) ?? $0 } }
+            Button("Вынести", systemImage: "decrease.indent") { editor.run { $0.indented(outward: true) ?? $0 } }
             Button("Связать", systemImage: "link") { editor.link() }
             Menu("Картинка", systemImage: "photo") {
                 Button("Из Фото…", systemImage: "photo.on.rectangle") { editor.picking = true }

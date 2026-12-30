@@ -20,6 +20,10 @@ final class NotesStore {
     /// Grows when pictures have come from another device.
     private(set) var arrivals = 0
     private var opened: [UUID: NoteText] = [:]
+    /// Encrypted in the web version, in memory only while the vault is open.
+    private(set) var fromWeb: [WebNote] = []
+    /// Why they could not be brought.
+    private(set) var webTrouble: String?
     @ObservationIgnored private var dirty: Set<UUID> = []
     @ObservationIgnored private var unsaved = false
     @ObservationIgnored private var later: Task<Void, Never>?
@@ -83,6 +87,11 @@ final class NotesStore {
         let path = book.flatMap { books[$0] }?.path ?? ""
         return create(text, folder: path, shelved: path) { if let book { books.put(note: $0, into: book) } }
     }
+
+    #if DEBUG
+    /// For `DemoLibrary`: a note of another day.
+    func add(demo n: Note) { notes.append(n); touch() }
+    #endif
 
     /// The same for a path, whose notebook may have to be made first.
     @discardableResult
@@ -442,6 +451,24 @@ final class NotesStore {
         flush()
         keys = [:]
         opened = [:]
+        (fromWeb, webTrouble) = ([], nil)
+    }
+
+    /// What was encrypted in the web version, as far as it has been tied to the vault there.
+    func openFromWeb(_ bring: () async throws -> (links: [NoteVault.Link], notes: [WebNote])) async {
+        guard isOpen else { return }
+        let turn = locks
+        do {
+            let (links, sealed) = try await bring()
+            guard turn == locks else { return }
+            let masters = links.compactMap { l in keys[l.id].flatMap { try? NoteVault.master(l, key: $0) } }
+            fromWeb = sealed.compactMap { n in
+                masters.lazy.compactMap { try? NoteVault.open(web: n.body, master: $0) }.first.map { WebNote(id: n.id, modified: n.modified, body: $0) }
+            }.sorted { $0.modified > $1.modified }
+            webTrouble = nil
+        } catch {
+            if turn == locks, !(error is CancellationError), (error as? URLError)?.code != .cancelled { webTrouble = error.localizedDescription }
+        }
     }
 
     /// Seals a plain note, also in the daily copies, where its words would stay for days. Its links are closed.

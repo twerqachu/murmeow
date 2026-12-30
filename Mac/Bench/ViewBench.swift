@@ -128,6 +128,13 @@ enum ViewBench {
             if let b = NotebookStore.shared.notebooks.first(where: { $0.notes?.isEmpty == false }) { await shoot("notebook", NavigationStack { NotebookView(ref: NotebookRef(id: b.id)) }) }
             if let n = NotesStore.shared.notes.first { await shoot("note", NavigationStack { NoteView(ref: NoteRef(id: n.id)) }) }
         }
+        // The real window, for the pictures in the readme: "size:1180x760", "press:600;210" and "number", which `screencapture -l` takes.
+        if let w = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }) {
+            let two = rest.split(whereSeparator: { "x;".contains($0) }).compactMap { Double($0) }
+            if step.hasPrefix("size:"), two.count == 2 { w.setFrame(.init(x: 60, y: 60, width: two[0], height: two[1]), display: true) }
+            if step.hasPrefix("press:"), two.count == 2 { await click(w, two[0], two[1]) }
+            if step.hasPrefix("number:") { print("[Murmur] window", w.windowNumber, rest) }
+        }
         if step == "quit" { exit(0) }
     }
 

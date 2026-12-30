@@ -96,14 +96,91 @@ struct NoteEdit: Equatable {
         return NoteEdit(ns.replacingCharacters(in: p, with: s), NSRange(location: p.location + (s as NSString).length - back, length: 0))
     }
 
-    /// Return inside a list goes on with it, and in an empty item ends it. nil: an ordinary new line.
+    /// Return inside a list goes on with it, and in an empty item moves it out or ends the list. nil: an ordinary new line.
     func returned() -> NoteEdit? {
         guard range.length == 0 else { return nil }
         let whole = ns.lineRange(for: range), before = ns.substring(with: NSRange(location: whole.location, length: range.location - whole.location))
         guard let m = before.wholeMatch(of: /(\s*)([-*+] \[[ xX]\] |[-*+] |(\d{1,9})([.)]) |> )(.*)/) else { return nil }
-        if m.5.isEmpty { return NoteEdit(ns.replacingCharacters(in: NSRange(location: whole.location, length: range.location - whole.location), with: ""), NSRange(location: whole.location, length: 0)) }
+        let after = ns.substring(with: NSRange(location: range.location, length: NSMaxRange(whole) - range.location)).trimmingCharacters(in: .whitespacesAndNewlines)
+        if m.5.isEmpty, after.isEmpty {
+            if !m.1.isEmpty, m.2 != "> ", let out = indented(outward: true) { return out.numbered() }
+            return NoteEdit(ns.replacingCharacters(in: NSRange(location: whole.location, length: range.location - whole.location), with: ""), NSRange(location: whole.location, length: 0)).numbered()
+        }
         let next = if let n = m.3.flatMap({ Int($0) }) { "\(n + 1)\(m.4 ?? ".") " } else if m.2.contains("[") { String(m.2.prefix(2)) + "[ ] " } else { String(m.2) }
-        return inserted("\n" + m.1 + next)
+        return inserted("\n" + m.1 + next).numbered()
+    }
+
+    /// The numbers after the cursor's line go on from it, as far as its list goes.
+    private func numbered() -> NoteEdit {
+        let line = ns.lineRange(for: range)
+        guard let m = ns.substring(with: line).prefixMatch(of: #/( *)(\d{1,8})[.)] /#) else { return self }
+        let depth = m.1.count
+        var n = Int(m.2) ?? 0, at = NSMaxRange(line), out = text as NSString
+        while at < out.length {
+            let l = out.lineRange(for: NSRange(location: at, length: 0)), s = out.substring(with: l), space = s.prefix { $0 == " " }.count
+            // What lies under an item does not count, and anything else ends the list.
+            if space > depth, !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { at = NSMaxRange(l); continue }
+            guard space == depth, let d = s.prefixMatch(of: #/ *(\d{1,8})[.)] /#) else { break }
+            n += 1
+            let old = String(d.1), place = NSRange(location: l.location + space, length: (old as NSString).length)
+            out = out.replacingCharacters(in: place, with: "\(n)") as NSString
+            at = NSMaxRange(out.lineRange(for: NSRange(location: l.location, length: 0)))
+        }
+        return NoteEdit(out as String, range)
+    }
+
+    /// The marks at the start of a line that are drawn instead of shown: a dash, a box, the bar of a quote. A cursor among them would be nowhere.
+    static func hiddenLead(_ line: String) -> Int {
+        line.prefixMatch(of: /[ \t]*(?:(?:>[ \t]?)+(?:[-*+] (?:\[[ xX]\] )?)?|[-*+][ \t]+(?:\[[ xX]\][ \t]+)?)/).map { (String($0.0) as NSString).length } ?? 0
+    }
+
+    /// Where a cursor put among the hidden marks belongs: behind them, or, on its way left, at the end of the line above.
+    func settled(from old: NSRange) -> Int? {
+        guard range.length == 0, range.location <= ns.length else { return nil }
+        let line = ns.lineRange(for: range), at = range.location - line.location, lead = Self.hiddenLead(ns.substring(with: line))
+        guard at < lead, !MarkdownSyntax.isRule(ns.substring(with: line)) else { return nil }
+        let isLeaving = old.length == 0 && old.location == line.location + lead && at == lead - 1 && at > 0
+        return isLeaving && line.location > 0 ? line.location - 1 : line.location + lead
+    }
+
+    /// Backspace where the sign before the cursor is not to be seen: the mark goes as a whole. nil: an ordinary one.
+    func erased() -> NoteEdit? {
+        guard range.length == 0, range.location > 0 else { return nil }
+        let line = ns.lineRange(for: range), before = ns.substring(with: NSRange(location: line.location, length: range.location - line.location)), after = ns.substring(from: range.location)
+        if before.wholeMatch(of: /[ \t]*!\[[^\]\n]*\]\(picture:[0-9A-Fa-f-]{36}\)[ \t]*/) != nil { return inserted("", in: NSRange(location: line.location, length: range.location - line.location)) }
+        if let m = before.wholeMatch(of: /([ \t]*)(?:[-*+] \[[ xX]\] |[-*+] |\d{1,9}[.)] |((?:> ?)*)> ?|#{1,6} )/) {
+            if m.2 == nil, !m.1.isEmpty, let out = indented(outward: true) { return out }
+            let keep = String(m.1) + (m.2.map(String.init) ?? "")
+            return inserted(keep, in: NSRange(location: line.location, length: range.location - line.location))
+        }
+        for mark in ["**", "~~", "==", "*", "`"] where before.hasSuffix(mark) && after.hasPrefix(mark) {
+            let n = (mark as NSString).length
+            return NoteEdit(ns.replacingCharacters(in: NSRange(location: range.location - n, length: 2 * n), with: ""), NSRange(location: range.location - n, length: 0))
+        }
+        // Behind a link: it turns back into its words.
+        if before.hasSuffix(")") || before.hasSuffix("]]"), let l = NoteEdit(text, NSRange(location: range.location - 1, length: 0)).linkHere, NSMaxRange(l.range) == range.location { return inserted(l.shown, in: l.range) }
+        return nil
+    }
+
+    /// A sign typed over chosen words stands on both sides of them; words typed behind a picture go under it. nil: as typed.
+    func typed(_ s: String) -> NoteEdit? {
+        let chosen = ns.substring(with: range)
+        if range.length > 0 {
+            guard !chosen.contains("\n"), let (a, b) = ["*": ("*", "*"), "_": ("_", "_"), "`": ("`", "`"), "~": ("~~", "~~"), "=": ("==", "=="), "[": ("[", "]")][s] else { return nil }
+            return NoteEdit(ns.replacingCharacters(in: range, with: a + chosen + b), NSRange(location: range.location + (a as NSString).length, length: range.length))
+        }
+        let line = ns.lineRange(for: range), before = ns.substring(with: NSRange(location: line.location, length: range.location - line.location))
+        if !s.isEmpty, !s.hasPrefix("\n"), before.wholeMatch(of: /[ \t]*!\[[^\]\n]*\]\(picture:[0-9A-Fa-f-]{36}\)[ \t]*/) != nil { return inserted("\n" + s) }
+        // "[] " is quicker than "- [ ] ".
+        if s == " ", let m = before.wholeMatch(of: /([ \t]*)(?:[-*+] )?\[\]/) { return inserted(m.1 + "- [ ] ", in: NSRange(location: line.location, length: range.location - line.location)) }
+        return nil
+    }
+
+    /// An address pasted over chosen words makes them a link. nil: an ordinary paste.
+    func pasted(_ s: String) -> NoteEdit? {
+        let u = s.trimmingCharacters(in: .whitespacesAndNewlines), chosen = ns.substring(with: range)
+        guard !chosen.trimmingCharacters(in: .whitespaces).isEmpty, !chosen.contains(/[\n\[\]]/), !chosen.contains("://"), linkHere == nil, u.wholeMatch(of: /https?:\/\/[^\s()<>]+/) != nil else { return nil }
+        return inserted("[\(chosen)](\(u))")
     }
 
     /// Return at the end of "- Label: value" goes to the next label while that one has no value yet.

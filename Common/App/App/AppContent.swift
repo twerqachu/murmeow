@@ -38,6 +38,7 @@ struct AppContent<Content: View>: View {
             .task(id: ObjectIdentifier(app)) {
                 guard app.libraryError == nil, !FileStore.isTesting else { return }
                 #if DEBUG
+                await DemoLibrary.fillIfAsked(app)
                 await SpeechBench.runIfAsked()
                 await EntityBench.runIfAsked()
                 await PictureBench.timeIfAsked(app)

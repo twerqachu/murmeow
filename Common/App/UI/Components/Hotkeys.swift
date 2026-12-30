@@ -4,7 +4,7 @@ import SwiftUI
 /// Known by their place on the keyboard: under the Russian layout they are the same keys.
 enum Hotkey: UInt16 {
     case one = 18, two = 19, three = 20, four = 21
-    case q = 12, w = 13, e = 14
+    case q = 12, w = 13, e = 14, t = 17
     case r = 15, i = 34, n = 45, f = 3, s = 1, p = 35, m = 46
     case plus = 24, back = 33
 
@@ -17,6 +17,7 @@ enum Hotkey: UInt16 {
         case .q: "⌃Q"
         case .w: "⌃W"
         case .e: "⌃E"
+        case .t: "⌃T"
         case .r: "⌃R"
         case .i: "⌃I"
         case .n: "⌃N"
@@ -30,10 +31,10 @@ enum Hotkey: UInt16 {
     }
 
     /// In a text these move the cursor on every Mac, and there they keep doing so.
-    var isForText: Bool { [.e, .n, .f, .p].contains(self) }
+    var isForText: Bool { [.e, .t, .n, .f, .p].contains(self) }
 
-    /// For the parts of a switch, from the left.
-    static let row: [Hotkey] = [.q, .w, .e]
+    /// For the parts of a switch, from the left. R records.
+    static let row: [Hotkey] = [.q, .w, .e, .t]
 }
 
 extension View {
@@ -55,7 +56,7 @@ extension View {
         #endif
     }
 
-    /// Control with Q, W and E for the parts of a segmented control.
+    /// Control with Q, W, E and T for the parts of a segmented control.
     func hotkeys<Item: Hashable>(_ items: [Item], _ pick: @escaping (Item) -> Void) -> some View {
         #if os(macOS)
         overlay {

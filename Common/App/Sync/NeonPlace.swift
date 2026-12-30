@@ -4,10 +4,11 @@ import Foundation
 /// The user's Neon database, spoken to directly: Neon takes SQL over HTTPS, so nothing has to stand between.
 ///
 /// Notes, their locks and pictures, notebooks and reminders go there; recordings do not, sound would fill a small database.
+/// Their words do when the user wants to read them in the browser, see `RecordingText`.
 /// They lie in the schema `murmeow`, in the same tables as the server's. Where Pumice lives in the database too, open
 /// notes are its documents: `absorb` takes over what was changed there, and `write` changes both in one transaction.
 /// What Pumice has encrypted, and its drawings, are left alone. Locked notes never become documents.
-actor NeonPlace: SyncPlace {
+actor NeonPlace: SyncPlace, TextPlace {
     enum Failure: LocalizedError, Equatable {
         case address, key, full, busy, database(String)
 
@@ -148,6 +149,25 @@ actor NeonPlace: SyncPlace {
         return try await run(s, a, [Query("SELECT last_value || '/' || \(docs) FROM murmeow.version")])[0].first?.first ?? nil
     }
 
+    /// What the web version has encrypted, still sealed, and what ties it to the vaults here, see `NoteVault.Link`.
+    static func sealed(_ a: Account) async throws -> (links: [NoteVault.Link], notes: [WebNote]) {
+        let s = makeSession()
+        defer { s.finishTasksAndInvalidate() }
+        let there = try await run(s, a, [Query("SELECT to_regclass('murmeow.papers') IS NOT NULL AND to_regclass('public.documents') IS NOT NULL")])[0]
+        guard there.first?.first == "t" else { return ([], []) }
+        let r = try await run(s, a, [
+            Query("SELECT paper FROM murmeow.papers WHERE shelf = 'Passkey'"),
+            Query("SELECT id, extract(epoch FROM updated_at), content FROM public.documents WHERE content LIKE 'pumice:enc:%' AND lower(id) NOT LIKE '%.excalidraw'"),
+        ])
+        let links = r[0].compactMap { row in
+            row[0].flatMap { try? JSONDecoder().decode(SyncShelf.Paper.self, from: Data($0.utf8)) }?.value.flatMap { try? JSONDecoder().decode(NoteVault.Link.self, from: $0) }
+        }
+        return (links, r[1].compactMap { row in
+            guard let id = row[0], let text = row[2] else { return nil }
+            return WebNote(id: id, modified: Date(timeIntervalSince1970: row[1].flatMap(Double.init) ?? 0), body: text)
+        })
+    }
+
     // MARK: Coming and going
 
     func open() async throws -> UUID {
@@ -214,6 +234,28 @@ actor NeonPlace: SyncPlace {
         let v = try await run(q).last?.first?.first ?? nil
         papers[shelf, default: [:]][key] = (v ?? "0", paper)
         after?()
+    }
+
+    // MARK: Texts of recordings
+
+    static let textShelf = "Recording texts"
+
+    func texts() async throws -> Set<String> {
+        Set(try await run([Query("SELECT key FROM murmeow.papers WHERE shelf = $1", Self.textShelf)])[0].compactMap(\.[0]))
+    }
+
+    func put(texts: [String: Data]) async throws {
+        try await run(texts.map { key, d in
+            Query("INSERT INTO murmeow.papers (shelf, key, version, paper) VALUES ($1, $2, \(Self.next), $3) ON CONFLICT (shelf, key) DO UPDATE SET version = EXCLUDED.version, paper = EXCLUDED.paper",
+                  Self.textShelf, key, try Self.json(.init(modified: .now, value: d)))
+        })
+    }
+
+    /// Erased and not only marked, as words nobody wants there any longer. The number after makes others look.
+    func erase(texts: Set<String>?) async throws {
+        var q = [Query("DELETE FROM murmeow.papers WHERE shelf = $1", Self.textShelf)]
+        if let texts { q = texts.map { Query("DELETE FROM murmeow.papers WHERE shelf = $1 AND key = $2", Self.textShelf, $0) } }
+        try await run(q + [Query("SELECT \(Self.next)")])
     }
 
     // MARK: Pumice's documents

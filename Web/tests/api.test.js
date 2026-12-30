@@ -13,7 +13,7 @@ process.env.DATABASE_URL_POOLED = "";
 const KEY = (process.env.MURMEOW_KEY = "k".repeat(24));
 const { close } = await import("../api/_base.js");
 const api = {};
-for (const n of ["auth", "doc", "img", "shelves"]) api[n] = (await import(`../api/${n}.js`)).default;
+for (const n of ["auth", "doc", "img", "locks", "recordings", "shelves"]) api[n] = (await import(`../api/${n}.js`)).default;
 
 let c, server, base, cookie;
 const sql = async (q, ...p) => (await c.query(q, p)).rows;
@@ -46,7 +46,7 @@ after(async () => { server.close(); await close(); await c.end(); });
 
 test("nothing is shown or changed without signing in", async () => {
   await make("Secret.md", "words");
-  for (const p of ["doc?list=1", "doc?revision=1", "doc?q=words", "doc?links=a", doc("Secret.md"), "img?id=a", "shelves", "shelves?tags=1"]) assert.equal((await call(p, { as: null })).status, 401, p);
+  for (const p of ["doc?list=1", "doc?revision=1", "doc?q=words", "doc?links=a", doc("Secret.md"), "img?id=a", "locks", `locks?picture=${crypto.randomUUID()}`, "recordings", "recordings?q=words", `recordings?id=${crypto.randomUUID()}`, "shelves", "shelves?tags=1"]) assert.equal((await call(p, { as: null })).status, 401, p);
   for (const m of ["PUT", "PATCH", "DELETE"]) assert.equal((await call(doc("Secret.md"), { method: m, body: {}, as: null })).status, 401);
   assert.equal((await call("img", { method: "POST", body: {}, as: null })).status, 401);
   assert.equal((await call("auth?action=register-options", { method: "POST", as: null })).status, 401);
@@ -240,6 +240,62 @@ test("a database where only Pumice has been", async () => {
   assert.equal((await call("shelves")).status, 200);
 });
 
+test("locked notes leave the server sealed, and their keys come to it sealed", async () => {
+  const V = N(7), k = "A".repeat(80), put = (shelf, key, v) => sql("INSERT INTO murmeow.papers VALUES ($1, $2, 1, $3)", shelf, key, pack(v));
+  assert.deepEqual((await call("locks")).notes, []);
+  await put("Note locks", V, { id: V, wrapped: "d3Jh" });
+  await put("Notes", N(1), { id: N(1), sealed: "c2Vh", vault: V, modified: 0, pinned: true });
+  await put("Notes", N(2), { id: N(2), text: { title: "open", body: "words" } });
+  const a = await call("locks");
+  assert.deepEqual(a.notes, [{ id: N(1), of: N(1), vault: V, sealed: "c2Vh", pinned: true, at: "2001-01-01T00:00:00.000Z" }]);
+  assert.deepEqual(a.vaults, [{ id: V, wrapped: "d3Jh", replaces: [], link: null }]);
+  const post = (body, more) => call("locks", { method: "POST", body, ...more });
+  assert.equal((await post({ id: V, key: k, master: k })).status, 200);
+  assert.deepEqual((await call("locks")).vaults[0].link, { key: k, master: k });
+  assert.equal((await post({ id: N(8), key: k, master: k })).status, 404);
+  assert.equal((await post({ id: V, key: "plain", master: k })).status, 400);
+  assert.equal((await post({ id: V, key: k, master: k }, { as: null })).status, 401);
+  assert.equal((await post({ id: V, key: k, master: k }, { headers: { "X-Murmeow": "" } })).status, 403);
+  assert.equal((await call(`locks?picture=${crypto.randomUUID()}`)).status, 404);
+  assert.equal((await call("locks?picture=x")).status, 400);
+});
+
+test("a key that a Passkey holds is never replaced", async () => {
+  const give = (id, first, more) => call("auth?action=vault-key", { method: "POST", body: { id, first, wrappedKey: "w-" + id }, ...more }), held = async () => Object.fromEntries((await sql("SELECT id, wrapped_key FROM passkeys")).map((r) => [r.id, r.wrapped_key]));
+  await sql("INSERT INTO passkeys (id, public_key_spki) VALUES ('a', 'x'), ('b', 'x')");
+  assert.equal((await give("a", true, { as: null })).status, 401);
+  assert.equal((await give("a", true)).status, 200);
+  assert.equal((await give("a", false)).status, 409);
+  assert.equal((await give("b", true)).status, 409, "a second first key would split the notes");
+  assert.deepEqual(await held(), { a: "w-a", b: null });
+  assert.equal((await give("b", false)).status, 200);
+  assert.equal((await give("none", false)).status, 409);
+});
+
 test("the server never changes the tables", () => {
   for (const f of fs.readdirSync(new URL("../api/", import.meta.url))) assert.doesNotMatch(fs.readFileSync(new URL(`../api/${f}`, import.meta.url), "utf8"), /\b(CREATE|ALTER|DROP|TRUNCATE)\s+(TABLE|SCHEMA|INDEX|EXTENSION|SEQUENCE)\b/i, f);
+});
+
+test("the words of recordings are read, searched and never written", async () => {
+  const one = crypto.randomUUID().toUpperCase(), two = crypto.randomUUID().toUpperCase();
+  const put = (id, more) => sql("INSERT INTO murmeow.papers (shelf, key, version, paper) VALUES ('Recording texts', $1, nextval('murmeow.version'), $2)", id, pack({ id, title: "Смета", created: 700000000, duration: 229, source: "recorded", isFavorite: false, short: "Коротко", summary: ["Раз"], tasks: [{ text: "Купить", done: true }], promises: [{ mine: true, person: "Аня", text: "Позвонить", due: 700086400, done: false }], moments: [{ time: 2, text: "Момент" }], tags: ["дом"], said: [{ start: 0, who: "Аня", text: "Привет, это 100% правда" }], ...more }));
+  assert.deepEqual((await call("recordings")).recordings, []);
+  await put(one);
+  await put(two, { title: "Ответ", created: 700000100, answers: one, squares: ["0123"] });
+  const list = await call("recordings");
+  assert.deepEqual(list.recordings.map((r) => [r.title, r.duration, r.answers, r.squares]), [["Ответ", 229, one, ["0123"]], ["Смета", 229, null, null]]);
+  assert.equal(list.recordings[1].at, new Date((700000000 + 978307200) * 1000).toISOString());
+  assert.ok(!list.text.includes("Привет"));
+  assert.equal((await call(`recordings?since=${encodeURIComponent(list.version)}`)).recordings, undefined);
+  const r = await call(`recordings?id=${one.toLowerCase()}`);
+  assert.deepEqual([r.said[0].text, r.tasks[0].done, r.promises[0].due], ["Привет, это 100% правда", true, new Date((700086400 + 978307200) * 1000).toISOString()]);
+  assert.deepEqual((await call(`recordings?q=${encodeURIComponent("привет смета")}`)).ids, [one]);
+  assert.deepEqual((await call(`recordings?q=${encodeURIComponent("100%")}`)).ids.length, 2);
+  assert.deepEqual((await call("recordings?q=recorded")).ids, []);
+  assert.equal((await call("recordings?id=x")).status, 400);
+  assert.equal((await call(`recordings?id=${crypto.randomUUID()}`)).status, 404);
+  for (const method of ["POST", "PUT", "DELETE"]) assert.equal((await call(`recordings?id=${one}`, { method, body: {} })).status, 405);
+  // Switched off in the app: the browser hears of it.
+  await sql("DELETE FROM murmeow.papers WHERE key = $1", two);
+  assert.equal((await call(`recordings?since=${encodeURIComponent(list.version)}`)).recordings.length, 1);
 });

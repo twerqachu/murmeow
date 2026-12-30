@@ -22,8 +22,15 @@ extension NoteEditor {
         view.scrollRangeToVisible(view.selectedRange())
     }
 
-    func replace(_ r: NSRange, _ s: String, in v: NSTextView) { v.insertText(s, replacementRange: r) }
-    /// `insertText` has told the delegate, but before the cursor was put where it belongs.
+    /// A step of its own for undo, apart from what was typed before and after.
+    func replace(_ r: NSRange, _ s: String, in v: NSTextView) {
+        v.breakUndoCoalescing()
+        guard v.shouldChangeText(in: r, replacementString: s) else { return }
+        v.textStorage?.replaceCharacters(in: r, with: s)
+        v.didChangeText()
+        v.breakUndoCoalescing()
+    }
+    /// The delegate has been told, but before the cursor was put where it belongs.
     func changed(_ v: NSTextView) { (v.delegate as? MarkdownEditor.Coordinator)?.changed(v) }
 }
 
@@ -36,7 +43,8 @@ final class MarkdownTextView: NSTextView {
         let old = frame.width
         super.setFrameSize(size)
         guard size.width != old else { return }
-        if painter?.page.tables.isEmpty == false { painter?.paintAll(self) }
+        // Tables and pictures are as wide as the page lets them.
+        if let painter, !painter.page.tables.isEmpty || !painter.pictures.isEmpty { painter.paintAll(self) }
         measure()
     }
 
@@ -120,7 +128,7 @@ final class MarkdownTextView: NSTextView {
     override func mouseDown(with e: NSEvent) {
         if e.clickCount == 1, let i = character(at: e) {
             let keys = e.modifierFlags.intersection([.command, .shift, .option, .control])
-            let isShown = painter?.page.active.map { NSLocationInRange(i, $0) } == true
+            let isShown = painter?.page.caret.map { c in MarkdownSyntax.spans(in: string, range: (string as NSString).lineRange(for: NSRange(location: i, length: 0)), blocks: painter?.page.blocks ?? []).contains { $0.whole.map { NSLocationInRange(i, $0) && c > $0.location && c < NSMaxRange($0) } == true } } == true
             if keys == .command || keys.isEmpty && painter != nil && !isShown, let l = MarkdownSyntax.link(in: string, at: i) { editor?.opens?(l); return }
             if keys.isEmpty, let editor, let done = editor.now?.ticked(at: i) { editor.apply(done); return }
         }
@@ -143,57 +151,6 @@ final class MarkdownTextView: NSTextView {
         textStorage.enumerateAttribute(key, in: range ?? NSRange(location: 0, length: textStorage.length)) { v, r, _ in if let v { body(r, v) } }
     }
 
-    /// Where the letters stand, from the top of the view.
-    private func baseline(_ i: Int) -> CGFloat {
-        guard let layoutManager else { return 0 }
-        let g = layoutManager.glyphIndexForCharacter(at: i)
-        return layoutManager.lineFragmentRect(forGlyphAt: g, effectiveRange: nil).minY + layoutManager.location(forGlyphAt: g).y + textContainerOrigin.y
-    }
-
-    override func drawBackground(in rect: NSRect) {
-        super.drawBackground(in: rect)
-        guard let painter, let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else { return }
-        let o = textContainerOrigin, left = o.x + MarkdownStyle.gutter, width = textContainer.size.width - MarkdownStyle.gutter
-        let glyphs = layoutManager.glyphRange(forBoundingRect: rect.offsetBy(dx: -o.x, dy: -o.y), in: textContainer)
-        let seen = layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
-        func lines(_ r: NSRange) -> CGRect {
-            var out = CGRect.null
-            layoutManager.enumerateLineFragments(forGlyphRange: layoutManager.glyphRange(forCharacterRange: r, actualCharacterRange: nil)) { f, _, _, _, _ in out = out.union(f) }
-            return out.offsetBy(dx: o.x, dy: o.y)
-        }
-
-        for b in painter.page.blocks where b.style == .codeBlock && NSIntersectionRange(b.range, seen).length > 0 {
-            let r = lines(b.range)
-            NSColor.labelColor.withAlphaComponent(0.06).setFill()
-            NSBezierPath(roundedRect: CGRect(x: left, y: r.minY - 5, width: width, height: r.height + 5), xRadius: 10, yRadius: 10).fill()
-        }
-        each(.noteRow, in: seen) { r, _ in
-            let r = lines(r)
-            NSColor.separatorColor.setFill()
-            CGRect(x: left, y: r.maxY - 1, width: width, height: 1).fill()
-        }
-        each(.noteBox, in: seen) { r, done in
-            let p = place(of: r), y = baseline(r.location), isDone = done as? Bool == true
-            let look = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular).applying(.init(paletteColors: isDone ? [.textBackgroundColor, .secondaryLabelColor] : [.secondaryLabelColor]))
-            guard let i = NSImage(systemSymbolName: isDone ? "checkmark.square.fill" : "square", accessibilityDescription: nil)?.withSymbolConfiguration(look) else { return }
-            i.draw(in: CGRect(x: p.minX, y: y - 5.5 - i.size.height / 2, width: i.size.width, height: i.size.height), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-        }
-        each(.notePicture, in: seen) { r, name in
-            guard let id = (name as? String).flatMap(UUID.init(uuidString:)) else { return }
-            let l = lines(r), size = painter.shownSize(id)
-            let place = CGRect(x: left, y: l.maxY - size.height - 7, width: size.width, height: size.height), shape = NSBezierPath(roundedRect: place, xRadius: 10, yRadius: 10)
-            guard let i = painter.pictures[id] else {
-                NSColor.labelColor.withAlphaComponent(0.06).setFill()
-                shape.fill()
-                return
-            }
-            NSGraphicsContext.saveGraphicsState()
-            shape.addClip()
-            i.draw(in: place, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
-            NSGraphicsContext.restoreGraphicsState()
-        }
-    }
-
     /// Right under the pointer; nil over empty space.
     private func character(at e: NSEvent) -> Int? {
         guard let layoutManager, let textContainer, !string.isEmpty else { return nil }
@@ -213,7 +170,8 @@ final class MarkdownTextView: NSTextView {
     override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { super.readablePasteboardTypes + [.png, .tiff, .fileURL] }
 
     override func paste(_ sender: Any?) {
-        if let d = picture(.general) { takesPicture?(d) } else { pasteAsPlainText(sender) }
+        if let d = picture(.general) { takesPicture?(d); return }
+        if painter != nil, let s = NSPasteboard.general.string(forType: .string), let e = editor?.now?.pasted(s) { editor?.apply(e) } else { pasteAsPlainText(sender) }
     }
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
@@ -225,11 +183,15 @@ final class MarkdownTextView: NSTextView {
 
 extension MarkdownEditor: NSViewRepresentable {
     func makeNSView(context: Context) -> NSTextView {
-        let v = MarkdownTextView(usingTextLayoutManager: false)
+        let v = MarkdownTextView(usingTextLayoutManager: false), layout = MarkdownLayout()
+        v.textContainer?.replaceLayoutManager(layout)
+        layout.painter = context.coordinator.painter
+        let base = MarkdownStyle.base(secret: secret)
         v.editor = editor
         editor.source = source
         v.painter = context.coordinator.painter
         v.painter?.source = { [weak editor] in editor?.source?($0) ?? .init(id: $0, url: URL(filePath: "/dev/null"), key: nil) }
+        v.painter?.resized = { [weak v] in v?.measure() }
         v.textStorage?.delegate = context.coordinator.painter
         v.takesPicture = { [weak editor] in editor?.takesPicture?($0) }
         v.string = text
@@ -238,9 +200,9 @@ extension MarkdownEditor: NSViewRepresentable {
         v.allowsUndo = true
         v.usesFindBar = true
         v.drawsBackground = false
-        v.textStorage?.setAttributes(MarkdownStyle.base, range: NSRange(location: 0, length: (v.string as NSString).length))
-        v.typingAttributes = MarkdownStyle.base
-        v.defaultParagraphStyle = MarkdownStyle.base[.paragraphStyle] as? NSParagraphStyle
+        v.textStorage?.setAttributes(base, range: NSRange(location: 0, length: (v.string as NSString).length))
+        v.typingAttributes = base
+        v.defaultParagraphStyle = base[.paragraphStyle] as? NSParagraphStyle
         v.insertionPointColor = MarkdownStyle.cursor
         v.textContainer?.lineFragmentPadding = 0
         v.isVerticallyResizable = false
@@ -291,10 +253,17 @@ extension MarkdownEditor.Coordinator: NSTextViewDelegate {
 
     func textView(_ v: NSTextView, doCommandBy s: Selector) -> Bool {
         if !v.hasMarkedText(), parent.editor.takes(s) { return true }
+        if s == #selector(NSResponder.insertLineBreak(_:)) { parent.editor.run { $0.inserted("\n") }; return true }
+        if s == #selector(NSResponder.deleteBackward(_:)), let e = erased(v) { parent.editor.apply(e); return true }
         let back = s == #selector(NSResponder.insertBacktab(_:))
         guard !v.hasMarkedText(), back || s == #selector(NSResponder.insertTab(_:)), let e = parent.editor.now?.indented(outward: back) else { return false }
         parent.editor.apply(e)
         return true
+    }
+
+    func textView(_ v: NSTextView, willChangeSelectionFromCharacterRange old: NSRange, toCharacterRange new: NSRange) -> NSRange {
+        guard painter != nil, !parent.editor.isApplying, !v.hasMarkedText(), let i = settled(v, new, from: old) else { return new }
+        return NSRange(location: i, length: 0)
     }
 
     func textViewDidChangeSelection(_ n: Notification) {

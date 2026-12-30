@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { begin, db, end, fromHere, handle, json, place, refuse, same, send, sha, signedIn } from "./_base.js";
+import { begin, db, end, fromHere, handle, json, place, refuse, same, send, sha, signedIn, tx } from "./_base.js";
 
 const b64 = (b) => Buffer.from(b).toString("base64url"), bytes = (s) => Buffer.from(String(s ?? ""), "base64url");
 const key = () => { const k = process.env.MURMEOW_KEY ?? ""; return k.length >= 24 ? k : null; };
@@ -20,6 +20,9 @@ async function client(req, data, type, kind) {
   if (!rowCount) refuse(400, "Too late, try again");
 }
 
+/** Nobody has made a key to the encrypted notes yet. */
+const noKey = async (c = db()) => !(await c.query("SELECT 1 FROM public.passkeys WHERE wrapped_key IS NOT NULL")).rowCount;
+
 const posts = {
   async "login-options"(req, res) {
     const { rows } = await db().query("SELECT id FROM public.passkeys");
@@ -37,13 +40,24 @@ const posts = {
     if (!crypto.verify("sha256", signed, pub, bytes(signature))) refuse(401, "Wrong signature");
     await db().query("UPDATE public.passkeys SET sign_count = greatest(sign_count, $2::int) WHERE id = $1", [k.id, d.readUInt32BE(33) | 0]);
     await begin(req, res);
-    send(res, { wrappedKey: k.wrapped_key });
+    send(res, { wrappedKey: k.wrapped_key, first: await noKey() });
   },
   /** For an address the Passkeys were not made for, and for one's own computer. */
   async key(req, res) {
     const { key: said } = await json(req);
     if (!key() || !same(said, key())) refuse(401, "Wrong key");
     await begin(req, res);
+    send(res, {});
+  },
+  /** The key to the encrypted notes, sealed by a Passkey that had none. One that is there is never replaced: the notes would be lost with it. */
+  async "vault-key"(req, res) {
+    if (!(await signedIn(req))) refuse(401, "Sign in first");
+    const { id, wrappedKey, first } = await json(req);
+    if (typeof id !== "string" || typeof wrappedKey !== "string" || !wrappedKey || wrappedKey.length > 2048) refuse(400, "Bad key");
+    await tx(async (c) => {
+      await c.query("LOCK TABLE public.passkeys IN SHARE ROW EXCLUSIVE MODE");
+      if ((first && !(await noKey(c))) || !(await c.query("UPDATE public.passkeys SET wrapped_key = $2 WHERE id = $1 AND wrapped_key IS NULL", [id, wrappedKey])).rowCount) refuse(409, "There is a key already");
+    });
     send(res, {});
   },
   async logout(req, res) { await end(req, res); send(res, {}); },

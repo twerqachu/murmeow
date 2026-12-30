@@ -45,6 +45,9 @@ struct OpenItemsSection: View {
             .sorted { ($0.promise.due ?? .distantFuture, $1.recording.createdAt) < ($1.promise.due ?? .distantFuture, $0.recording.createdAt) }
     }
 
+    /// How much is still to do in these recordings.
+    static func count(_ recordings: [Recording]) -> Int { let s = Self(recordings: recordings); return s.promises.count + s.open.count }
+
     var body: some View {
         let promises = promises
         if !promises.isEmpty {

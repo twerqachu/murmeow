@@ -4,7 +4,6 @@ import SwiftUI
 struct AskInvitation: View {
     /// What is typed into the search already.
     var query: String
-    var notebook: UUID?
     @State private var open = false
 
     var body: some View {
@@ -12,14 +11,14 @@ struct AskInvitation: View {
         Button { open = true } label: {
             HStack(spacing: 14) {
                 PixelCat().frame(width: 34)
-                Text(notebook != nil ? loc("Спросить этот блокнот") : words.isEmpty ? loc("Спросить обо всех записях") : loc("Спросить: «\(words)»")).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
+                Text(words.isEmpty ? loc("Спросить обо всех записях") : loc("Спросить: «\(words)»")).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
             }
             .glassCard(padding: 14)
         }
         .buttonStyle(.plain)
-        .sheet(isPresented: $open) { AskView(question: words, notebook: notebook) }
+        .sheet(isPresented: $open) { AskView(question: words) }
     }
 }
 

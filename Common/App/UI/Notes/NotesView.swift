@@ -5,7 +5,7 @@ struct NoteRef: Hashable, Identifiable { var id: UUID; var editing = false }
 
 /// What the feed opens. Not by `NavigationLink(value:)`: on the Mac it does nothing there, see `RecordingPage`.
 enum FeedPage: Hashable, Identifiable {
-    case recording(UUID), note(NoteRef), notebook(NotebookRef), locked
+    case recording(UUID), note(NoteRef), notebook(NotebookRef), web(String)
     var id: Self { self }
 }
 
@@ -60,7 +60,7 @@ private struct DeskPages: ViewModifier {
                 // Its own page each time: the plus can start a note while another one is open.
                 case .note(let ref): NoteView(ref: ref).id(ref)
                 case .notebook(let ref): NotebookView(ref: ref)
-                case .locked: LockedNotes()
+                case .web(let id): WebNoteView(id: id)
                 }
             }
             .opensVault(desk.door)
@@ -102,30 +102,27 @@ struct NewNoteMenu: View {
     }
 }
 
-/// Beside the notes: the notebooks they lie in, and what is locked.
+/// Beside the notes: the notebooks they lie in.
 struct NoteTiles: View {
     var desk: NoteDesk
 
     var body: some View {
-        let store = NotesStore.shared
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 10)], spacing: 10) {
-            ForEach(NotebookStore.shared.notebooks.filter { $0.notes?.isEmpty == false }) { n in
-                Button { desk.opened = .notebook(NotebookRef(id: n.id)) } label: { tile("book.closed", Text(verbatim: n.name)) }.buttonStyle(.plain)
+        let books = NotebookStore.shared.notebooks.filter { $0.notes?.isEmpty == false }
+        if !books.isEmpty {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 10)], spacing: 10) {
+                ForEach(books) { n in
+                    Button { desk.opened = .notebook(NotebookRef(id: n.id)) } label: {
+                        VStack(alignment: .leading, spacing: 14) {
+                            Image(systemName: "book.closed").font(.title3.weight(.light)).frame(height: 22)
+                            Text(verbatim: n.name).font(.subheadline.weight(.medium)).lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .glassCard(padding: 14)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            Button { desk.opened = .locked } label: { tile(store.isOpen ? "lock.open" : "lock", Text("Закрытые"), alert: !store.waiting.isEmpty) }.buttonStyle(.plain)
         }
-    }
-
-    private func tile(_ symbol: String, _ name: Text, alert: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Image(systemName: symbol).font(.title3.weight(.light)).contentTransition(.symbolEffect(.replace)).frame(height: 22)
-                Spacer()
-                if alert { Image(systemName: "exclamationmark.circle").foregroundStyle(.secondary) }
-            }
-            name.font(.subheadline.weight(.medium)).lineLimit(1)
-        }
-        .glassCard(padding: 14)
     }
 }
 
@@ -152,57 +149,113 @@ struct NoNotes: View {
     }
 }
 
-/// Behind the lock: cards, passwords, documents.
-private struct LockedNotes: View {
-    @State private var door = VaultDoor()
-    @State private var opened: NoteRef?
+/// Behind the lock: cards, passwords, documents, and what was encrypted in the web version. A section of the feed.
+struct LockedNotes: View {
+    var desk: NoteDesk
 
     var body: some View {
-        let store = NotesStore.shared
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                Text("Закрытые").pageTitle()
-                if store.vault == nil {
-                    Text("Карты, пароли и документы. Они зашифрованы, и открыть их можно только по Face ID, Touch ID или паролю устройства.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    Button("Включить") { door.open() }.buttonStyle(.ink).disabled(door.isBusy)
-                } else if !store.isOpen {
-                    VStack(spacing: 18) {
-                        PixelCat(whole: true, asleep: true).frame(width: 88)
-                        Button("Открыть") { door.open() }.buttonStyle(.ink).disabled(door.isBusy)
-                        if !store.waiting.isEmpty { Text("Закрытые заметки меняли на двух устройствах. Откройте их, чтобы зашифровать вторую версию.").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center) }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 60)
-                } else {
-                    if store.vault?.codeSaved == false {
-                        NavigationLink { VaultSettings() } label: { Label("Сохраните код восстановления", systemImage: "key").font(.subheadline.weight(.medium)) }.buttonStyle(.plain)
-                    }
-                    if !store.foreign.isEmpty {
-                        Button("Заметок с другого устройства: \(store.foreign.count). Ввести код →") { door.askForOther() }.font(.subheadline.weight(.medium)).buttonStyle(.plain)
-                    }
-                    if store.locked.isEmpty { Text("Пусто").foregroundStyle(.secondary) } else { NoteRows(notes: store.locked) { opened = NoteRef(id: $0) } }
+        let store = NotesStore.shared, door = desk.door
+        VStack(alignment: .leading, spacing: 20) {
+            if store.vault == nil {
+                Text("Карты, пароли и документы. Они зашифрованы, и открыть их можно только по Face ID, Touch ID или паролю устройства.").font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Button("Включить") { door.open() }.buttonStyle(.ink).disabled(door.isBusy)
+            } else if !store.isOpen {
+                VStack(spacing: 18) {
+                    PixelCat(whole: true, asleep: true).frame(width: 88)
+                    Button("Открыть") { door.open() }.buttonStyle(.ink).disabled(door.isBusy)
+                    if !store.waiting.isEmpty { Text("Закрытые заметки меняли на двух устройствах. Откройте их, чтобы зашифровать вторую версию.").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center) }
                 }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 50)
+            } else {
+                HStack {
+                    Menu("Новая заметка", systemImage: "plus") {
+                        ForEach(NoteTemplate.allCases, id: \.self) { t in Button(t.title, systemImage: t.symbol) { desk.writeLocked(t) } }
+                    }
+                    .menuStyle(.button)
+                    .fixedSize()
+                    Spacer()
+                    Button("Закрыть на замок", systemImage: "lock") { withAnimation(Theme.motion) { store.lock() } }.labelStyle(.iconOnly).help("Закрыть на замок")
+                }
+                .buttonStyle(.bordered)
+                if store.vault?.codeSaved == false {
+                    NavigationLink { VaultSettings() } label: { Label("Сохраните код восстановления", systemImage: "key").font(.subheadline.weight(.medium)) }.buttonStyle(.plain)
+                }
+                if !store.foreign.isEmpty {
+                    Button("Заметок с другого устройства: \(store.foreign.count). Ввести код →") { door.askForOther() }.font(.subheadline.weight(.medium)).buttonStyle(.plain)
+                }
+                if !store.locked.isEmpty { NoteRows(notes: store.locked) { desk.opened = .note(NoteRef(id: $0)) } }
+                if !store.fromWeb.isEmpty {
+                    SectionTitle(title: loc("Из веб-версии"), symbol: "")
+                    WebRows(notes: store.fromWeb) { desk.opened = .web($0) }
+                }
+                if store.locked.isEmpty, store.fromWeb.isEmpty { Text("Пусто").foregroundStyle(.secondary) }
+                if store.webTrouble != nil { Text("Заметки из веб-версии сейчас не загрузить").font(.subheadline).foregroundStyle(.secondary) }
             }
-            .padding(.horizontal, 28)
-            .padding(.top, 12)
-            .padding(.bottom, 60)
-            .pageColumn()
-            .frame(maxWidth: 760, alignment: .leading)
-            .frame(maxWidth: .infinity)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .task(id: store.isOpen) {
+            guard store.isOpen, let a = FolderSync.neon.base else { return }
+            await store.openFromWeb { try await NeonPlace.sealed(a) }
+        }
+    }
+}
+
+private struct WebRows: View {
+    var notes: [WebNote]
+    var open: (String) -> Void
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var width
+    private var margin: CGFloat { width == .compact ? 28 : 0 }
+    #else
+    private let margin: CGFloat = 0
+    #endif
+
+    var body: some View {
+        let row = RowShape(margin: margin)
+        VStack(spacing: 0) {
+            ForEach(notes) { n in
+                Button { open(n.id) } label: {
+                    FeedRow(title: n.title, row: row) {
+                        KindIcon(symbol: "lock", name: loc("Закрытая"))
+                        RecordingMeta(date: n.modified)
+                    } more: {
+                    } backdrop: {
+                    }
+                }
+                .buttonStyle(TapRowStyle(row: row))
+                row.line
+            }
+        }
+        .padding(.horizontal, -margin)
+    }
+}
+
+/// For reading: it is changed where it was encrypted.
+private struct WebNoteView: View {
+    var id: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let store = NotesStore.shared, note = store.fromWeb.first { $0.id == id }
+        ScrollView {
+            if let note {
+                VStack(alignment: .leading, spacing: 20) {
+                    Label("Правится в веб-версии", systemImage: "lock").eyebrow()
+                    Text(verbatim: note.title).pageTitle()
+                    NotePage(web: note)
+                }
+                .padding(.horizontal, 28)
+                .padding(.top, 12)
+                .padding(.bottom, 60)
+                .pageColumn()
+                .frame(maxWidth: 760, alignment: .leading)
+                .frame(maxWidth: .infinity)
+            }
         }
         .background { AuroraBackground() }
-        .pageBar(loc("Закрытые")) {
-            if store.isOpen { Button("Закрыть на замок", systemImage: "lock") { withAnimation(Theme.motion) { store.lock() } } }
-            Menu("Новая заметка", systemImage: "plus") {
-                ForEach(NoteTemplate.allCases, id: \.self) { t in
-                    Button(t.title, systemImage: t.symbol) {
-                        door.open { do { opened = NoteRef(id: try store.createLocked(t.text), editing: true) } catch { door.error = error.localizedDescription } }
-                    }
-                }
-            }
-        }
-        .navigationDestination(item: $opened) { NoteView(ref: $0) }
-        .opensVault(door)
+        .pageBar(note?.title ?? "") {}
+        .onChange(of: note == nil) { _, gone in if gone { dismiss() } }
     }
 }
 
@@ -235,6 +288,8 @@ struct NoteLine: View {
     /// The row whose buttons are out.
     @Binding var swiped: UUID?
     @Binding var deleting: Note?
+    /// The notebook it is shown in, to be taken out of.
+    var notebook: UUID?
     var open: (UUID) -> Void
 
     var body: some View {
@@ -245,6 +300,9 @@ struct NoteLine: View {
             Button { open(note.id) } label: { NoteRow(note: note, row: row) }.buttonStyle(TapRowStyle(row: row))
         }
         .contextMenu {
+            if let notebook {
+                Button("Убрать из блокнота", systemImage: "minus.circle") { withAnimation(Theme.motion) { NotebookStore.shared.take(note: note.id, from: notebook) } }
+            }
             Button(note.pinned ? "Открепить" : "Закрепить", systemImage: symbol) { store.pin(note.id) }
             Button("Удалить", systemImage: "trash", role: .destructive) { deleting = note }
         }
@@ -267,7 +325,7 @@ struct NoteRow: View {
 
     var body: some View {
         FeedRow(title: title, row: row) {
-            KindIcon(symbol: "note.text", name: loc("Заметка"))
+            KindIcon(symbol: note.isLocked ? "lock" : "note.text", name: note.isLocked ? loc("Закрытая") : loc("Заметка"))
             RecordingMeta(date: note.modified)
             if note.pinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.secondary).accessibilityLabel("Закреплена") }
         } more: {

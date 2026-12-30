@@ -2,7 +2,7 @@ import SwiftUI
 
 /// What the first tab shows.
 enum FeedSection: String, CaseIterable, Identifiable {
-    case all, recordings, notes
+    case all, recordings, notes, locked
     var id: Self { self }
 
     var title: String {
@@ -10,6 +10,7 @@ enum FeedSection: String, CaseIterable, Identifiable {
         case .all: loc("Всё")
         case .recordings: loc("Записи")
         case .notes: loc("Заметки")
+        case .locked: loc("Закрытые")
         }
     }
 }
@@ -39,6 +40,8 @@ enum FeedItem: Identifiable {
         case .all: (recordings.map(Self.recording) + notes.map(Self.note)).sorted { $0.date > $1.date }
         case .recordings: recordings.map(Self.recording)
         case .notes: notes.map(Self.note)
+        // Behind the lock, see `LockedNotes`.
+        case .locked: []
         }
     }
 }

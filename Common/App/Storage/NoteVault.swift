@@ -71,6 +71,30 @@ enum NoteVault {
         try AES.GCM.open(.init(combined: d), using: SymmetricKey(data: key), authenticating: label(picture: id))
     }
 
+    // MARK: The web
+
+    /// Ties a vault to the Passkey of the web version, made there once with the recovery code: the vault's key under that of
+    /// the Passkey, and the other way round. See `Web/public/js/locks.js`.
+    struct Link: Codable { var id: UUID; var key: Data; var master: Data }
+
+    /// What the web version encrypts its notes with.
+    static func master(_ l: Link, key: SymmetricKey) throws -> SymmetricKey {
+        SymmetricKey(data: try AES.GCM.open(.init(combined: l.master), using: key, authenticating: Data("murmeow.master.1|\(l.id.uuidString)".utf8)))
+    }
+
+    /// "pumice:enc:v1:<nonce>:<text>", or with a key of its own where the note was shared: "pumice:enc:link:v1:<nonce>.<key>:<nonce>:<text>".
+    static func open(web s: String, master: SymmetricKey) throws -> String {
+        func open(_ nonce: Substring, _ sealed: Substring, _ key: SymmetricKey) throws -> Data {
+            guard let n = Data(base64URL: nonce), let d = Data(base64URL: sealed) else { throw Failure.wrongCode }
+            return try AES.GCM.open(.init(combined: n + d), using: key)
+        }
+        let p = s.split(separator: ":", omittingEmptySubsequences: false)
+        if p.count == 5, s.hasPrefix("pumice:enc:v1:") { return String(decoding: try open(p[3], p[4], master), as: UTF8.self) }
+        let w = p.count > 4 ? p[4].split(separator: ".") : []
+        guard p.count == 7, w.count == 2, s.hasPrefix("pumice:enc:link:v1:") else { throw Failure.wrongCode }
+        return String(decoding: try open(p[5], p[6], SymmetricKey(data: open(w[0], w[1], master))), as: UTF8.self)
+    }
+
     // MARK: The recovery code
 
     /// Without I, L, O and U, which are easily taken for something else.
@@ -104,6 +128,21 @@ enum NoteVault {
         let w = try wrapper(code, h.id)
         do { return SymmetricKey(data: try AES.GCM.open(.init(combined: h.wrapped), using: w)) } catch { throw Failure.wrongCode }
     }
+}
+
+private extension Data {
+    init?(base64URL s: Substring) {
+        let t = s.replacing("-", with: "+").replacing("_", with: "/")
+        self.init(base64Encoded: t + String(repeating: "=", count: (4 - t.count % 4) % 4))
+    }
+}
+
+/// A note encrypted in the web version. Here it is for reading: it stays a document of the shared database.
+struct WebNote: Identifiable, Equatable {
+    var id: String
+    var modified: Date
+    var body: String
+    var title: String { NoteMarks.name(id) }
 }
 
 /// Where the key lies.

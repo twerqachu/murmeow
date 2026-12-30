@@ -27,7 +27,7 @@ struct RecordingCommands: Commands {
 /// The marks of Markdown, for the note that is being written in the front window.
 struct NoteCommands: Commands {
     @FocusedValue(\.noteEditor) private var editor
-    @AppStorage(NoteFocus.key) private var focus = NoteFocus.paragraph
+    @AppStorage(NoteFocus.key) private var focus = NoteFocus.off
 
     var body: some Commands {
         CommandMenu("Формат") {
