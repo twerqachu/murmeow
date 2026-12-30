@@ -1,0 +1,16 @@
+name: Libraries
+description: llama.cpp and TinyASR, which are not kept in the repository
+runs:
+  using: composite
+  steps:
+    - id: cache
+      uses: actions/cache@v6
+      with:
+        path: Common/Vendor
+        key: vendor-${{ hashFiles('Common/llama.sh', 'Common/tinyasr.sh') }}
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        rustup target add aarch64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim
+        ./Common/llama.sh
+        ./Common/tinyasr.sh

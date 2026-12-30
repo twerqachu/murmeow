@@ -1,0 +1,39 @@
+# git tag v0.2.0 && git push origin v0.2.0: all tests, then a draft release with the Mac app. See Common/Docs/RELEASE.md.
+name: Release
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+    with: { everything: true }
+
+  mac:
+    needs: test
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/libraries
+      - name: Build
+        run: |
+          xcodebuild build -quiet -project Murmur.xcodeproj -scheme "Murmur Mac" -configuration Release -destination platform=macOS,arch=arm64 ARCHS=arm64 -derivedDataPath build/mac \
+            MARKETING_VERSION="${GITHUB_REF_NAME#v}" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+      - name: Pack
+        run: |
+          mkdir -p build/out
+          ditto build/mac/Build/Products/Release/Murmur.app build/out/Murmeow.app
+          codesign --verify --deep --strict build/out/Murmeow.app
+          test "$(defaults read "$PWD/build/out/Murmeow.app/Contents/Info" CFBundleShortVersionString)" = "${GITHUB_REF_NAME#v}"
+          cd build/out
+          ditto -c -k --keepParent Murmeow.app "Murmeow-${GITHUB_REF_NAME#v}-mac.zip"
+          shasum -a 256 *.zip > SHA256.txt
+      - name: Draft of the release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "$GITHUB_REF_NAME" build/out/*.zip build/out/SHA256.txt --draft --verify-tag --generate-notes --title "Murmeow ${GITHUB_REF_NAME#v}"
