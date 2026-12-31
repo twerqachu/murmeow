@@ -12,8 +12,8 @@ final class AudioRecorder: NSObject {
     }
     @ObservationIgnored var onState: ((State, TimeInterval) -> Void)?
     private(set) var elapsed: TimeInterval = 0
-    /// Last ~120 meter readings (0…1), newest last — drives the live waveform.
-    private(set) var levels: [Float] = Array(repeating: 0, count: 120)
+    /// Last meter readings (0…1), newest last — drives the live waveform. Enough for one per column on the widest screen.
+    private(set) var levels: [Float] = Array(repeating: 0, count: 400)
     /// Smoothed current level for glow/aurora effects.
     private(set) var level: Float = 0
     private(set) var markers: [TimeInterval] = []

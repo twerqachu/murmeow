@@ -117,14 +117,14 @@ struct LiveWaveform: View {
     private static func field(_ levels: [Float], _ time: Double, _ size: CGSize) -> WaveField {
         var f = WaveField(size, pitch: 7)
         guard !levels.isEmpty else { return f }
-        // Neighbouring levels share a column; always the same ones, so that nothing flickers.
-        let share = max(1, (levels.count + f.columns - 1) / f.columns), filled = levels.count / share
+        // About four seconds across, more on a wide screen. The recorder keeps enough for every column, so the voice reaches the left edge.
+        let share = max(1, Int((120 / Double(f.columns)).rounded()))
         for i in 0..<f.columns {
             let back = f.columns - 1 - i, age = Double(back) / Double(f.columns)
             let end = levels.count - back * share
-            let loud = back < filled && end > 0 ? Double(levels[max(0, end - share)..<end].max() ?? 0) : 0
-            let calm = max(0, 1 - loud * 6), ripple = 0.10 * calm * (0.5 + 0.5 * sin(Double(i) * 0.38 + time * 3.2)) * (1 - age)
-            let strength = (1 - 0.72 * age) * (1 - 0.35 * calm)
+            let loud = end > 0 ? Double(levels[max(0, end - share)..<end].max() ?? 0) : 0
+            let calm = max(0, 1 - loud * 6), ripple = 0.10 * calm * (0.5 + 0.5 * sin(Double(i) * 0.38 + time * 3.2))
+            let strength = (1 - 0.55 * age) * (1 - 0.35 * calm)
             f.column(i, height: min(1, loud + ripple), strength: strength, tip: strength * 0.42)
             // What was loud leaves dust above and below.
             guard loud > 0.35 else { continue }
