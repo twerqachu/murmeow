@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 /// A name, tag or emotion the user wants to put right.
@@ -35,7 +36,7 @@ struct CorrectionSheet: View {
     private var trimmed: String { name.trimmingCharacters(in: CharacterSet(charactersIn: "# \n\t")) }
     private var renamed: Bool { trimmed != target.name }
     private var changed: Bool { renamed || detail != target.detail || (target.kind != nil && kind != target.kind) }
-    private var fixesText: Bool { fixText ?? CorrectionBook.looksMisheard(target.name, trimmed) }
+    private var fixesText: Bool { !CorrectionBook.isPronoun(target.name) && fixText ?? CorrectionBook.looksMisheard(target.name, trimmed) }
 
     private var suggestions: [String] {
         let typed = renamed ? CorrectionBook.key(trimmed) : ""
@@ -64,7 +65,7 @@ struct CorrectionSheet: View {
                         ForEach(RecordingAnalysis.EntityKind.allCases) { Text($0.title).tag($0) }
                     }
                     .font(.subheadline)
-                    if renamed {
+                    if renamed, !CorrectionBook.isPronoun(target.name) {
                         Toggle(isOn: Binding(get: { fixesText }, set: { fixText = $0 })) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Исправить и в тексте").font(.subheadline)
@@ -125,11 +126,20 @@ struct CorrectionSheet: View {
 /// Everything the model has been taught by corrections.
 struct CorrectionsView: View {
     private var store: CorrectionStore { .shared }
+    @Query(filter: #Predicate<Recording> { $0.analysisData != nil }) private var recordings: [Recording]
+    @State private var since = SummaryTaste.since
 
     var body: some View {
+        let taste = SummaryTaste(recordings.compactMap { $0.analysis?.own }, since: since).lines
         Form {
+            if !taste.isEmpty {
+                Section {
+                    ForEach(taste, id: \.self) { Text($0) }
+                    Button("Забыть и начать заново") { SummaryTaste.since = .now; withAnimation(Theme.motion) { since = .now } }
+                } header: { Text("Как писать содержание") } footer: { Text("Выведено из ваших правок краткого содержания.") }
+            }
             if store.book.items.isEmpty {
-                Text("Здесь появятся ваши исправления: имена, теги и всё, что вы переименовали или удалили.")
+                Text("Здесь появятся ваши исправления: имена, теги, правки содержания и всё, что вы переименовали или удалили.")
                     .foregroundStyle(.secondary)
             } else {
                 Section {
@@ -167,7 +177,7 @@ struct CorrectionsView: View {
     private func note(_ c: Correction) -> String {
         var parts = [c.field == .tag ? loc("тег") : c.field == .emotion ? loc("эмоция") : c.kind?.title.lowercased() ?? loc("имя или название")]
         if let d = c.detail, !d.isEmpty { parts.append(d) }
-        if c.textTo != nil { parts.append(loc("исправляется и в тексте")) }
+        if c.fixInText != nil { parts.append(loc("исправляется и в тексте")) }
         if c.recordingID != nil { parts.append(loc("только в одной записи")) }
         return parts.joined(separator: " · ")
     }

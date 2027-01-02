@@ -107,14 +107,14 @@ struct NoteTiles: View {
     var desk: NoteDesk
 
     var body: some View {
-        let books = NotebookStore.shared.notebooks.filter { $0.notes?.isEmpty == false }
+        let books = NotebookStore.shared.labelled.filter { $0.notes?.isEmpty == false }
         if !books.isEmpty {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 10)], spacing: 10) {
                 ForEach(books) { n in
                     Button { desk.opened = .notebook(NotebookRef(id: n.id)) } label: {
                         VStack(alignment: .leading, spacing: 14) {
                             Image(systemName: "book.closed").font(.title3.weight(.light)).frame(height: 22)
-                            Text(verbatim: n.name).font(.subheadline.weight(.medium)).lineLimit(1)
+                            Text(verbatim: n.name).font(.subheadline.weight(.medium)).lineLimit(1).truncationMode(.head)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .glassCard(padding: 14)

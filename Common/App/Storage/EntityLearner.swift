@@ -32,7 +32,21 @@ final class EntityLearner {
     /// Not in the preferences: it belongs to this library.
     @ObservationIgnored private let readURL = FileStore.root.appending(path: "entity-read")
     var hasRead: Bool { (try? String(contentsOf: readURL, encoding: .utf8)) == "\(Self.version)" }
-    func markRead() { try? "\(Self.version)".write(to: readURL, atomically: true, encoding: .utf8) }
+    func markRead() {
+        try? "\(Self.version)".write(to: readURL, atomically: true, encoding: .utf8)
+        try? FileManager.default.removeItem(at: partURL)
+    }
+
+    /// Which recordings have been read, while not all of them have: the app may be closed in the middle.
+    private struct Part: Codable { var version: Int; var read: Set<UUID> }
+    @ObservationIgnored private let partURL = FileStore.root.appending(path: "entity-read-part.json")
+    var readSoFar: Set<UUID> {
+        guard let p = (try? Data(contentsOf: partURL)).flatMap({ try? JSONDecoder().decode(Part.self, from: $0) }), p.version == Self.version else { return [] }
+        return p.read
+    }
+    func markRead(_ ids: [UUID]) { try? JSONEncoder().encode(Part(version: Self.version, read: readSoFar.union(ids))).write(to: partURL, options: .atomic) }
+    /// From the beginning, and again at the next launch if this one does not come to the end.
+    func startReading() { for u in [readURL, partURL] { try? FileManager.default.removeItem(at: u) } }
 
     var useful: Int { answers.filter { $0.verdict != .unsure }.count }
     /// Names the user has settled. One said to be just a word somewhere is not settled.

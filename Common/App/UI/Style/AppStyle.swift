@@ -72,13 +72,22 @@ struct AppStyle: Codable, Equatable {
 extension Font {
     /// Main reading text, scaled by the user's style.
     @MainActor static var reading: Font {
-        #if os(macOS)
-        let base: CGFloat = 13.5
-        #else
-        let base: CGFloat = 17
-        #endif
         let s = StyleStore.shared.style
-        return .system(size: base * s.textScale, design: s.font.design)
+        #if os(macOS)
+        return .system(size: 13.5 * s.textScale, design: s.font.design)
+        #else
+        // Grows with the system's text size.
+        return .system(.body, design: s.font.design).scaled(by: s.textScale)
+        #endif
+    }
+
+    /// The big title of a page; on the iPhone it grows with the system's text size too.
+    static var pageTitle: Font {
+        #if os(macOS)
+        .system(size: 30, weight: .semibold)
+        #else
+        .system(.largeTitle, weight: .semibold).scaled(by: 30.0 / 34)
+        #endif
     }
 }
 

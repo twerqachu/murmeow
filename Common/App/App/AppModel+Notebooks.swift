@@ -23,13 +23,19 @@ extension AppModel {
             return
         }
         if let q = rec.replyTo, q.kind == .question { learn(from: rec, about: q.recordingID) }
+        if let q = rec.replyTo, q.kind == .context {
+            // Read again once for every addition, not when the addition itself has been analysed.
+            if let source = recording(q.recordingID), source.transcript != nil, let t = rec.transcript, source.analysis.map({ $0.createdAt < t.createdAt }) ?? true { processing.enqueue(source, .analyze) }
+            learn(from: rec, about: q.recordingID)
+        }
         if NotebookStore.shared.holding(rec.id).contains(where: { $0.isLife && NotebookStore.shared.chapter(rec.id, in: $0.id) == nil }) { processing.enqueue(rec, .chapter) }
         reminders.look(in: rec)
     }
 
-    /// What a notebook can be asked about: its recordings and its open notes. Locked ones never.
+    /// What a notebook can be asked about: its recordings and its open notes, with those of the notebooks in it. Locked ones never.
     func askable(in n: Notebook) -> [LibraryAsker.Doc] {
-        let inside = Set(n.entries.map(\.recording)), pages = Set(n.notes?.map(\.note) ?? [])
+        let all = [n] + NotebookStore.shared.below(n.id)
+        let inside = Set(all.flatMap(\.entries).map(\.recording)), pages = Set(all.flatMap { $0.notes ?? [] }.map(\.note))
         return askable().filter { inside.contains($0.id) } + Self.askable(notes: pages)
     }
 
@@ -51,7 +57,7 @@ extension AppModel {
         guard let n = NotebookStore.shared[id] else { return }
         withAnimation(Theme.motion) { NotebookStore.shared.put(rec.id, into: id) }
         PixelStage.shared.show(.inbox)
-        toast = loc("Положил в «\(n.name)»")
+        toast = loc("Положил в «\(NotebookStore.shared.label(id))»")
         // Otherwise it is written as soon as there is a text.
         if n.isLife, rec.transcript != nil, NotebookStore.shared.chapter(rec.id, in: id) == nil { processing.enqueue(rec, .chapter) }
     }
@@ -87,7 +93,7 @@ extension AppModel {
     func findPlaces() {
         let store = NotebookStore.shared
         guard !ProcessInfo.processInfo.isLowPowerModeEnabled, processing.canThink else { return }
-        let shelves = NotebookAdvisor.shelves(store.notebooks)
+        let shelves = NotebookAdvisor.shelves(store.labelled)
         let loose = recordingsNewestFirst.filter { r in
             r.replyToData == nil && (r.transcript?.wordCount ?? 0) >= 3 && !store.isPlaced(r.id) && store.guesses[r.id]?.shelves != shelves && processing.stage(for: r.id) == nil
         }
@@ -100,7 +106,7 @@ extension AppModel {
         guard rec.replyTo == nil, rec.transcriptData != nil, !store.isPlaced(rec.id) else { return [] }
         let inside = Set(store.notebooks.flatMap(\.entries).map(\.recording))
         let pages = Dictionary(all.filter { inside.contains($0.id) }.map { ($0.id, NotebookAdvisor.Page($0)) }, uniquingKeysWith: { a, _ in a })
-        return NotebookAdvisor.offers(.init(rec), notebooks: store.notebooks, pages: pages, guess: store.guesses[rec.id])
+        return NotebookAdvisor.offers(.init(rec), notebooks: store.labelled, pages: pages, guess: store.guesses[rec.id])
     }
 
     /// Looks through what lies nowhere yet before the shelf is opened.

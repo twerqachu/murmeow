@@ -137,6 +137,8 @@ struct RecordingAnalysis: Codable, Hashable {
     var followUpsStore: [String]?
     /// What each task rests on; nil in analyses made before tasks had to prove themselves.
     var taskQuotes: [TaskQuote]?
+    /// Set when the user has rewritten the summary themselves.
+    var own: OwnSummary?
 
     /// Named entities; falls back to `people` for analyses made before entity extraction.
     var entities: [Entity] {

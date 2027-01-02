@@ -25,7 +25,7 @@ struct RatingButtons: View {
         } label: {
             Image(systemName: symbol).symbolVariant(on ? .fill : .none).imageScale(.small)
                 .foregroundStyle(on ? .primary : .secondary)
-                .frame(width: compact ? 22 : 26, height: compact ? 22 : 26)
+                .frame(minWidth: compact ? 22 : 26, minHeight: compact ? 22 : 26)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -35,24 +35,23 @@ struct RatingButtons: View {
     }
 }
 
-/// One task or follow-up: tap to answer, swipe right if it is useful, left if it isn't.
+/// One task or follow-up: a box to tick, a tap on the words to answer, a swipe right if it is useful, left if it isn't.
 struct TaskRow: View {
     @Environment(AppModel.self) private var app
     var recording: Recording
     var kind: ItemKind
     var text: String
-    /// With a box to tick.
-    var ticks = false
+    /// Told when the box is ticked.
+    var onTick: () -> Void = {}
 
     var body: some View {
         let state = recording.state(kind, text)
         SwipeToRate(rating: state.rating, rate: rate) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                if ticks {
-                    TickBox(done: state.done) {
-                        recording.updateState(kind, text) { $0.done = !state.done; $0.replyID = nil }
-                        FeedbackLog.log(kind, text, state.done ? .undone : .done, recording: recording)
-                    }
+                TickBox(done: state.done) {
+                    onTick()
+                    recording.updateState(kind, text) { $0.done = !state.done; $0.replyID = nil }
+                    FeedbackLog.log(kind, text, state.done ? .undone : .done, recording: recording)
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(text)
@@ -66,6 +65,12 @@ struct TaskRow: View {
                     }
                     if state.done { Text(answer(state)).font(.subheadline).foregroundStyle(.secondary).lineLimit(2) }
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction(.default, reply)
+                .accessibilityHint("Открывает ответ")
+                .accessibilityAction(named: "Полезно") { rate(1) }
+                .accessibilityAction(named: "Бесполезно") { rate(-1) }
                 Spacer(minLength: 0)
                 if let rating = state.rating {
                     Image(systemName: rating > 0 ? "hand.thumbsup" : "hand.thumbsdown").symbolVariant(.fill).imageScale(.small)
@@ -78,17 +83,12 @@ struct TaskRow: View {
             .contentShape(.rect)
             // A tap, not a Button: a button would also fire when a swipe ends on it.
             .onTapGesture(perform: reply)
-            .accessibilityElement(children: ticks ? .contain : .combine)
-            .accessibilityAddTraits(ticks ? [] : .isButton)
-            .accessibilityAction(.default, reply)
-            .accessibilityHint("Открывает ответ")
+            .accessibilityElement(children: .contain)
         }
         .contextMenu {
             Button { rate(1) } label: { Label("Полезно", systemImage: "hand.thumbsup") }
             Button { rate(-1) } label: { Label("Бесполезно", systemImage: "hand.thumbsdown") }
         }
-        .accessibilityAction(named: "Полезно") { rate(1) }
-        .accessibilityAction(named: "Бесполезно") { rate(-1) }
     }
 
     private func reply() {
@@ -116,9 +116,12 @@ struct TickBox: View {
 
     var body: some View {
         Button { withAnimation(Theme.motion) { toggle() } } label: {
-            Image(systemName: done ? "checkmark.square" : "square").frame(minWidth: 28, minHeight: 28).contentShape(.rect)
+            Image(systemName: done ? "checkmark.square" : "square").frame(minWidth: 28, minHeight: 28)
+                // A finger needs more room than the drawing takes.
+                .padding(8).contentShape(.rect).padding(-8)
         }
         .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: done)
         .accessibilityLabel(done ? "Вернуть в список" : "Выполнено")
     }
 }
@@ -193,6 +196,8 @@ struct RemovableChip: View {
     var onEdit: (() -> Void)?
     var onRemove: () -> Void
     @State private var hovering = false
+    /// The × grows with the words beside it.
+    @ScaledMetric(relativeTo: .caption) private var cross = 14
 
     var body: some View {
         HStack(spacing: 5) {
@@ -205,8 +210,8 @@ struct RemovableChip: View {
             }
             Button(action: onRemove) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 8, weight: .semibold))
-                    .frame(width: 14, height: 14)
+                    .font(.system(size: cross * 8 / 14, weight: .semibold))
+                    .frame(width: cross, height: cross)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)

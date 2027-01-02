@@ -5890,23 +5890,6 @@
         }
       }
     },
-    "Здесь появятся ваши исправления: имена, теги и всё, что вы переименовали или удалили.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your corrections will appear here: names, tags and anything you’ve renamed or deleted."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Здесь появятся ваши исправления: имена, теги и всё, что вы переименовали или удалили."
-          }
-        }
-      }
-    },
     "Здесь появятся люди, метки и даты из ваших записей": {
       "extractionState": "manual",
       "localizations": {
@@ -8102,6 +8085,23 @@
         }
       }
     },
+    "Не удалось сохранить ключ в Связке ключей. Попробуйте ещё раз": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t save the key to the Keychain. Try again"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось сохранить ключ в Связке ключей. Попробуйте ещё раз"
+          }
+        }
+      }
+    },
     "Не удалось сохранить запись": {
       "extractionState": "manual",
       "localizations": {
@@ -9377,6 +9377,23 @@
         }
       }
     },
+    "Отметить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отметить"
+          }
+        }
+      }
+    },
     "Отметить момент": {
       "extractionState": "manual",
       "localizations": {
@@ -9390,6 +9407,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Отметить момент"
+          }
+        }
+      }
+    },
+    "Отметьте квадрат, когда сделано. Нажмите на слова, чтобы ответить. Смахните вправо, если полезно, влево, если нет.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tick the box when it’s done. Tap the words to reply. Swipe right if it’s useful, left if it isn’t."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отметьте квадрат, когда сделано. Нажмите на слова, чтобы ответить. Смахните вправо, если полезно, влево, если нет."
           }
         }
       }
@@ -10716,6 +10750,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Проверяю файл…"
+          }
+        }
+      }
+    },
+    "Продолжить": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продолжить"
           }
         }
       }
@@ -12656,23 +12707,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Слушать с этого места"
-          }
-        }
-      }
-    },
-    "Смахните вправо, если полезно, влево, если нет. Нажмите, чтобы ответить.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Swipe right if it’s useful, left if it isn’t. Tap to reply."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Смахните вправо, если полезно, влево, если нет. Нажмите, чтобы ответить."
           }
         }
       }
@@ -16819,19 +16853,19 @@
         }
       }
     },
-    "Запись прервана. Нажмите на микрофон, чтобы продолжить": {
+    "Запись прервана. Нажмите «Продолжить»": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The recording was interrupted. Tap the microphone to go on"
+            "value": "Recording was interrupted. Tap “Resume”"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Запись прервана. Нажмите на микрофон, чтобы продолжить"
+            "value": "Запись прервана. Нажмите «Продолжить»"
           }
         }
       }
@@ -20368,6 +20402,535 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ещё языки для TinyASR"
+          }
+        }
+      }
+    },
+    "Здесь появятся ваши исправления: имена, теги, правки содержания и всё, что вы переименовали или удалили.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your corrections will appear here: names, tags, edited summaries and everything you renamed or deleted."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Здесь появятся ваши исправления: имена, теги, правки содержания и всё, что вы переименовали или удалили."
+          }
+        }
+      }
+    },
+    "контекст": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "context"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "контекст"
+          }
+        }
+      }
+    },
+    "Контекст": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Context"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контекст"
+          }
+        }
+      }
+    },
+    "Контекст: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Context: %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контекст: %@"
+          }
+        }
+      }
+    },
+    "Добавить контекст": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add context"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить контекст"
+          }
+        }
+      }
+    },
+    "Кто это был, что было до и после, что понято не так": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who it was, what came before and after, what was misunderstood"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кто это был, что было до и после, что понято не так"
+          }
+        }
+      }
+    },
+    "Murmeow перечитает запись вместе с этим и перепишет содержание.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Murmeow will read the recording again together with this and rewrite the summary."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Murmeow перечитает запись вместе с этим и перепишет содержание."
+          }
+        }
+      }
+    },
+    "О чём эта запись": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What this recording is about"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "О чём эта запись"
+          }
+        }
+      }
+    },
+    "Коротко": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In short"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коротко"
+          }
+        }
+      }
+    },
+    "Пункт": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Point"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пункт"
+          }
+        }
+      }
+    },
+    "Убрать пункт": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove point"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать пункт"
+          }
+        }
+      }
+    },
+    "Добавить пункт": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a point"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить пункт"
+          }
+        }
+      }
+    },
+    "Ваш текст останется и после нового анализа. Если вы убрали или исправили имя, модель запомнит ошибку и перечитает запись.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your text stays after a new analysis. If you removed or corrected a name, the model remembers the mistake and reads the recording again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваш текст останется и после нового анализа. Если вы убрали или исправили имя, модель запомнит ошибку и перечитает запись."
+          }
+        }
+      }
+    },
+    "Вернуть текст модели": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore the model’s text"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуть текст модели"
+          }
+        }
+      }
+    },
+    "Краткое содержание": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Summary"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Краткое содержание"
+          }
+        }
+      }
+    },
+    "Исправить содержание": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit summary"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправить содержание"
+          }
+        }
+      }
+    },
+    "Запомнил, перечитываю запись": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Got it, reading the recording again"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запомнил, перечитываю запись"
+          }
+        }
+      }
+    },
+    "Забыть и начать заново": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forget and start over"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Забыть и начать заново"
+          }
+        }
+      }
+    },
+    "Как писать содержание": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How to write summaries"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как писать содержание"
+          }
+        }
+      }
+    },
+    "Выведено из ваших правок краткого содержания.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drawn from your edits to summaries."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выведено из ваших правок краткого содержания."
+          }
+        }
+      }
+    },
+    "Коротко — не длиннее %lld слов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In short: no more than %lld words"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коротко — не длиннее %lld слов"
+          }
+        }
+      }
+    },
+    "Коротко — подробнее, в два-три предложения": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In short: more detail, two or three sentences"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коротко — подробнее, в два-три предложения"
+          }
+        }
+      }
+    },
+    "Пишу от первого лица, а не «автор»": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Written in the first person, not “the author”"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пишу от первого лица, а не «автор»"
+          }
+        }
+      }
+    },
+    "На полку": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To the shelf"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На полку"
+          }
+        }
+      }
+    },
+    "Переместить в…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переместить в…"
+          }
+        }
+      }
+    },
+    "Новый блокнот здесь": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New notebook here"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый блокнот здесь"
+          }
+        }
+      }
+    },
+    "Новый блокнот здесь…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New notebook here…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый блокнот здесь…"
+          }
+        }
+      }
+    },
+    "Блокноты внутри поднимутся на уровень выше.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The notebooks inside will move one level up."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Блокноты внутри поднимутся на уровень выше."
+          }
+        }
+      }
+    },
+    "%lld блокнотов": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld notebook"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld notebooks"
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld блокнот"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld блокнота"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld блокнотов"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld блокнота"
+                }
+              }
+            }
           }
         }
       }

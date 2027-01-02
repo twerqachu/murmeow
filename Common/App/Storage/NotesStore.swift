@@ -84,7 +84,7 @@ final class NotesStore {
     /// `book`: the notebook it is written for. In the shared database its document lies under that name.
     @discardableResult
     func create(_ text: NoteText = .init(), in book: UUID? = nil) -> UUID {
-        let path = book.flatMap { books[$0] }?.path ?? ""
+        let path = book.map { books.path($0) } ?? ""
         return create(text, folder: path, shelved: path) { if let book { books.put(note: $0, into: book) } }
     }
 
@@ -215,7 +215,7 @@ final class NotesStore {
     func find(_ query: String, tag: String? = nil, locked: Bool = true) -> [Note] {
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
         var shelves: [UUID: String] = [:]
-        for b in books.notebooks { for p in b.notes ?? [] { shelves[p.note, default: ""] += "\n" + b.name } }
+        for b in books.notebooks { for p in b.notes ?? [] { shelves[p.note, default: ""] += "\n" + books.label(b.id) } }
         return notes.filter { n in
             guard locked || !n.isLocked, let t = text(n.id) else { return false }
             if let tag, n.isLocked || !NoteMarks.tags(t.body).contains(tag) { return false }
@@ -228,7 +228,7 @@ final class NotesStore {
     func resolve(_ target: String) -> UUID? {
         let name = NoteMarks.name(target).lowercased(), folder = target.split(separator: "/").dropLast().joined(separator: "/").lowercased()
         let same = notes.filter { text($0.id)?.title.trimmingCharacters(in: .whitespaces).lowercased() == name }.sorted(by: Self.order)
-        return (folder.isEmpty ? nil : same.first { n in n.folder.lowercased().hasSuffix(folder) || books.holding(note: n.id).contains { $0.path.lowercased().hasSuffix(folder) } })?.id ?? same.first?.id
+        return (folder.isEmpty ? nil : same.first { n in n.folder.lowercased().hasSuffix(folder) || books.holding(note: n.id).contains { books.path($0.id).lowercased().hasSuffix(folder) } })?.id ?? same.first?.id
     }
 
     func backlinks(_ id: UUID) -> [Note] {

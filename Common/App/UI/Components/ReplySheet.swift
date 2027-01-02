@@ -20,7 +20,7 @@ struct ReplySheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text(target.sourceTitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
             }
-            TextField("Ваш ответ", text: $text, axis: .vertical)
+            TextField(target.kind == .context ? loc("Кто это был, что было до и после, что понято не так") : loc("Ваш ответ"), text: $text, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.reading)
                 .lineLimit(3...8)
@@ -35,7 +35,7 @@ struct ReplySheet: View {
                 } label: { Label("Голосом", systemImage: "mic") }
                     .buttonStyle(.bordered)
                 Spacer()
-                Button("Ответить") {
+                Button(target.kind == .context ? loc("Добавить") : loc("Ответить")) {
                     app.saveReply(trimmed, to: target)
                     dismiss()
                 }
@@ -43,16 +43,15 @@ struct ReplySheet: View {
                 .disabled(trimmed.isEmpty)
                 .keyboardShortcut(.return, modifiers: .command)
             }
+            if target.kind == .context { Text("Murmeow перечитает запись вместе с этим и перепишет содержание.").font(.caption).foregroundStyle(.secondary) }
             // A question about the past has nothing to be done.
-            if target.kind != .memory { Button(state.done ? "Вернуть в список" : "Уже сделано") {
+            if target.kind != .memory, target.kind != .context { Button(state.done ? "Вернуть в список" : "Уже сделано", systemImage: state.done ? "arrow.uturn.backward" : "checkmark") {
                 guard let source else { return }
                 withAnimation(Theme.motion) { source.updateState(target.kind, target.text) { $0.done = !state.done; $0.replyID = nil } }
                 FeedbackLog.log(target.kind, target.text, state.done ? .undone : .done, recording: source)
                 dismiss()
             }
-            .buttonStyle(.plain)
-            .font(.subheadline)
-            .foregroundStyle(.secondary) }
+            .buttonStyle(.bordered) }
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

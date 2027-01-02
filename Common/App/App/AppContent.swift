@@ -52,8 +52,8 @@ struct AppContent<Content: View>: View {
                 app.offerWelcome()
                 Task.detached(priority: .background) { do { try Backups.make(in: FileStore.root) } catch { print("[Murmur] no backup:", error) } }
                 app.syncFolder()
-                app.findMissingPromises()
-                if !EntityLearner.shared.hasRead { await app.rereadEntities() }
+                await app.findMissingPromises()
+                if !EntityLearner.shared.hasRead { await app.rereadEntities(goingOn: true) }
                 await app.drainShareInbox()
                 await app.listenToAll()
                 app.thinkOver()

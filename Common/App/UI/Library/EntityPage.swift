@@ -129,7 +129,7 @@ struct MentionList: View {
                 }
                 ForEach(Array(f.quotes.enumerated()), id: \.offset) { _, q in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text(q.start.map(TimeFormat.short) ?? "—").font(.subheadline.monospacedDigit()).foregroundStyle(.tertiary).frame(width: 44, alignment: .leading)
+                        Text(q.start.map(TimeFormat.short) ?? "—").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary).fixedSize().frame(minWidth: 44, alignment: .leading)
                         Text(q.text).font(.reading).lineSpacing(2)
                     }
                 }

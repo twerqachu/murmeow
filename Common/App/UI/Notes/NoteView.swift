@@ -131,7 +131,7 @@ struct NoteView: View {
             #endif
             Button(n.pinned ? "Открепить" : "Закрепить", systemImage: n.pinned ? "pin.slash" : "pin") { store.pin(n.id) }
             Menu("Блокноты", systemImage: "book.closed") {
-                ForEach(NotebookStore.shared.notebooks) { b in
+                ForEach(NotebookStore.shared.labelled) { b in
                     Toggle(b.name, isOn: Binding(get: { NotebookStore.shared[b.id]?.notes?.contains { $0.note == n.id } == true },
                                                  set: { if $0 { NotebookStore.shared.put(note: n.id, into: b.id) } else { NotebookStore.shared.take(note: n.id, from: b.id) } }))
                 }

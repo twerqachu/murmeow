@@ -79,6 +79,7 @@ main { min-height: 100dvh; padding: env(safe-area-inset-top) 0 calc(130px + env(
 .ticks label { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .ticks input { flex: none; width: 18px; height: 18px; accent-color: var(--ink); }
 .face .book { flex: none; width: 104px; }
+.face .quiet { display: block; width: fit-content; font-size: 13px; }
 .face .title { padding: 4px 0 0 !important; }
 .chapter { padding: 20px 0; border-top: 1px solid var(--line); }
 input[type=search], input[type=text], input[type=password] { width: 100%; min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: var(--faint); }

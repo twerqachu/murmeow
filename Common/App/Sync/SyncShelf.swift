@@ -30,6 +30,8 @@ extension Notebook {
         n.isLife = Merge.value(base?.isLife, mine.isLife, theirs.isLife, mineIsLater: later)
         // An older Murmeow leaves them out: that takes none away.
         if let m = mine.notes, let t = theirs.notes { n.notes = Merge.list(base?.notes, m, t, by: \.note) { _, m, _ in m } } else { n.notes = mine.notes ?? theirs.notes }
+        // The same with the notebook it lies in.
+        if let m = mine.parent, let t = theirs.parent { n.parent = Merge.value(base?.parent, m, t, mineIsLater: later) } else { n.parent = mine.parent ?? theirs.parent }
         n.cover = Merge.value(base.map(\.cover), mine.cover, theirs.cover, mineIsLater: later)
         n.entries = Merge.list(base?.entries, mine.entries, theirs.entries, by: \.recording) { b, m, t in
             var e = m

@@ -3,7 +3,7 @@ import SwiftUI
 /// Opens everything known about a person.
 struct PersonRef: Hashable { var name: String }
 
-/// One promise: the words, a button that plays them, and until when. Tap for what to do with it,
+/// One promise: a box to tick, the words, a button that plays them, and until when. Tap for what to do with it,
 /// swipe right if it is one, left if it isn't.
 struct PromiseRow: View {
     @Environment(AppModel.self) private var app
@@ -12,15 +12,15 @@ struct PromiseRow: View {
     var promise: Promise
     /// Off on the person's own page.
     var showsPerson = true
-    /// With a box to tick.
-    var ticks = false
+    /// Told when the box is ticked.
+    var onTick: () -> Void = {}
     @State private var asking = false
 
     var body: some View {
         let state = recording.state(promise)
         SwipeToRate(rating: state.rating, yes: (loc("Верно"), "checkmark"), no: (loc("Не обещание"), "xmark"), rate: rate) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                if ticks { TickBox(done: state.done, toggle: tick) }
+                TickBox(done: state.done, toggle: tick)
                 if let start = promise.start, recording.hasAudio { play(from: start) }
                 VStack(alignment: .leading, spacing: 4) {
                     if showsPerson { Text(promise.who).font(.caption).foregroundStyle(.secondary) }
@@ -88,6 +88,7 @@ struct PromiseRow: View {
     }
 
     private func tick() {
+        onTick()
         let done = recording.state(promise).done
         recording.updateState(promise) { $0.done = !done }
         FeedbackLog.log(.promise, promise.text, done ? .undone : .done, recording: recording)

@@ -248,13 +248,12 @@ const tabs = {
       return [...head, el("div", { class: "column" }, parts), ...(all.length ? rows(all) : [empty(t("The words of your recordings can be read here. Switch on “Recording Texts” in the app: Settings → Storage → Neon database.", "Здесь можно читать расшифровки записей. Включите «Тексты записей» в приложении: «Настройки → Хранение → База Neon»."))])];
     }
     const shown = notes ? pinnedFirst(open) : newest([...open, ...recordings()]), full = notes ? books.filter((b) => b.notes.length) : [];
-    return [...head, el("div", { class: "column" }, parts, full.length ? el("div", { class: "tiles" }, full.map((b) => tile({ notebook: b.id }, "books", b.name))) : null),
+    return [...head, el("div", { class: "column" }, parts, full.length ? el("div", { class: "tiles" }, full.map((b) => tile({ notebook: b.id }, "books", b.full))) : null),
       shown.length ? rows(shown) : empty(t("Nothing here yet", "Здесь пока пусто"), newNote())].flat();
   },
   books() {
     page.title = t("Notebooks", "Блокноты");
-    return el("div", { class: "column" }, el("h1", { class: "title" }, page.title), el("div", { class: "books" }, books.map((n) => el("a", { class: "book", href: href({ notebook: n.id }), "data-in": "" }, cover(n.cover, n.stars), el("span", {}, el("small", {}, inside(n)), el("strong", {}, n.name)))),
-      el("button", { type: "button", class: "book new", onclick: async () => { const id = await makeBook(); if (id) go(href({ notebook: id })); } }, icon("plus", 26), t("New notebook", "Новый блокнот"))));
+    return el("div", { class: "column" }, el("h1", { class: "title" }, page.title), cards(null));
   },
   async you() {
     page.title = t("About you", "О вас");
@@ -281,13 +280,18 @@ const tabs = {
     return [el("div", { class: "column" }, el("h1", { class: "title" }, page.title), field), found, el("div", { class: "column" }, rest)];
   },
 };
-const inside = (n) => [n.notes.length && count(n.notes.length), n.stars.length && t(`${n.stars.length} in the app`, `${n.stars.length} ${plural(n.stars.length, "запись", "записи", "записей")}`)].filter(Boolean).join(" · ") || t("Empty", "Пусто");
+/** The notebooks in one, or on the shelf itself, and a place to make another. */
+const cards = (up) => el("div", { class: "books" }, books.filter((n) => n.parent === up).map((n) => el("a", { class: "book", href: href({ notebook: n.id }), "data-in": "" }, cover(n.cover, n.stars), el("span", {}, el("small", {}, inside(n)), el("strong", {}, n.name)))),
+  el("button", { type: "button", class: "book new", onclick: async () => { const id = await makeBook(up); if (id) go(href({ notebook: id })); } }, icon("plus", 26), up ? t("Notebook here", "Блокнот здесь") : t("New notebook", "Новый блокнот")));
+/** With everything in the notebooks below it, each thing once. */
+const whole = (n) => books.filter((b) => b.parent === n.id).map(whole).reduce((a, b) => ({ notes: [...new Set([...a.notes, ...b.notes])], stars: [...new Set([...a.stars, ...b.stars])], books: a.books + 1 + b.books }), { notes: n.notes, stars: n.stars, books: 0 });
+const inside = (one) => { const n = whole(one); return [n.notes.length && count(n.notes.length), n.stars.length && t(`${n.stars.length} in the app`, `${n.stars.length} ${plural(n.stars.length, "запись", "записи", "записей")}`), n.books && t(`${n.books} ${n.books === 1 ? "notebook" : "notebooks"}`, `${n.books} ${plural(n.books, "блокнот", "блокнота", "блокнотов")}`)].filter(Boolean).join(" · ") || t("Empty", "Пусто"); };
 
 /** Asks for a name; the id of the notebook, or nothing. */
-async function makeBook() {
+async function makeBook(up) {
   const name = await ask(t("New notebook", "Новый блокнот"), { value: "", hint: t("Name", "Название"), ok: t("Create", "Создать") });
   if (!name) return;
-  try { const { id } = await api("shelves", { method: "POST", body: { name } }); await load(); return id; } catch (e) { failed(e); }
+  try { const { id } = await api("shelves", { method: "POST", body: { name, ...(up && { inside: up }) } }); await load(); return id; } catch (e) { failed(e); }
 }
 /** Which notebooks a note lies in: a tick is a change at once. */
 function shelve(id) {
@@ -303,9 +307,9 @@ function shelve(id) {
       }
       await load();
     };
-    const draw = () => list.replaceChildren(...(books.length ? books.map((b) => {
+    const draw = () => list.replaceChildren(...(books.length ? [...books].sort((a, b) => a.full.localeCompare(b.full)).map((b) => {
       const box = el("input", { type: "checkbox", checked: b.notes.includes(at) || null, onchange: async () => { box.disabled = true; try { await put(b.id, box.checked); } catch (e) { failed(e); } draw(); } });
-      return el("label", {}, box, el("span", {}, b.name));
+      return el("label", {}, box, el("span", {}, b.full));
     }) : [el("p", { class: "quiet" }, t("No notebooks yet", "Блокнотов пока нет"))]));
     draw();
     d.addEventListener("close", () => { d.remove(); done(at); });
@@ -326,7 +330,8 @@ function notebook(id) {
   const n = bookOf(id);
   if (!n) throw new Error(t("The notebook is gone", "Блокнот удалён"));
   const spoken = said.filter((r) => n.stars.some((s) => String(s).toUpperCase() === r.id)).map(asRow), own = [...pinnedFirst(docs.filter((d) => n.notes.includes(d.id))), ...spoken];
-  return [top(n.name), el("div", { class: "column" }, el("div", { class: "face" }, el("div", { class: "book" }, cover(n.cover, n.stars)), el("div", {}, el("small", { class: "quiet" }, inside(n)), el("h1", { class: "title" }, n.name))),
+  return [top(n.name), el("div", { class: "column" }, el("div", { class: "face" }, el("div", { class: "book" }, cover(n.cover, n.stars)), el("div", {}, bookOf(n.parent) && el("a", { class: "quiet", href: href({ notebook: n.parent }), "data-in": "" }, bookOf(n.parent).full), el("small", { class: "quiet" }, inside(n)), el("h1", { class: "title" }, n.name))),
+    cards(n.id),
     n.chapters.map((c) => el("section", { class: "chapter" }, c.time && el("small", { class: "quiet" }, c.time), markdown(c.text))), own.length || n.chapters.length ? null : empty(n.stars.length ? t("What is recorded here is in the app", "Записи этого блокнота — в приложении") : t("Nothing here yet", "Здесь пока пусто"), button(t("Write", "Написать"), () => go(href({ new: "1", book: n.id })), { symbol: "pencil", kind: "ink" }))), own.length ? el("div", { class: "rows" }, own.map(row)) : null].filter(Boolean);
 }
 
@@ -343,7 +348,7 @@ async function recording(id) {
   let voice = null;
   const lines = r.said.map((l) => { const turn = l.who && l.who !== voice; voice = l.who; return el("p", { class: "said" }, el("time", { class: "quiet" }, clock(l.start)), el("span", {}, turn && el("strong", {}, l.who), l.text)); });
   return [top(r.title, round(t("Copy the text", "Скопировать текст"), "copy", async () => { try { await navigator.clipboard.writeText(whole); toast(t("Copied", "Скопировано")); } catch (e) { failed(e); } })),
-    el("article", { class: "column narrow" }, el("p", { class: "meta" }, icon("feed", 15), el("time", { datetime: r.at, title: new Date(r.at).toLocaleString(locale) }, age(r.at)), !r.typed && el("span", {}, clock(r.duration)), shelves.map((b) => el("a", { href: href({ notebook: b.id }), "data-in": "" }, b.name)), el("span", {}, t("the sound is in the app", "звук в приложении"))),
+    el("article", { class: "column narrow" }, el("p", { class: "meta" }, icon("feed", 15), el("time", { datetime: r.at, title: new Date(r.at).toLocaleString(locale) }, age(r.at)), !r.typed && el("span", {}, clock(r.duration)), shelves.map((b) => el("a", { href: href({ notebook: b.id }), "data-in": "" }, b.full)), el("span", {}, t("the sound is in the app", "звук в приложении"))),
       el("h1", { class: "title" }, r.title), parent && link(parent), r.short && el("p", { class: "lead" }, r.short),
       r.summary.length ? part(t("Key Points", "Главное"), el("ul", {}, r.summary.map((s) => el("li", {}, el("span", { class: "quiet" }, "—"), el("span", {}, s))))) : null,
       r.promises.length ? part(t("Promises", "Обещания"), el("ul", {}, r.promises.map((p) => check({ done: p.done, text: [el("small", { class: "quiet" }, [who(p), p.due && new Date(p.due).toLocaleDateString(locale, { dateStyle: "medium" })].filter(Boolean).join(" · ")), p.text] })))) : null,
@@ -498,7 +503,7 @@ async function note(id, editing) {
   if (!n.sealed) api(`doc?links=${encodeURIComponent(id)}`).then(({ ids }) => { from.hidden = !ids.length; from.append(el("h2", {}, t("Linked from", "Ссылаются сюда")), ...ids.map((x) => docs.find((d) => d.id === x)).filter(Boolean).map((d) => el("a", { class: "line", href: href({ doc: d.id }), "data-in": "" }, icon("note", 18), el("span", {}, nameOf(d))))); }).catch(() => {});
   page.leave = () => queue;
   return [top(name, isDrawing(id) ? null : round(t("Edit", "Править"), "edit", () => go(href({ doc: id, edit: "1" }), { replace: true })), dots),
-    el("article", { class: "column narrow" }, el("p", { class: "meta" }, icon(n.sealed ? "lock" : "note", 15), el("span", {}, age(n.at)), holding(id).map((b) => el("a", { href: href({ notebook: b.id }), "data-in": "" }, b.name)), n.mode === "public" || n.mode === "link" ? el("span", {}, t("shared by link", "открыта по ссылке")) : null), el("h1", { class: "title" }, name), text, from)];
+    el("article", { class: "column narrow" }, el("p", { class: "meta" }, icon(n.sealed ? "lock" : "note", 15), el("span", {}, age(n.at)), holding(id).map((b) => el("a", { href: href({ notebook: b.id }), "data-in": "" }, b.full)), n.mode === "public" || n.mode === "link" ? el("span", {}, t("shared by link", "открыта по ссылке")) : null), el("h1", { class: "title" }, name), text, from)];
 }
 
 /** The new name, or the next free one like it. */

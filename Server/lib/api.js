@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import zlib from "node:zlib";
 import { promisify } from "node:util";
 import { db, tx } from "./db.js";
-import { hashToken, isKey, newToken, same, session, who } from "./auth.js";
+import { DAYS, hashSession, hashToken, isKey, newSession, newToken, same, sessionCookie, who } from "./auth.js";
 import { change, columns, fold, open, toISO, unpack } from "./record.js";
 
 /** Files are kept in parts of this size, each a request of its own: Vercel takes no more than 4.5 MB at once. */
@@ -285,6 +285,20 @@ async function findToken(hash) {
   return rows[0];
 }
 
+const findSession = async (hash) => (await (await db()).query("SELECT 1 FROM murmeow.sessions WHERE hash = $1 AND expires > now()", [hash])).rowCount > 0;
+
+async function signIn(req, res) {
+  const value = newSession(), p = await db();
+  await p.query("DELETE FROM murmeow.sessions WHERE expires < now()");
+  await p.query("INSERT INTO murmeow.sessions (hash, expires) VALUES ($1, now() + $2 * interval '1 day')", [hashSession(value), DAYS]);
+  res.setHeader("Set-Cookie", sessionCookie(req, value));
+}
+
+async function signOut(req, res, hash) {
+  if (hash) await (await db()).query("DELETE FROM murmeow.sessions WHERE hash = $1", [hash]);
+  res.setHeader("Set-Cookie", sessionCookie(req));
+}
+
 /** Sound and pictures, for both. */
 async function file(req, res, q) {
   const rid = id(q), kind = q.get("kind"), p = await db();
@@ -352,9 +366,12 @@ const web = {
   async "GET shelves"(req, res) {
     const { rows } = await (await db()).query("SELECT shelf, paper FROM murmeow.papers WHERE shelf IN ('Notebooks', 'Reminders')");
     const all = (s) => rows.filter((r) => r.shelf === s).map((r) => unpack(JSON.parse(r.paper).value)).filter(Boolean);
+    const books = all("Notebooks"), same = (a, b) => String(a).toUpperCase() === String(b).toUpperCase();
+    // A notebook may lie in another one: it is named in full, "Дом / Сад". Its own id is the shelf, and a ring ends where it began.
+    const full = (n) => { const names = [], seen = new Set(); for (let x = n; x && !seen.has(x); x = x.parent && books.find((b) => same(b.id, x.parent))) { seen.add(x); names.unshift(x.name); } return names.join(" / "); };
     await send(req, res, {
-      notebooks: all("Notebooks").map((n) => ({
-        id: n.id, name: n.name, life: !!n.isLife,
+      notebooks: books.map((n) => ({
+        id: n.id, name: full(n), life: !!n.isLife,
         notes: (n.notes ?? []).map((e) => String(e.note).toLowerCase()),
         entries: (n.entries ?? []).map((e) => ({ recording: String(e.recording).toLowerCase(), chapter: e.chapter ? { text: e.chapter.text, time: e.chapter.time, year: e.chapter.year ?? null } : null })),
       })),
@@ -370,15 +387,15 @@ export default async function handler(req, res) {
     res.setHeader("Cache-Control", "no-store");
     if (name === "POST login") {
       if (!isKey((await json(req, LITTLE))?.key)) refuse(401, "Wrong key");
-      res.setHeader("Set-Cookie", session(req, true));
+      await signIn(req, res);
       return await send(req, res, {});
     }
     if (name === "POST open") return await openShare(req, res, url.searchParams);
-    const w = (await who(req, findToken)) ?? refuse(401, "Sign in first");
+    const w = (await who(req, findToken, findSession)) ?? refuse(401, "Sign in first");
     if (w.rights === "read" && !["GET", "HEAD"].includes(req.method)) refuse(403, "This token may only read");
     // Another site can make a browser send the cookie at most without this header.
     if (w.kind === "web" && !["GET", "HEAD"].includes(req.method) && req.headers["x-murmeow"] !== "1") refuse(403, "Not from the page");
-    if (name === "POST logout") { res.setHeader("Set-Cookie", session(req, false)); return await send(req, res, {}); }
+    if (name === "POST logout") { await signOut(req, res, w.session); return await send(req, res, {}); }
     if (route === "file" && ["GET", "HEAD"].includes(req.method)) return await file(req, res, url.searchParams);
     const table = Object.hasOwn(web, name) ? web : Object.hasOwn(app, name) ? app : refuse(404, "Not found");
     await table[name](req, res, url.searchParams, w);

@@ -138,6 +138,12 @@ targets:
       - path: Mac/App
       - path: Mac/UI
       - path: Mac/Bench
+    entitlements:
+      path: Mac/Murmur.entitlements
+      properties:
+        com.apple.security.device.audio-input: true
+        # Signed ad-hoc, neither the app nor llama.framework has a team, and the system would refuse to load it.
+        com.apple.security.cs.disable-library-validation: true
     info:
       path: Mac/Info.plist
       properties:
@@ -176,9 +182,14 @@ targets:
       base:
         # Signed ad-hoc, without a development team: that can't carry App Group entitlements.
         CODE_SIGN_IDENTITY: "-"
+        ENABLE_HARDENED_RUNTIME: YES
         FRAMEWORK_SEARCH_PATHS: $(SRCROOT)/Common/Vendor/llama.xcframework/macos-arm64_x86_64
         OTHER_LDFLAGS: -framework llama $(TINYASR)
         LD_RUNPATH_SEARCH_PATHS: $(inherited) @executable_path/../Frameworks
+      configs:
+        Release:
+          # Otherwise Xcode lets every debugger into it, and the hardened runtime is for nothing.
+          CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
     postBuildScripts:
       - name: Embed llama.framework
         basedOnDependencyAnalysis: false

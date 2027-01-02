@@ -27,7 +27,7 @@ final class QuestionTranslations {
     func shown(_ question: String) -> String { self[question] ?? question }
 
     /// Tasks are answered in the same way, but they are the words of the recording.
-    func shown(_ target: ReplyTarget) -> String { [.memory, .question].contains(target.kind) ? shown(target.text) : target.text }
+    func shown(_ target: ReplyTarget) -> String { target.kind == .context ? loc("Контекст") : [.memory, .question].contains(target.kind) ? shown(target.text) : target.text }
 
     func keep(_ text: String, for question: String) {
         all[Self.language, default: [:]][question] = text

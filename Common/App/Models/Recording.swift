@@ -71,10 +71,8 @@ final class Recording {
     var graphKey: Int {
         var h = Hasher()
         h.combine(title); h.combine(speakerRaw)
-        // Hashing `Data` looks only at its beginning, so states are added as text.
-        for d in [transcriptData, analysisData, promisesData, itemStateData] { h.combine(d.map { $0.count }); h.combine(d.map { String(decoding: $0.suffix(4096), as: UTF8.self) }) }
-        h.combine(analysis?.entities)
-        for p in promises { h.combine(p); h.combine(state(p)) }
+        // Hashing `Data` looks only at its beginning. All of the bytes are quicker to go through than to decode.
+        for d in [transcriptData, analysisData, promisesData, itemStateData] { h.combine(d?.count); d?.withUnsafeBytes { h.combine(bytes: $0) } }
         return h.finalize()
     }
 
@@ -172,6 +170,8 @@ final class Recording {
 
 enum ItemKind: String, Codable, CaseIterable {
     case action, followUp = "follow_up", entity, tag, summary, moment, perspective, analysis, promise, memory, question
+    /// What the user adds to a recording unasked.
+    case context
 
     var title: String {
         switch self {
@@ -186,12 +186,16 @@ enum ItemKind: String, Codable, CaseIterable {
         case .promise: loc("обещание")
         case .memory: loc("вопрос о прошлом")
         case .question: loc("вопрос к записи")
+        case .context: loc("контекст")
         }
     }
 }
 
 /// The task or follow-up a recording answers, with enough context to make sense of "да, в пятницу".
 struct ReplyTarget: Codable, Hashable, Identifiable {
+    /// Every addition to a recording stands in one place of its branch.
+    static func context(of r: Recording) -> ReplyTarget { .init(recordingID: r.id, kind: .context, text: "context", sourceTitle: r.title) }
+
     var id: String { recordingID.uuidString + ItemState.key(kind, text) }
     var recordingID: UUID
     var kind: ItemKind

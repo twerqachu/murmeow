@@ -327,14 +327,15 @@ final class ModelManager {
         let files = try await downloader.retrying(onWait: waiting) { try await hf.listFiles(repo: repo, path: isFolder ? path : nil, revision: revision) }
             .filter { isFolder ? !$0.name.hasPrefix(".") && !$0.path.hasPrefix("VAEEncoder") : $0.path == path }
         guard !files.isEmpty else { throw HuggingFaceClient.HFError.notFound }
+        let known = isFolder ? nil : m.sha256
         var plan = files.map { f in
             let name = !isFolder ? f.name : path.isEmpty ? f.path : String(f.path.dropFirst(path.count + 1))
             return PlannedFile(item: .init(request: authorized(hf.downloadURL(repo: repo, path: f.path, revision: revision)), destination: dir.appending(path: name),
-                                           size: f.bytes, sha256: f.lfs?.oid), bytes: f.bytes)
+                                           size: f.bytes, sha256: known ?? f.lfs?.oid), bytes: f.bytes)
         }
         if isFolder, let tok = m.tokenizerRepo {
             for name in ["tokenizer.json", "tokenizer_config.json"] {
-                plan.append(try await unlisted(hf.downloadURL(repo: tok, path: name), name: name, authorize: true))
+                plan.append(try await unlisted(hf.downloadURL(repo: tok, path: name, revision: m.tokenizerRevision ?? "main"), name: name, authorize: true))
             }
         }
         return plan

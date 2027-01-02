@@ -32,12 +32,12 @@ struct RecorderView: View {
                 .padding(.bottom, 30)
             timer
             if recorder.isClosed || recorder.interrupted {
-                Text(recorder.isClosed ? loc("Система остановила запись. Всё, что сказано, сохранено") : loc("Запись прервана. Нажмите на микрофон, чтобы продолжить"))
+                Text(recorder.isClosed ? loc("Система остановила запись. Всё, что сказано, сохранено") : loc("Запись прервана. Нажмите «Продолжить»"))
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.top, 12)
             }
             LiveWaveform(levels: recorder.levels, active: recorder.state == .recording)
-                .frame(height: 120)
-                .padding(.vertical, 36)
+                .frame(minHeight: 48, maxHeight: 120)
+                .padding(.vertical, 26)
             markersRow
             Spacer()
             controls
@@ -46,6 +46,8 @@ struct RecorderView: View {
         }
         .padding(.horizontal, 28)
         .background(Theme.paper.ignoresSafeArea())
+        // Everything here has to be on the screen at once.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
         .task {
             if recorder.state == .idle { await start() }
         }
@@ -135,7 +137,8 @@ struct RecorderView: View {
             if recorder.markers.isEmpty {
                 Text("Отмечайте важные моменты флажком")
                     .font(.footnote)
-                    .foregroundStyle(.tertiary)
+                    .lineLimit(1).minimumScaleFactor(0.5)
+                    .foregroundStyle(.secondary)
             } else {
                 ForEach(Array(recorder.markers.suffix(5).enumerated()), id: \.offset) { _, m in
                     Chip(text: TimeFormat.short(m), symbol: "flag")
@@ -143,53 +146,54 @@ struct RecorderView: View {
                 }
             }
         }
-        .frame(height: 30)
+        .frame(minHeight: 30)
         .animation(Theme.motion, value: recorder.markers.count)
     }
 
+    /// «Готово» is the one thing that has to be found without looking for it; the rest stands quietly above.
     private var controls: some View {
-        HStack(spacing: 28) {
-            Button {
-                recorder.addMarker()
-            } label: {
-                Image(systemName: "flag").font(.system(size: 17))
+        VStack(spacing: 12) {
+            // The system has closed the file: there is nothing to go on with.
+            if !recorder.isClosed {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { flagButton; pauseButton }
+                    VStack(spacing: 12) { flagButton; pauseButton }
+                }
+                .buttonStyle(.bordered)
             }
-            .buttonStyle(RingButtonStyle(size: 56))
-            .hotkey(.m) { recorder.addMarker() }
-            .opacity(isActive ? 1 : 0)
-            .disabled(!isActive)
-            .sensoryFeedback(.impact(weight: .light), trigger: recorder.markers.count)
-            .help("Отметить момент")
-
-            Button(action: pressMain) {
-                Image(systemName: recorder.state == .recording ? "pause.fill" : "mic.fill")
-                    .font(.system(size: 26, weight: .regular))
-                    .contentTransition(.symbolEffect(.replace))
+            Button(action: finish) {
+                Label("Готово", systemImage: "checkmark").fontWeight(.semibold).frame(maxWidth: .infinity)
             }
-            .buttonStyle(RingButtonStyle(size: 84, filled: true))
-            .hotkey(.r, pressMain)
-            .overlay {
-                Circle()
-                    .strokeBorder(Theme.ink.opacity(0.25), lineWidth: 1)
-                    .scaleEffect(1 + CGFloat(recorder.state == .recording ? recorder.level : 0) * 0.35 + 0.12)
-                    .animation(.easeOut(duration: 0.12), value: recorder.level)
-                    .allowsHitTesting(false)
-            }
-            .sensoryFeedback(.impact(weight: .medium), trigger: recorder.state)
-
-            Button {
-                finish()
-            } label: {
-                Image(systemName: "checkmark").font(.system(size: 17, weight: .medium))
-            }
-            .buttonStyle(RingButtonStyle(size: 56))
+            .buttonStyle(.ink)
             .keyHint("⏎")
-            .opacity(isActive ? 1 : 0)
-            .disabled(!isActive)
             .keyboardShortcut(.return, modifiers: [])
             .help("Сохранить")
         }
+        .buttonBorderShape(.capsule)
+        .controlSize(.extraLarge)
+        .frame(maxWidth: 420)
+        .opacity(isActive ? 1 : 0)
+        .disabled(!isActive)
+        .sensoryFeedback(.impact(weight: .medium), trigger: recorder.state)
         .animation(Theme.motion, value: isActive)
+    }
+
+    private var flagButton: some View {
+        Button { recorder.addMarker() } label: {
+            Label("Отметить", systemImage: "flag").lineLimit(1).frame(maxWidth: .infinity)
+        }
+        .hotkey(.m) { recorder.addMarker() }
+        .sensoryFeedback(.impact(weight: .light), trigger: recorder.markers.count)
+        .help("Отметить момент")
+    }
+
+    private var pauseButton: some View {
+        let on = recorder.state == .recording
+        return Button(action: pressMain) {
+            Label(on ? "Пауза" : "Продолжить", systemImage: on ? "pause.fill" : "mic.fill").lineLimit(1).frame(maxWidth: .infinity)
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .hotkey(.r, pressMain)
     }
 
     private func pressMain() {
@@ -209,7 +213,7 @@ struct RecorderView: View {
             if resumes { recorder.pause() }
             importing = true
         } label: {
-            Label("Импортировать запись", systemImage: "square.and.arrow.down")
+            Label("Импортировать запись", systemImage: "square.and.arrow.down").lineLimit(1).minimumScaleFactor(0.5)
         }
         .buttonStyle(.bordered)
     }

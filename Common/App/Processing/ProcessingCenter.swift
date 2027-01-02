@@ -572,13 +572,27 @@ final class ProcessingCenter {
         case .person(let n)?:
             out += "This is a voice message from \(n) to the user: \"\(i)\" is \(n), \"\(you)\" is the user. action_items are what the user has to do.\n\n"
         case .me?:
-            out += "The speaker is the owner of this app. \(summary == "en" || summary == "same" && english ? "Speak to them as \"you\"" : "Call the speaker \"автор\""). Everyone named in the recording is someone else, not the speaker.\n\n"
+            // Unless the user has shown that it should be "я", see `SummaryTaste`.
+            out += taste(for: rec).firstPerson ? "The speaker is the owner of this app. Everyone named in the recording is someone else, not the speaker.\n\n" : "The speaker is the owner of this app. \(summary == "en" || summary == "same" && english ? "Speak to them as \"you\"" : "Call the speaker \"автор\""). Everyone named in the recording is someone else, not the speaker.\n\n"
         default: break
         }
-        if let q = rec.replyTo {
+        if let q = rec.replyTo, q.kind == .context {
+            out += "The user adds this to the note \"\(q.sourceTitle)\".\n\n"
+        } else if let q = rec.replyTo {
             out += "This recording is the user's answer to \"\(q.text)\" from the note \"\(q.sourceTitle)\".\n\n"
         }
         return out
+    }
+
+    /// What the user has added to a recording since, oldest first.
+    func contexts(of id: UUID) -> [String] {
+        let all = (try? context?.fetch(FetchDescriptor<Recording>(predicate: #Predicate { $0.replyToData != nil }, sortBy: [SortDescriptor(\.createdAt)]))) ?? []
+        return all.compactMap { r in r.replyTo.flatMap { $0.kind == .context && $0.recordingID == id ? r.transcript?.plainText : nil } }.filter { !$0.isEmpty }
+    }
+
+    /// How the user likes summaries. What they changed in this very one says nothing new about it.
+    private func taste(for rec: Recording) -> SummaryTaste {
+        SummaryTaste(((try? context?.fetch(FetchDescriptor<Recording>(predicate: #Predicate { $0.analysisData != nil }))) ?? []).compactMap { $0.analysis?.own }, since: SummaryTaste.since)
     }
 
     /// The model chosen in the settings, downloaded and in memory, or another one that knows the language.
@@ -813,7 +827,7 @@ final class ProcessingCenter {
         guard let f = store[id], f.open == nil, !f.hasUnread, let engine else { return }
         if f.isExhausted { store.change(id) { $0.isWhole = true }; return }
         stages[id] = .analyzing(0.7, .views, loc("Думаю, всё ли понятно"))
-        let note = FollowUpWriter.Note(text: text, recorded: rec.createdAt, asked: f.questions.map { ($0.gap, $0.text, $0.fact) },
+        let note = FollowUpWriter.Note(text: ([text] + contexts(of: id)).joined(separator: "\n"), recorded: rec.createdAt, asked: f.questions.map { ($0.gap, $0.text, $0.fact) },
                                         latest: f.answered.last.flatMap { q in q.fact.flatMap { t in q.answer.flatMap(recording).map { (t, $0.createdAt) } } })
         var asking = note
         asking.known = profile.people.filter { !$0.role.isEmpty }.map(\.name) + [profile.name].filter { !$0.isEmpty }
@@ -893,7 +907,7 @@ final class ProcessingCenter {
         stages[id] = .analyzing(0.95, .views, loc("Подбираю блокнот"))
         let pages = Dictionary(uniqueKeysWithValues: Set(store.notebooks.flatMap(\.entries).map(\.recording)).compactMap(recording).map { ($0.id, NotebookAdvisor.Page($0)) })
         do {
-            let g = try await NotebookAdvisor.ask(.init(rec), notebooks: store.notebooks, pages: pages, russian: UILanguage.isRussian, engine: engine)
+            let g = try await NotebookAdvisor.ask(.init(rec), notebooks: store.labelled, pages: pages, russian: UILanguage.isRussian, engine: engine)
             // Deleted while the model was thinking.
             if recording(id) != nil { store.guess(g, for: id) }
         } catch { print("[Murmur] no place found:", error) }
@@ -901,9 +915,9 @@ final class ProcessingCenter {
 
     /// Looks for a notebook some time later, for recordings that were analysed before.
     func findPlace(for recording: Recording) {
-        guard !queue.contains(where: { $0.id == recording.id && $0.kind == .place }), searched[recording.id] != NotebookAdvisor.shelves(NotebookStore.shared.notebooks) else { return }
+        guard !queue.contains(where: { $0.id == recording.id && $0.kind == .place }), searched[recording.id] != NotebookAdvisor.shelves(NotebookStore.shared.labelled) else { return }
         // Whatever comes of it, not again until there are other notebooks or the app is started anew.
-        searched[recording.id] = NotebookAdvisor.shelves(NotebookStore.shared.notebooks)
+        searched[recording.id] = NotebookAdvisor.shelves(NotebookStore.shared.labelled)
         if stages[recording.id] == nil { stages[recording.id] = .queued }
         queue.append(Job(id: recording.id, kind: .place))
         pump()
@@ -930,8 +944,9 @@ final class ProcessingCenter {
         let options = AnalysisOptions(perspectives: Prefs.perspectives(), outputLanguage: summaryLang == "same" ? nil : summaryLang, memory: memory(for: rec),
                                       said: rec.createdAt, speaker: rec.speaker, unwanted: unwanted(for: rec),
                                       guidance: ProfileStore.shared.profile.guidance,
-                                      corrections: CorrectionStore.shared.book.promptHints(for: transcript.plainText),
-                                      entityHead: EntityLearner.shared.head, confirmedNames: ProfileStore.shared.names.merging(EntityLearner.shared.confirmed) { $1 })
+                                      corrections: CorrectionStore.shared.book.promptHints(for: transcript.plainText, recording: id) + taste(for: rec).prompt,
+                                      entityHead: EntityLearner.shared.head, confirmedNames: ProfileStore.shared.names.merging(EntityLearner.shared.confirmed) { $1 },
+                                      added: contexts(of: id), gone: CorrectionStore.shared.book.gone(from: id), own: rec.analysis?.own)
         var analysis = try await AnalysisService.analyze(transcript: transcript, duration: rec.duration, engine: engine, options: options) { p, kind, label in
             Task { @MainActor in
                 // A late callback must not bring back the stage of a finished job.
@@ -942,6 +957,8 @@ final class ProcessingCenter {
         CorrectionStore.shared.book.apply(to: &analysis, recording: id)
         ProfileStore.shared.profile.apply(to: &analysis)
         if rec.speaker != .me { ProfileStore.shared.profile.dropSelf(from: &analysis) }
+        // The user may have rewritten it while the model was reading.
+        analysis.keep(rec.analysis?.own)
         rec.analysis = analysis
         if !rec.hasCustomTitle, !analysis.title.isEmpty { rec.title = analysis.title }
         onText?(rec)

@@ -343,7 +343,8 @@ final class NoteTests: XCTestCase {
         try Data("no".utf8).write(to: dir.appending(path: "x.png"))
         let url = URL(fileURLWithPath: dir.path, isDirectory: true)
         XCTAssertEqual(s.bring([url]), 2)
-        XCTAssertEqual(Set(books.notebooks.map(\.name)), ["Vault", "Vault / Work"])
+        XCTAssertEqual(Set(books.labelled.map(\.name)), ["Vault", "Vault / Work"])
+        XCTAssertEqual(books.children(of: nil).map(\.name), ["Vault"])
         XCTAssertEqual(s.find("work").compactMap { s.text($0.id)?.title }, ["Two"], "a note is found by its notebook")
         XCTAssertEqual(s.bring([url]), 0, "the same files again add nothing")
     }
@@ -1249,5 +1250,70 @@ final class FeedTests: XCTestCase {
         XCTAssertEqual(ids(.recordings), [r4.id, r2.id])
         XCTAssertEqual(ids(.notes), [old.id, new.id, filed.id])
         XCTAssertEqual(ids(.locked), [])
+    }
+}
+
+/// Notebooks in notebooks.
+@MainActor
+final class NestingTests: XCTestCase {
+    func testANotebookHoldsNotebooksRecordingsAndNotes() throws {
+        let root = try folder(), r1 = UUID(), r2 = UUID(), n1 = UUID(), n2 = UUID()
+        var books = NotebookStore(root: root)
+        let home = books.create("Дом", isLife: false).id, garden = books.create("Сад", isLife: false, in: home).id, beds = books.create("Грядки", isLife: false, in: garden).id
+        books.put(r1, into: home); books.put(note: n1, into: home); books.put(r1, into: garden); books.put(r2, into: beds); books.put(note: n2, into: beds)
+        books = NotebookStore(root: root)
+        XCTAssertEqual(books.children(of: nil).map(\.id), [home]); XCTAssertEqual(books.children(of: home).map(\.id), [garden])
+        XCTAssertEqual(books.labelled.map(\.name), ["Дом", "Дом / Сад", "Дом / Сад / Грядки"])
+        let whole = books.whole(books[home]!)
+        XCTAssertEqual(whole.entries.map(\.recording), [r1, r2], "once, even if it lies in two"); XCTAssertEqual(whole.notes?.map(\.note), [n1, n2])
+        XCTAssertEqual(books[home]?.entries.count, 1)
+        XCTAssertEqual(books.at("дом/сад")?.id, garden)
+    }
+
+    func testMovingAndDeleting() throws {
+        let books = NotebookStore(root: try folder()), a = books.create("A", isLife: false).id, b = books.create("B", isLife: false, in: a).id, c = books.create("C", isLife: false, in: b).id
+        XCTAssertFalse(books.canMove(a, into: c)); books.move(a, into: c)
+        XCTAssertNil(books.parent(of: a), "not into what lies in it")
+        books.delete(b)
+        XCTAssertEqual(books.parent(of: c)?.id, a, "one level up")
+        books.move(c, into: nil)
+        XCTAssertNil(books.parent(of: c)); XCTAssertEqual(books[c]?.parent, c)
+        books.move(c, into: a); books.delete(a)
+        XCTAssertEqual(books.children(of: nil).map(\.id), [c])
+    }
+
+    func testNamesWithASlashNestByThemselves() throws {
+        let root = try folder(), books = NotebookStore(root: root)
+        let deep = Notebook(path: "aurora/kb/old", created: .now), kb = Notebook(path: "aurora/kb", created: .now), top = Notebook(path: "aurora", created: .now)
+        books.adopt(deep); books.adopt(kb)
+        XCTAssertEqual(books.labelled.count, 2)
+        books.adopt(top)
+        XCTAssertEqual(books.labelled.map(\.name), ["aurora", "aurora / kb", "aurora / kb / old"])
+        // Renamed and moved, it is still the one of its path.
+        let story = books.create("Аврора", isLife: false).id
+        books.rename(top.id, to: "Разработка"); books.move(top.id, into: story); books.rename(kb.id, to: "База знаний")
+        XCTAssertEqual(books.at("aurora/kb")?.id, kb.id); XCTAssertEqual(books.label(kb.id), "Аврора / Разработка / База знаний")
+        let late = Notebook(path: "aurora/kb/new", created: .now)
+        books.adopt(late)
+        XCTAssertEqual(books.parent(of: late.id)?.id, kb.id)
+        books.move(late.id, into: nil); books.rename(late.id, to: "Аврора / X")
+        XCTAssertNil(NotebookStore(root: root).parent(of: late.id), "the user said where it lies")
+    }
+
+    func testARingLiesOnTheShelf() {
+        var a = Notebook(name: "A"), b = Notebook(name: "B"), c = Notebook(name: "C"), d = Notebook(name: "D")
+        a.parent = b.id; b.parent = a.id; c.parent = a.id; d.parent = UUID()
+        XCTAssertEqual(Notebook.places([a, b, c, d]), [c.id: a.id])
+    }
+
+    func testAnOlderMurmeowDoesNotTakeItOut() {
+        let up = UUID(), other = UUID()
+        var mine = Notebook(name: "A"); mine.parent = up
+        var old = mine; old.parent = nil; old.name = "B"
+        let n = Notebook.merged(mine, mine, old, mineIsLater: false)
+        XCTAssertEqual(n.parent, up); XCTAssertEqual(n.name, "B")
+        var moved = mine; moved.parent = other
+        XCTAssertEqual(Notebook.merged(mine, mine, moved, mineIsLater: true).parent, other)
+        XCTAssertEqual(Notebook.merged(mine, old, mine, mineIsLater: true).parent, up)
     }
 }

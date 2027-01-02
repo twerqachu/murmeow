@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { db, fromHere, handle, has, json, owner, refuse, send, tx } from "./_base.js";
-import { at, due, EPOCH, fresh, idOf, keep, notebooks, now, path, unpack } from "./_papers.js";
+import { around, at, due, EPOCH, fresh, full, idOf, keep, nest, notebooks, now, path, unpack } from "./_papers.js";
 import { folder, tags } from "./_text.js";
 
 const iso = (s) => new Date((Number(s) + EPOCH) * 1000).toISOString();
@@ -28,7 +28,7 @@ async function shelf() {
     if (!b) books.push((b = { ...fresh(p), docs: new Set() }));
     b.docs.add(id);
   }
-  return books;
+  return nest(books);
 }
 
 async function show(res) {
@@ -36,7 +36,7 @@ async function show(res) {
   const { rows } = h.papers ? await db().query("SELECT paper FROM murmeow.papers WHERE shelf = 'Reminders'") : { rows: [] };
   send(res, {
     notebooks: books.map((n) => ({
-      id: n.id, name: n.name, path: path(n.name), life: !!n.isLife, cover: { seed: n.cover?.seed ?? seed(n.id), drawn: n.cover?.drawn ?? null }, stars: (n.entries ?? []).map((e) => e.recording),
+      id: n.id, name: n.name, full: full(books, n), parent: around(books, n)?.id ?? null, path: path(full(books, n)), life: !!n.isLife, cover: { seed: n.cover?.seed ?? seed(n.id), drawn: n.cover?.drawn ?? null }, stars: (n.entries ?? []).map((e) => e.recording),
       notes: [...n.docs],
       chapters: (n.entries ?? []).filter((e) => e.chapter).sort((a, b) => (a.chapter.year ?? Infinity) - (b.chapter.year ?? Infinity) || a.added - b.added || 0).map((e) => ({ time: e.chapter.time ?? "", text: String(e.chapter.text ?? "") })),
     })),
@@ -45,13 +45,24 @@ async function show(res) {
   });
 }
 
-async function make(name) {
+/** `inside` is the notebook it is made in. */
+async function make(name, inside) {
   const p = path(name);
   if (!p || p.length > 100) refuse(400, "Bad name");
   if (!(await has()).papers) refuse(409, "The app has not been in this database yet");
   return tx(async (c) => {
-    const books = await notebooks(c, true), there = at(books, p);
-    if (there && path(there.name).toLowerCase() === p.toLowerCase()) return { id: there.id };
+    const books = await notebooks(c, true);
+    if (inside) {
+      const up = books.find((b) => same(b.id, inside)) ?? (await latent(c, inside)) ?? refuse(404, "Not found");
+      if (!books.some((b) => same(b.id, up.id))) await keep(c, "Notebooks", up);
+      const known = books.find((b) => path(b.name).toLowerCase() === p.toLowerCase() && same(around(books, b)?.id, up.id));
+      if (known) return { id: known.id };
+      const n = { ...fresh(p), id: crypto.randomUUID().toUpperCase(), name: name.trim(), parent: up.id };
+      await keep(c, "Notebooks", n);
+      return { id: n.id };
+    }
+    const there = at(books, p);
+    if (there && path(full(books, there)).toLowerCase() === p.toLowerCase()) return { id: there.id };
     // Its id is taken where the one of that path has another name by now.
     const n = { ...fresh(p), ...(there && { id: crypto.randomUUID().toUpperCase() }), name: name.trim() };
     await keep(c, "Notebooks", n);
@@ -99,7 +110,7 @@ export default handle(async (req, res, q) => {
     fromHere(req);
     await owner(req);
     const b = await json(req);
-    if (typeof b.name === "string") return send(res, await make(b.name));
+    if (typeof b.name === "string") return send(res, await make(b.name, typeof b.inside === "string" ? b.inside : null));
     if (typeof b.doc !== "string" || typeof b.notebook !== "string" || typeof b.inside !== "boolean") refuse(400, "Bad request");
     await put(b.doc, b.notebook, b.inside);
     return send(res, {});

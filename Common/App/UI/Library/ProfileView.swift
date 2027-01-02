@@ -287,18 +287,21 @@ struct ProfileView: View {
 struct ProfileFacts: View {
     var profile: UserProfile
     var ask: (ProfileView.Step) -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        let large = textSize.isAccessibilitySize
+        let row = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
         VStack(spacing: 0) {
             ForEach(ProfileView.Step.allCases, id: \.self) { s in
                 let value = s.value(profile)
                 Button { ask(s) } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text(s.label).font(.subheadline).foregroundStyle(.secondary).frame(width: 84, alignment: .leading)
+                    row {
+                        Text(s.label).font(.subheadline).foregroundStyle(.secondary).frame(width: large ? nil : 84, alignment: .leading)
                         Text(value.isEmpty ? loc("Добавить") : value).foregroundStyle(value.isEmpty ? .tertiary : .primary)
                             .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 12)
                     .contentShape(.rect)
                 }

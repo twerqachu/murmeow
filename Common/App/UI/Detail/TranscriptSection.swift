@@ -132,7 +132,9 @@ private struct SegmentRow: View {
             Text(TimeFormat.short(segment.start))
                 .font(.caption.weight(.semibold).monospacedDigit())
                 .foregroundStyle(active ? tint : .secondary)
-                .frame(width: 44, alignment: .leading)
+                .lineLimit(1)
+                .fixedSize()
+                .frame(minWidth: 44, alignment: .leading)
             VStack(alignment: .leading, spacing: 4) {
                 if let speaker = segment.speaker {
                     VoiceName(name: speaker, recording: recording, tint: tint)

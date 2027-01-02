@@ -53,28 +53,35 @@ export function markdown(body, { picture = () => null, link = () => null } = {})
 }
 
 const MARKS = [
-  [/`([^`\n]+)`/, (m) => el("code", {}, m[1])],
-  [/\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]/, (m, link) => {
+  [/`([^`\n]+)`/g, (m) => el("code", {}, m[1])],
+  [/\[\[([^[\]|\n]+)(?:\|([^[\]\n]+))?\]\]/g, (m, link) => {
     const name = m[1].split("#")[0].trim().split("/").pop().replace(/\.md$/i, ""), to = link(name);
     return to ? el("a", { href: to }, m[2] ?? name) : el("span", {}, m[2] ?? name);
   }],
-  [/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/, (m) => out(m[2], m[1])],
-  [/https?:\/\/[^\s<>)\]]+[^\s<>)\].,;:!?]/, (m) => out(m[0], m[0])],
-  [/\*\*([^\n]+?)\*\*/, (m, l) => el("strong", {}, inline(m[1], l))],
-  [/~~([^\n]+?)~~/, (m, l) => el("s", {}, inline(m[1], l))],
-  [/==([^\n]+?)==/, (m, l) => el("mark", {}, inline(m[1], l))],
-  [/\*([^*\s][^*\n]*?)\*/, (m, l) => el("em", {}, inline(m[1], l))],
+  [/\[([^[\]\n]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, (m) => out(m[2], m[1])],
+  [/https?:\/\/[^\s<>)\]]+[^\s<>)\].,;:!?]/g, (m) => out(m[0], m[0])],
+  [/\*\*([^\n]+?)\*\*/g, (m, l) => el("strong", {}, inline(m[1], l))],
+  [/~~([^\n]+?)~~/g, (m, l) => el("s", {}, inline(m[1], l))],
+  [/==([^\n]+?)==/g, (m, l) => el("mark", {}, inline(m[1], l))],
+  [/\*([^*\s][^*\n]*?)\*/g, (m, l) => el("em", {}, inline(m[1], l))],
 ];
 const out = (href, text) => el("a", { href, target: "_blank", rel: "noopener noreferrer" }, text);
 
+/** Each mark is looked for again only behind the place it was found at, so a long line full of them stays quick. */
 function inline(s, link) {
-  const all = [];
-  while (s) {
-    let first, make;
-    for (const [mark, f] of MARKS) { const m = mark.exec(s); if (m && (!first || m.index < first.index)) [first, make] = [m, f]; }
-    if (!first) { all.push(s); break; }
-    all.push(s.slice(0, first.index), make(first, link));
-    s = s.slice(first.index + first[0].length);
+  const all = [], next = [];
+  let at = 0;
+  while (at < s.length) {
+    let first = -1;
+    for (const [n, [mark]] of MARKS.entries()) {
+      if (next[n] === undefined || next[n]?.index < at) { mark.lastIndex = at; next[n] = mark.exec(s); }
+      if (next[n] && (first < 0 || next[n].index < next[first].index)) first = n;
+    }
+    if (first < 0) break;
+    const m = next[first];
+    all.push(s.slice(at, m.index), MARKS[first][1](m, link));
+    at = m.index + m[0].length;
   }
+  if (at < s.length) all.push(s.slice(at));
   return all;
 }

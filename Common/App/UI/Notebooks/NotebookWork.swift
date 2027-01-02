@@ -32,7 +32,7 @@ struct NotebookTasks: View {
                 }
             }
         }
-        OpenItemsSection(recordings: recordings, ticks: true)
+        OpenItemsSection(recordings: recordings, titled: true)
         if !todos.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 SectionTitle(title: loc("Дела из заметок"), symbol: "")

@@ -45,6 +45,14 @@ final class AppModel {
     /// Names of the whole library put in order (see `EntityBoard`).
     private(set) var board = EntityBoard()
     @ObservationIgnored private var boardTask: Task<Void, Never>?
+    /// What has been read for the board, also by a pass that was cut short.
+    @ObservationIgnored private var boardParts: [UUID: EntityBoard.Part] = [:]
+    @ObservationIgnored private var graphTask: Task<Void, Never>?
+    /// Goes up whenever the graph is made anew.
+    @ObservationIgnored private var graphEdition = 0
+    /// Old recordings are being read again for their names, see `rereadEntities`.
+    @ObservationIgnored private var rereading = false
+    @ObservationIgnored private var rereads = 0
     private(set) var questions: [GraphQuestion] = []
     /// Without the cap: for those who agreed to answer thirty at once.
     private(set) var moreQuestions: [GraphQuestion] = []
@@ -159,7 +167,7 @@ final class AppModel {
         PixelStage.shared.show(.voice)
         try? context.save()
         // An answer about the past first has to become text: it goes to what it is about.
-        if [.memory, .question].contains(rec.replyTo?.kind) { processing.enqueue(rec, .transcribe(modelID: nil, language: nil)) } else { processing.autoProcess(rec) }
+        if [.memory, .question, .context].contains(rec.replyTo?.kind) { processing.enqueue(rec, .transcribe(modelID: nil, language: nil)) } else { processing.autoProcess(rec) }
     }
 
     /// Recordings the app did not live to finish.
@@ -184,7 +192,7 @@ final class AppModel {
         attach(rec, to: target)
         if target.kind == .memory { settled(rec); return }
         findPromises(in: rec)
-        if target.kind == .question { settled(rec); return }
+        if target.kind == .question || target.kind == .context { settled(rec); return }
         if UserDefaults.standard.bool(forKey: Prefs.autoAnalyze) { processing.enqueue(rec, .analyze) } else { settled(rec) }
     }
 
@@ -192,6 +200,12 @@ final class AppModel {
         rec.replyTo = target
         rec.title = loc("Ответ: \(QuestionTranslations.shared.shown(target.text))")
         if let source = recording(target.recordingID) {
+            if target.kind == .context {
+                rec.title = loc("Контекст: \(source.shownTitle)")
+                PixelStage.shared.show(.heart)
+                toast = loc("Добавлю к записи")
+                return
+            }
             if target.kind == .question {
                 FollowUpStore.shared.answer(source.id, target.text, with: rec.id)
                 PixelStage.shared.show(.heart)
@@ -239,50 +253,92 @@ final class AppModel {
     /// Reads the transcript again. What the user has already judged or closed stays as it is.
     func findPromises(in rec: Recording) {
         guard let t = rec.transcript, let speaker = rec.speaker else { return }
-        let judged = rec.promises.filter { rec.state($0) != ItemState() }
-        let quotes = Set(judged.map { CorrectionBook.key($0.quote) })
-        let found = PromiseFinder.find(in: t, speaker: speaker, said: rec.createdAt, people: people, strict: TasteStore.shared.taste.fewerPromises)
-            .filter { !quotes.contains(CorrectionBook.key($0.quote)) }
-            .compactMap { p -> Promise? in
-                var p = p
-                if !p.person.isEmpty { p.person = CorrectionStore.shared.book.resolve(.entity, p.person, in: rec.id)?.name ?? "" }
-                return p
-            }
-        rec.promises = (judged + found).sorted { ($0.start ?? 0) < ($1.start ?? 0) }
+        take(PromiseFinder.find(in: t, speaker: speaker, said: rec.createdAt, people: people, strict: TasteStore.shared.taste.fewerPromises), in: rec)
         try? context.save()
     }
 
-    /// Recordings made before promises existed.
-    func findMissingPromises() {
+    private func take(_ found: [Promise], in rec: Recording) {
+        let judged = rec.promises.filter { rec.state($0) != ItemState() }
+        let quotes = Set(judged.map { CorrectionBook.key($0.quote) })
+        let found = found.filter { !quotes.contains(CorrectionBook.key($0.quote)) }.map { p in
+            var p = p
+            if !p.person.isEmpty { p.person = CorrectionStore.shared.book.resolve(.entity, p.person, in: rec.id)?.name ?? "" }
+            return p
+        }
+        rec.promises = (judged + found).sorted { ($0.start ?? 0) < ($1.start ?? 0) }
+    }
+
+    /// Recordings made before promises existed. The reading is done away from the screen's thread, a few recordings at a
+    /// time; what the user changed meanwhile is left as it is.
+    func findMissingPromises() async {
         let all = (try? context.fetch(FetchDescriptor<Recording>(predicate: #Predicate { $0.transcriptData != nil }))) ?? []
         let tidied = UserDefaults.standard.bool(forKey: Prefs.tidiedTasks)
-        for rec in all {
-            if var a = rec.analysis {
-                let before = a
-                a.settleNames()
-                if a != before { rec.analysis = a }
+        for some in all.inParts(of: 50) {
+            let was = Dictionary(some.filter(\.isHere).compactMap { r in r.analysisData.map { (r.id, $0) } }) { a, _ in a }
+            let settled = await Self.settled(was)
+            for rec in some where rec.isHere { if let a = settled[rec.id], rec.analysisData == was[rec.id] { rec.analysis = a } }
+        }
+        let left = all.filter { $0.isHere && ($0.promisesData == nil || !tidied) }
+        let people = left.isEmpty ? [] : people, strict = TasteStore.shared.taste.fewerPromises
+        for some in left.inParts(of: 16) {
+            let texts = some.filter(\.isHere).compactMap { r in r.transcriptData.flatMap { t in r.speaker.map { Told(id: r.id, transcript: t, speaker: $0, said: r.createdAt) } } }
+            let found = await Self.promises(in: texts, people, strict)
+            let asked = Dictionary(texts.map { ($0.id, $0) }) { a, _ in a }
+            for rec in some where rec.isHere {
+                if let f = found[rec.id], let t = asked[rec.id], t.transcript == rec.transcriptData, t.speaker == rec.speaker { take(f, in: rec) }
             }
-            if rec.promisesData == nil || !tidied { findPromises(in: rec) }
+            try? context.save()
         }
         guard !tidied else { return }
-        dropEchoes(in: all)
+        await dropEchoes(in: all)
         UserDefaults.standard.set(true, forKey: Prefs.tidiedTasks)
         try? context.save()
     }
 
+    private struct Told: Sendable { var id: UUID, transcript: Data, speaker: Speaker, said: Date }
+
+    @concurrent nonisolated private static func promises(in texts: [Told], _ people: [String], _ strict: Bool) async -> [UUID: [Promise]] {
+        Dictionary(texts.compactMap { t in
+            (try? JSONDecoder().decode(Transcript.self, from: t.transcript)).map { (t.id, PromiseFinder.find(in: $0, speaker: t.speaker, said: t.said, people: people, strict: strict)) }
+        }) { a, _ in a }
+    }
+
+    /// Only those that changed.
+    @concurrent nonisolated private static func settled(_ all: [UUID: Data]) async -> [UUID: RecordingAnalysis] {
+        all.compactMapValues { d in
+            guard let before = try? JSONDecoder().decode(RecordingAnalysis.self, from: d) else { return nil }
+            var a = before
+            a.settleNames()
+            return a == before ? nil : a
+        }
+    }
+
     /// Earlier versions copied tasks from one recording into the next. The first one stays where it was said,
     /// and so does everything the user has rated or answered.
-    private func dropEchoes(in all: [Recording]) {
-        var seen = FeedbackLog.rejectedTasks()
-        for rec in all.sorted(by: { ($0.analysis?.createdAt ?? .now) < ($1.analysis?.createdAt ?? .now) }) {
-            guard var a = rec.analysis, a.taskQuotes == nil else { continue }
-            let before = a
-            func echo(_ kind: ItemKind, _ t: String) -> Bool { rec.state(kind, t) == ItemState() && seen.contains { TaskReader.same($0, t) } }
+    private func dropEchoes(in all: [Recording]) async {
+        let here = all.filter(\.isHere), was = Dictionary(here.map { ($0.id, $0.analysisData) }) { a, _ in a }
+        let fresh = await Self.withoutEchoes(here.compactMap { r in r.analysisData.map { ($0, r.itemStateData, r.id) } }, seen: FeedbackLog.rejectedTasks())
+        for rec in here where rec.isHere { if let a = fresh[rec.id], rec.analysisData == was[rec.id] { rec.analysis = a } }
+    }
+
+    @concurrent nonisolated private static func withoutEchoes(_ all: [(analysis: Data, states: Data?, id: UUID)], seen rejected: [String]) async -> [UUID: RecordingAnalysis] {
+        let read = all.compactMap { r in
+            (try? JSONDecoder().decode(RecordingAnalysis.self, from: r.analysis)).map { a in (r.id, a, r.states.flatMap { try? JSONDecoder().decode([String: ItemState].self, from: $0) } ?? [:]) }
+        }
+        var seen = rejected.map(TaskReader.Stems.init), out: [UUID: RecordingAnalysis] = [:]
+        for (id, before, states) in read.sorted(by: { $0.1.createdAt < $1.1.createdAt }) where before.taskQuotes == nil {
+            var a = before
+            func echo(_ kind: ItemKind, _ t: String) -> Bool {
+                guard (states[ItemState.key(kind, t)] ?? ItemState()) == ItemState() else { return false }
+                let s = TaskReader.Stems(t)
+                return seen.contains { $0.same(s) }
+            }
             a.actionItems.removeAll { echo(.action, $0) }
             a.followUps.removeAll { echo(.followUp, $0) }
-            seen += before.actionItems + before.followUps
-            if a != before { rec.analysis = a }
+            seen += (before.actionItems + before.followUps).map(TaskReader.Stems.init)
+            if a != before { out[id] = a }
         }
+        return out
     }
 
     func flip(_ p: Promise, in rec: Recording) {
@@ -315,59 +371,99 @@ final class AppModel {
     /// What the search looks through.
     func readDigests(_ recordings: [Recording]) {
         let titles = Dictionary(recordings.map { ($0.id, $0.shownTitle) }, uniquingKeysWith: { a, _ in a })
+        var added: [UUID: [String]] = [:]
+        for r in recordings where r.replyToData != nil {
+            if let q = r.replyTo, q.kind == .context, let t = r.transcript?.plainText, !t.isEmpty { added[q.recordingID, default: []].append(t) }
+        }
         LibraryDigests.shared.update(recordings.map {
             .init(id: $0.id, title: $0.title, createdAt: $0.createdAt, duration: $0.duration, transcript: $0.transcriptData, analysis: $0.analysisData,
                   states: $0.itemStates, speaker: $0.speaker?.name, promises: $0.openPromises, favorite: $0.isFavorite,
-                  added: FollowUpStore.shared[$0.id]?.facts ?? [], parent: $0.replyTo.flatMap { titles[$0.recordingID] },
+                  added: (FollowUpStore.shared[$0.id]?.facts ?? []) + (added[$0.id] ?? []), parent: $0.replyTo.flatMap { titles[$0.recordingID] },
                   asked: openQuestion(about: $0.id).map { QuestionTranslations.shared.shown($0.text) })
         })
     }
 
     // MARK: Connections
 
+    /// Away from the screen's thread, and never two at once. What one that was cut short has read is not read again.
     func rebuildGraph(_ recordings: [Recording]) {
-        var fresh: [UUID: (key: Int, source: GraphSource)] = [:]
-        for r in recordings {
-            let key = r.graphKey
-            // Cutting transcripts into sentences is the slow part: only for what has changed.
-            fresh[r.id] = graphSources[r.id].flatMap { $0.key == key ? $0 : nil } ?? (key, GraphSource(
-                id: r.id, title: r.title, date: r.createdAt, speaker: r.speaker, transcript: r.transcript, entities: r.analysis?.entities ?? [],
-                promises: r.promises.filter { r.state($0).rating != -1 }.map { ($0, !r.state($0).done) }))
+        guard mayRebuild(graphTask) else { return }
+        let raw = recordings.map(RawRecording.init), before = graphTask
+        before?.cancel()
+        graphTask = Task {
+            await before?.value
+            guard !Task.isCancelled else { return }
+            let fresh = await Self.cut(raw, graphSources)
+            guard !Task.isCancelled else { graphSources.merge(fresh) { $1 }; return }
+            graphSources = fresh
+            graphEdition += 1
+            let edition = graphEdition, sources = orderedSources, answers = GraphStore.shared.answers, roles = settledRoles, voices = unknownVoices
+            let made = await Self.connect(sources, answers, roles, voices)
+            guard !Task.isCancelled else { return }
+            // Something was answered meanwhile: what was made does not know of it.
+            if edition == graphEdition { (graph, questions, moreQuestions) = made } else { refreshGraph() }
         }
-        graphSources = fresh
-        refreshGraph()
     }
 
-    /// Away from the screen's thread: every transcript is read once, later only the changed ones.
+    /// For the benches: everything asked for so far has been worked out.
+    func graphReady() async { await graphTask?.value }
+
+    /// Cutting transcripts into sentences is the slow part: only for what has changed.
+    @concurrent nonisolated private static func cut(_ raw: [RawRecording], _ old: [UUID: (key: Int, source: GraphSource)]) async -> [UUID: (key: Int, source: GraphSource)] {
+        var out: [UUID: (key: Int, source: GraphSource)] = [:]
+        for r in raw {
+            if Task.isCancelled { break }
+            out[r.id] = old[r.id].flatMap { $0.key == r.key ? $0 : nil } ?? (r.key, r.graphSource)
+        }
+        return out
+    }
+
+    private typealias Connected = (PeopleGraph, [GraphQuestion], [GraphQuestion])
+
+    @concurrent nonisolated private static func connect(_ sources: [GraphSource], _ answers: [String: GraphAnswer], _ roles: Set<String>, _ voices: Set<UUID>) async -> Connected {
+        connected(sources, answers, roles, voices)
+    }
+
+    nonisolated private static func connected(_ sources: [GraphSource], _ answers: [String: GraphAnswer], _ roles: Set<String>, _ voices: Set<UUID>) -> Connected {
+        let graph = PeopleGraph(sources, answers: answers)
+        return (graph, GraphQuestion.all(graph, sources, answers: answers, settledRoles: roles, voices: voices),
+                GraphQuestion.all(graph, sources, answers: answers, settledRoles: roles, voices: voices, limit: 30))
+    }
+
+    /// Every transcript is read once, later only the changed ones. As with the graph, one at a time.
     func rebuildBoard(_ recordings: [Recording]) {
-        let sources = recordings.map { r in
-            var all = r.analysis?.entities ?? []
-            // Whoever sent the message counts even if the analysis left them out.
-            if let n = r.speaker?.name, !all.contains(where: { CorrectionBook.key($0.name) == CorrectionBook.key(n) }) { all.append(.init(kind: .person, name: n, detail: "")) }
-            return EntityBoard.Source(id: r.id, title: r.title, date: r.createdAt, transcript: r.transcriptData, entities: all, key: r.graphKey)
-        }
-        boardTask?.cancel()
-        let old = board.parts
+        guard mayRebuild(boardTask) else { return }
+        let raw = recordings.map(RawRecording.init), before = boardTask
+        before?.cancel()
         boardTask = Task {
-            let fresh = await Self.order(sources, old)
-            if !Task.isCancelled { withAnimation(Theme.motion) { board = fresh } }
+            await before?.value
+            guard !Task.isCancelled else { return }
+            let fresh = await Self.order(raw, boardParts)
+            guard !Task.isCancelled else { boardParts.merge(fresh.parts) { $1 }; return }
+            boardParts = fresh.parts
+            withAnimation(Theme.motion) { board = fresh }
         }
     }
 
-    @concurrent nonisolated private static func order(_ sources: [EntityBoard.Source], _ old: [UUID: EntityBoard.Part]) async -> EntityBoard { EntityBoard(sources, old: old) }
+    @concurrent nonisolated private static func order(_ raw: [RawRecording], _ old: [UUID: EntityBoard.Part]) async -> EntityBoard { EntityBoard(raw.map(\.boardSource), old: old) }
+
+    /// Each name found while the old recordings are read again can be in all the others, so everything would be put in
+    /// order again after every few of them. The first time goes on; the rest is one time, at the end.
+    private func mayRebuild(_ started: Task<Void, Never>?) -> Bool { !rereading || started == nil }
 
     private var orderedSources: [GraphSource] { graphSources.values.map(\.source).sorted { $0.date > $1.date } }
 
     func refreshGraph() {
-        let sources = orderedSources, answers = GraphStore.shared.answers
-        graph = PeopleGraph(sources, answers: answers)
-        // A role the user wrote or confirmed is not a guess any more.
-        let known = CorrectionStore.shared.book.items.filter { $0.field == .entity && $0.detail != nil }.compactMap { $0.to.map(CorrectionBook.key) }
+        graphEdition += 1
+        (graph, questions, moreQuestions) = Self.connected(orderedSources, GraphStore.shared.answers, settledRoles, unknownVoices)
+    }
+
+    /// A role the user wrote or confirmed is not a guess any more.
+    private var settledRoles: Set<String> {
+        Set(CorrectionStore.shared.book.items.filter { $0.field == .entity && $0.detail != nil }.compactMap { $0.to.map(CorrectionBook.key) }
             + ProfileStore.shared.profile.people.filter { !$0.role.isEmpty }.map { CorrectionBook.key($0.name) }
             // The user is not one of the people to ask about.
-            + [CorrectionBook.key(ProfileStore.shared.profile.name)]
-        questions = GraphQuestion.all(graph, sources, answers: answers, settledRoles: Set(known), voices: unknownVoices)
-        moreQuestions = GraphQuestion.all(graph, sources, answers: answers, settledRoles: Set(known), voices: unknownVoices, limit: 30)
+            + [CorrectionBook.key(ProfileStore.shared.profile.name)])
     }
 
     /// Every answer is remembered; "yes" and "no" also put the library right at once.
@@ -446,23 +542,50 @@ final class AppModel {
     }
 
     /// Recordings made before the model came, or before it learnt something, get the names it finds now.
+    /// `goingOn`: those read before the app was closed are left out.
     @discardableResult
-    func rereadEntities() async -> Int {
+    func rereadEntities(goingOn: Bool = false) async -> Int {
         guard let model = EntityModel.shared else { return 0 }
-        let head = EntityLearner.shared.head ?? model.base, confirmed = EntityLearner.shared.confirmed
-        var added = 0
-        for rec in (try? context.fetch(FetchDescriptor<Recording>())) ?? [] {
-            guard let t = rec.transcript, let a = rec.analysis, AnalysisService.matchesLanguage(t.plainText, code: "ru") else { continue }
-            let found = await Task.detached(priority: .userInitiated) { EntityFinder.entities(in: t, model: model, head: head, confirmed: confirmed) }.value
-            var b = a
-            EntityFinder.complete(&b, with: found)
-            b.settleNames()
-            CorrectionStore.shared.book.apply(to: &b, recording: rec.id)
-            if b != a { added += max(0, b.entities.count - a.entities.count); rec.analysis = b }
+        let learner = EntityLearner.shared
+        if !goingOn { learner.startReading() }
+        let head = learner.head ?? model.base, confirmed = learner.confirmed, done = learner.readSoFar
+        // A second one, after training, knows more: the first stops.
+        rereads += 1
+        let mine = rereads
+        rereading = true
+        defer {
+            if mine == rereads {
+                rereading = false
+                let all = (try? context.fetch(FetchDescriptor<Recording>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)]))) ?? []
+                rebuildGraph(all)
+                rebuildBoard(all)
+            }
         }
-        try? context.save()
-        EntityLearner.shared.markRead()
+        var added = 0
+        for some in ((try? context.fetch(FetchDescriptor<Recording>())) ?? []).filter({ !done.contains($0.id) }).inParts(of: 16) {
+            let ids = some.map(\.id), texts = Dictionary(some.filter { $0.analysisData != nil }.compactMap { r in r.transcriptData.map { (r.id, $0) } }) { a, _ in a }
+            let found = await Self.names(in: texts, model, head, confirmed)
+            guard mine == rereads else { return added }
+            for rec in some where rec.isHere && rec.transcriptData == texts[rec.id] {
+                guard let names = found[rec.id], let a = rec.analysis else { continue }
+                var b = a
+                EntityFinder.complete(&b, with: names)
+                b.settleNames()
+                CorrectionStore.shared.book.apply(to: &b, recording: rec.id)
+                if b != a { added += max(0, b.entities.count - a.entities.count); rec.analysis = b }
+            }
+            try? context.save()
+            learner.markRead(ids)
+        }
+        learner.markRead()
         return added
+    }
+
+    @concurrent nonisolated private static func names(in texts: [UUID: Data], _ model: EntityModel, _ head: EntityModel.Head, _ confirmed: [String: EntityModel.Kind]) async -> [UUID: [(entity: RecordingAnalysis.Entity, sure: Float)]] {
+        texts.compactMapValues { d in
+            guard let t = try? JSONDecoder().decode(Transcript.self, from: d), AnalysisService.matchesLanguage(t.plainText, code: "ru") else { return nil }
+            return EntityFinder.entities(in: t, model: model, head: head, confirmed: confirmed)
+        }
     }
 
     /// Writes the dataset to a file for sharing.
@@ -528,6 +651,48 @@ final class AppModel {
         }
         applyCorrections(text: false)
         toast = everywhere ? loc("Удалено везде") : loc("Удалено из записи")
+    }
+
+    /// Takes the user's own summary and what it says about the mistakes in the one before. When the people or the story
+    /// were wrong, the recording is read again: the title, the moments and the views were made of the same mistake.
+    func rewriteSummary(of rec: Recording, tldr: String, summary: [String]) {
+        guard var a = rec.analysis else { return }
+        let tldr = tldr.trimmingCharacters(in: .whitespacesAndNewlines), summary = summary.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        guard tldr != a.tldr || summary != a.summary else { return }
+        let heard = ([rec.transcript?.plainText ?? ""] + processing.contexts(of: rec.id)).joined(separator: "\n")
+        let lesson = SummaryLesson(was: [a.tldr] + a.summary, now: [tldr] + summary, heard: heard)
+        let own = OwnSummary(tldr: tldr, summary: summary, modelTldr: a.own?.modelTldr ?? a.tldr, modelSummary: a.own?.modelSummary ?? a.summary)
+        FeedbackLog.log(.summary, a.tldr, .removed, recording: rec, context: tldr)
+        CorrectionStore.shared.change { book in
+            // A name put back is welcome again.
+            for n in book.gone(from: rec.id) where !NameProof.strangers(in: ([tldr] + summary).joined(separator: "\n"), heard: "", people: [], denied: [n]).isEmpty { book.welcome(.entity, n) }
+            // Only here: somewhere else the same name may well be right. Taken out of a second recording it goes for good.
+            for n in lesson.gone { book.add(Correction(field: .entity, from: n, to: nil, recordingID: rec.id)) }
+            for r in lesson.renamed { book.add(Correction(field: .entity, from: r.from, to: r.to, textTo: r.to, recordingID: rec.id)) }
+        }
+        a.leaveOut(lesson.gone)
+        CorrectionStore.shared.book.apply(to: &a, recording: rec.id)
+        a.keep(own)
+        withAnimation(Theme.motion) {
+            if !rec.hasCustomTitle { rec.title = a.title }
+            rec.analysis = a
+        }
+        try? context.save()
+        if lesson.isEmpty || rec.transcript == nil { toast = loc("Запомнил"); return }
+        toast = loc("Запомнил, перечитываю запись")
+        processing.enqueue(rec, .analyze)
+    }
+
+    /// The model's words again, as they were before the user changed them.
+    func restoreSummary(of rec: Recording) {
+        guard var a = rec.analysis, let own = a.own else { return }
+        a.own = nil
+        a.tldr = own.modelTldr
+        a.summary = own.modelSummary
+        a.leaveOut(CorrectionStore.shared.book.gone(from: rec.id))
+        CorrectionStore.shared.book.apply(to: &a, recording: rec.id)
+        withAnimation(Theme.motion) { rec.analysis = a }
+        try? context.save()
     }
 
     /// Other names of the same sort, most frequent first.

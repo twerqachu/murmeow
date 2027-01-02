@@ -162,10 +162,17 @@ enum TaskReader {
     }
 
     /// One thing said twice in slightly different words.
-    static func same(_ a: String, _ b: String) -> Bool {
-        let x = stems(a), y = stems(b)
-        guard !x.isEmpty, !y.isEmpty else { return CorrectionBook.key(a) == CorrectionBook.key(b) }
-        return Double(x.intersection(y).count) / Double(max(x.count, y.count)) >= 0.7
+    static func same(_ a: String, _ b: String) -> Bool { Stems(a).same(Stems(b)) }
+
+    /// A task taken apart once, to be compared with many.
+    struct Stems {
+        private let key: String, stems: Set<String>
+        init(_ s: String) { (key, stems) = (CorrectionBook.key(s), TaskReader.stems(s)) }
+
+        func same(_ o: Stems) -> Bool {
+            guard !stems.isEmpty, !o.stems.isEmpty else { return key == o.key }
+            return Double(stems.intersection(o.stems).count) / Double(max(stems.count, o.stems.count)) >= 0.7
+        }
     }
 
     /// Longer beginnings than a promise compares: "суд" must not meet "судьба".

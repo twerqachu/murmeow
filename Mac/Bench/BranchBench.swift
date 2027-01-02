@@ -46,6 +46,7 @@ enum BranchBench {
             switch r.kind {
             case .start: "start"
             case .question: "?\(r.lane)"
+            case .add: "add"
             case .open: "open\(r.lane)"
             case .answer: "!\(r.lane)"
             }

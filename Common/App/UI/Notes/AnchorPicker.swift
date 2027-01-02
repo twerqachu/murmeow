@@ -143,7 +143,7 @@ struct AnchorPicker: View {
         func names(_ fits: (RecordingAnalysis.EntityKind) -> Bool) -> [Item] {
             things.filter { fits($0.kind) }.map { t in Item(id: "name \(t.id)", title: t.name, kind: t.kind.one.lowercased(), symbol: t.kind.symbol, mark: link(.name(t.kind, t.name)), also: t.also) }
         }
-        let books = NotebookStore.shared.notebooks.map { Item(id: "book \($0.id)", title: $0.name, kind: loc("Блокнот").lowercased(), symbol: "book.closed", mark: link(.notebook($0.id))) }
+        let books = NotebookStore.shared.labelled.map { Item(id: "book \($0.id)", title: $0.name, kind: loc("Блокнот").lowercased(), symbol: "book.closed", mark: link(.notebook($0.id))) }
         let said = recordings.map { Item(id: "recording \($0.id)", title: $0.shownTitle, kind: RelativeAge.short($0.createdAt), symbol: "waveform", mark: link(.recording($0.id))) }
         // A plain note must not get the name of a locked one into its text by a slip.
         let notes = store.notes.filter { n in n.id != note && (secret || !n.isLocked) && store.text(n.id)?.title.isEmpty == false }.sorted { $0.modified > $1.modified }

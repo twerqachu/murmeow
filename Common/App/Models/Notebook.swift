@@ -25,9 +25,8 @@ struct Notebook: Codable, Hashable, Identifiable {
     var cover: NotebookCover?
     /// Notes beside the recordings. nil from a Murmeow that does not know of them.
     var notes: [Page]?
-
-    /// Its name as a path of documents: "Work / Plans" → "Work/Plans".
-    var path: String { NeonPlace.path(name) }
+    /// The notebook it lies in. Its own id: on the shelf, by choice. nil: nobody has said, or a Murmeow that does not know of it.
+    var parent: UUID?
 
     /// The book reads from the beginning of the life; what has no year yet comes last, in the order it was told.
     var chapters: [Entry] {
@@ -40,6 +39,21 @@ extension Notebook {
     /// the same one. `Common/Docs/PROTOCOL.md` has the rule.
     init(path: String, created: Date) {
         self.init(id: Self.id(path: path), name: path.split(separator: "/").joined(separator: " / "), created: created)
+    }
+
+    /// Which notebook lies in which, as far as it holds: one that is gone holds nothing, and of two devices that put notebooks
+    /// into each other neither wins, those in the ring lie on the shelf.
+    static func places(_ all: [Notebook]) -> [UUID: UUID] {
+        let said = Dictionary(all.map { ($0.id, $0.parent) }, uniquingKeysWith: { a, _ in a })
+        func above(_ id: UUID) -> UUID? { said[id].flatMap(\.self).flatMap { $0 != id && said[$0] != nil ? $0 : nil } }
+        var out: [UUID: UUID] = [:]
+        for n in all {
+            guard let first = above(n.id) else { continue }
+            var at = first, seen: Set<UUID> = [first]
+            while at != n.id, let next = above(at), seen.insert(next).inserted || next == n.id { at = next }
+            if at != n.id { out[n.id] = first }
+        }
+        return out
     }
 
     static func id(path: String) -> UUID {

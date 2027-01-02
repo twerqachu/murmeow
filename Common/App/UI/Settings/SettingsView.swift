@@ -24,6 +24,10 @@ struct SettingsView: View {
                 set: { let c = Calendar.current.dateComponents([.hour, .minute], from: $0); app.reminders.minutes = (c.hour ?? 9) * 60 + (c.minute ?? 0) })
     }
 
+    private func keepToken(_ t: String) {
+        do { try Keychain.save(t, for: "hf_token") } catch { app.toast = error.localizedDescription }
+    }
+
     private func openNotificationSettings() {
         #if os(iOS)
         let link = UIApplication.openNotificationSettingsURLString
@@ -187,8 +191,8 @@ struct SettingsView: View {
 
             Section {
                 SecureField("hf_…", text: $hfToken)
-                    .onSubmit { Keychain.save(hfToken, for: "hf_token") }
-                    .onChange(of: hfToken) { _, v in Keychain.save(v, for: "hf_token") }
+                    .onSubmit { keepToken(hfToken) }
+                    .onChange(of: hfToken) { _, v in keepToken(v) }
             } header: {
                 Text("Токен Hugging Face")
             } footer: {

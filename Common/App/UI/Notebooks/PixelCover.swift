@@ -67,17 +67,19 @@ struct NotebookCard: View {
     /// Pictures instead of words; VoiceOver still says the words.
     @ViewBuilder private var counts: some View {
         let open = notebook.entries.reduce(0) { $0 + ($1.chapter?.openQuestions.count ?? 0) }
-        let entries = notebook.entries.count, pages = notebook.isLife ? 0 : notebook.pageCount
-        if entries + pages == 0 {
+        let all = NotebookStore.shared.whole(notebook), inner = NotebookStore.shared.below(notebook.id).count
+        let entries = all.entries.count, pages = all.isLife ? 0 : all.pageCount
+        if entries + pages + inner == 0 {
             Text(notebook.countLabel)
         } else {
             HStack(spacing: 10) {
                 if entries > 0 { count(entries, notebook.isLife ? "book" : "waveform") }
                 if pages > 0 { count(pages, "note.text") }
+                if inner > 0 { count(inner, "books.vertical") }
                 if open > 0 { count(open, "questionmark.circle") }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(notebook.countLabel + (open > 0 ? " · " + loc("\(open) вопросов") : ""))
+            .accessibilityLabel(all.countLabel + (inner > 0 ? " · " + loc("\(inner) блокнотов") : "") + (open > 0 ? " · " + loc("\(open) вопросов") : ""))
         }
     }
 

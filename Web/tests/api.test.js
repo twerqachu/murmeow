@@ -182,7 +182,7 @@ async function noted(n, id, more = {}) {
   await sql("INSERT INTO murmeow.papers VALUES ('Notes', $1, 1, $2)", N(n), pack({ id: N(n), created: 5, modified: 6, pinned: false, folder: dir, text: { title: id.split("/").pop().slice(0, -3), body: "x" }, ...more }));
   await sql("INSERT INTO murmeow.documents VALUES ($1, $2, 'p')", N(n), id);
 }
-const books = async () => Object.fromEntries((await call("shelves")).notebooks.map((n) => [n.name, n.notes]));
+const books = async () => Object.fromEntries((await call("shelves")).notebooks.map((n) => [n.full, n.notes]));
 
 test("the folders of Pumice are notebooks", async () => {
   // Common/Tests/NoteTests.swift has the same two.
@@ -194,6 +194,19 @@ test("the folders of Pumice are notebooks", async () => {
   await sql("INSERT INTO murmeow.papers VALUES ('Notebooks', 'H', 1, $1)", pack({ id: "H", name: "Home", created: 0, entries: [], notes: [{ note: N(3), added: 1 }] }));
   assert.deepEqual(await books(), { Home: ["Home/new.md"], Work: ["Work/moved.md"], "Work / Plans": ["Work/Plans/a.md"] });
   assert.equal((await sql("SELECT 1 FROM murmeow.papers WHERE shelf = 'Notebooks'")).length, 1, "looking changes nothing");
+});
+
+test("a notebook lies in another one", async () => {
+  await sql("DELETE FROM murmeow.papers"); await sql("DELETE FROM murmeow.documents"); await sql("DELETE FROM documents");
+  const add = (id, more) => sql("INSERT INTO murmeow.papers VALUES ('Notebooks', $1, 1, $2)", id, pack({ id, created: 0, entries: [], notes: [], ...more }));
+  await add("A", { name: "Дом", parent: "A" }); await add("B", { name: "Сад", parent: "a" }); await add("C", { name: "Дом / Кухня" }); await add("D", { name: "Раз", parent: "E" }); await add("E", { name: "Два", parent: "D" }); await add("F", { name: "Ничей", parent: "Z" });
+  const all = (await call("shelves")).notebooks, seen = (x) => Object.fromEntries(x.map((n) => [n.full, n.parent]));
+  assert.deepEqual(seen(all), { Дом: null, "Дом / Сад": "A", "Дом / Кухня": "A", Раз: null, Два: null, Ничей: null });
+  const post = (name, inside) => call("shelves", { method: "POST", body: { name, inside } }), { id } = await post("Грядки", "B");
+  assert.equal((await post("грядки", "B")).id, id, "there is one already"); assert.equal((await post("X", "nowhere")).status, 404);
+  const made = (await call("shelves")).notebooks.find((n) => n.id === id);
+  assert.equal(made.path, "Дом/Сад/Грядки"); assert.equal(made.parent, "B");
+  assert.equal((await post("Дом / Сад / Грядки")).id, id, "found by its path");
 });
 
 test("a note is put into a notebook and taken out as the app does it", async () => {

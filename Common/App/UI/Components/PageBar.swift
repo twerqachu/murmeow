@@ -70,7 +70,7 @@ private struct PageTitle: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .font(.system(size: 30, weight: .semibold))
+            .font(.pageTitle)
             .tracking(-0.4)
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("page")).maxY } action: { end?.wrappedValue = $0 }

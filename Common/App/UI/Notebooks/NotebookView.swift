@@ -27,17 +27,23 @@ struct NotebookView: View {
     @State private var confirmDelete = false
     @State private var choosing = false
     @State private var asking = false
+    @State private var naming = false
+    /// Of a notebook in this one.
+    @State private var innerSettings: NotebookRef?
     /// nil until one is chosen: the recordings, or the notes where there is nothing else.
     @State private var chosen: NotebookTab?
     @State private var opened: Page?
     @Namespace private var zoom
     @State private var door = VaultDoor()
 
-    private enum Page: Hashable { case recording(UUID), note(NoteRef), chapter(ChapterRef) }
+    private enum Page: Hashable { case recording(UUID), note(NoteRef), chapter(ChapterRef), notebook(NotebookRef) }
 
     var body: some View {
         if let n = NotebookStore.shared[ref.id] {
+            let store = NotebookStore.shared, inner = store.children(of: n.id), whole = store.whole(n)
             let inside = Set(n.entries.map(\.recording)), mine = recordings.filter { inside.contains($0.id) }
+            // Numbers, tasks and answers take in the notebooks in this one; the lists show what lies here itself.
+            let within = Set(whole.entries.map(\.recording)), all = inner.isEmpty ? mine : recordings.filter { within.contains($0.id) }
             let tabs: [NotebookTab] = n.isLife ? [.recordings, .notes] : [.recordings, .notes, .tasks]
             let tab = Binding(get: { chosen ?? (mine.isEmpty && n.pageCount > 0 ? .notes : .recordings) }, set: { chosen = $0 })
             ScrollView {
@@ -46,11 +52,17 @@ struct NotebookView: View {
                         Button { showSettings = true } label: { NotebookFace(notebook: n).frame(width: 104) }
                             .buttonStyle(.plain).help("Настройки блокнота").accessibilityHint("Открывает настройки блокнота")
                         VStack(alignment: .leading, spacing: 10) {
+                            if let up = store.parent(of: n.id) { Text(store.label(up.id)).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head) }
                             Text(n.name).pageTitle()
-                            NotebookFacts(notebook: n, recordings: mine)
+                            NotebookFacts(notebook: whole, recordings: all)
                         }
                     }
-                    HStack(spacing: 10) { actions(n, isEmpty: mine.isEmpty && n.pageCount == 0) }
+                    HStack(spacing: 10) { actions(n, isEmpty: all.isEmpty && whole.pageCount == 0) }
+                    if !inner.isEmpty {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140, maximum: 240), spacing: 14, alignment: .top)], spacing: 14) {
+                            NotebookCards(notebooks: inner, settings: $innerSettings) { opened = .notebook(NotebookRef(id: $0)) }
+                        }
+                    }
                     Picker("Раздел", selection: tab.animation(Theme.motion)) {
                         ForEach(tabs) { Text($0.title(isLife: n.isLife)).tag($0) }
                     }
@@ -69,7 +81,7 @@ struct NotebookView: View {
                                 NotebookRecordings(notebook: n.id, recordings: mine, zoom: zoom) { opened = .recording($0) }
                             }
                         case .notes: NotebookNotes(notebook: n, door: door) { opened = .note(NoteRef(id: $0)) }
-                        case .tasks: NotebookTasks(notebook: n, recordings: mine)
+                        case .tasks: NotebookTasks(notebook: whole, recordings: all)
                         }
                     }
                 }
@@ -86,14 +98,18 @@ struct NotebookView: View {
             #endif
             .pageBar(n.name) {
                 Menu {
+                    Button { naming = true } label: { Label("Новый блокнот здесь…", systemImage: "plus") }
                     Button { choosing = true } label: { Label("Выбрать заметки…", systemImage: "note.text") }
-                    if !n.entries.isEmpty || !(n.notes ?? []).isEmpty { ShareLink(item: NotebookExporter.file(n, mine)) { Label("Поделиться", systemImage: "square.and.arrow.up") } }
+                    MoveNotebookMenu(notebook: n.id)
+                    if !whole.entries.isEmpty || !(whole.notes ?? []).isEmpty { ShareLink(item: NotebookExporter.file(n, recordings)) { Label("Поделиться", systemImage: "square.and.arrow.up") } }
                     Button { showSettings = true } label: { Label("Настройки блокнота", systemImage: "slider.horizontal.3") }
                     Button(role: .destructive) { confirmDelete = true } label: { Label("Удалить блокнот", systemImage: "trash") }
                 } label: { Image(systemName: "ellipsis") }
                 .accessibilityLabel("Ещё")
             }
             .sheet(isPresented: $showSettings) { NotebookSettings(ref: ref) }
+            .sheet(item: $innerSettings) { NotebookSettings(ref: $0) }
+            .namesNotebook(isPresented: $naming) { name, life in NotebookStore.shared.create(name, isLife: life, in: n.id) }
             .sheet(isPresented: $choosing) { NotebookNotePicker(ref: ref) }
             .sheet(isPresented: $asking) { AskView(question: "", notebook: n.id) }
             .navigationDestination(item: $opened) { page in
@@ -106,6 +122,7 @@ struct NotebookView: View {
                     #endif
                 case .note(let ref): NoteView(ref: ref).id(ref)
                 case .chapter(let ref): ChapterView(ref: ref)
+                case .notebook(let ref): NotebookView(ref: ref).id(ref)
                 }
             }
             .opensVault(door)
@@ -128,6 +145,8 @@ struct NotebookView: View {
         Button { write(into: n) } label: { Image(systemName: "square.and.pencil") }
             .buttonStyle(RingButtonStyle(size: 44)).frame(width: 44, height: 44).help("Новая заметка").accessibilityLabel("Новая заметка")
             .hotkey(.n) { write(into: n) }
+        Button { naming = true } label: { Image(systemName: "rectangle.stack.badge.plus") }
+            .buttonStyle(RingButtonStyle(size: 44)).frame(width: 44, height: 44).help("Новый блокнот здесь").accessibilityLabel("Новый блокнот здесь")
         if !isEmpty {
             Button { asking = true } label: { PixelCat().frame(width: 22) }
                 .buttonStyle(RingButtonStyle(size: 44)).frame(width: 44, height: 44).help("Спросить этот блокнот").accessibilityLabel("Спросить этот блокнот")
@@ -176,8 +195,9 @@ private struct NotebookFacts: View {
         let sound = recordings.reduce(0) { $0 + ($1.hasAudio ? $1.duration : 0) }, pages = notebook.pageCount
         let tasks = notebook.isLife ? 0 : OpenItemsSection.count(recordings) + NotebookTasks.todos(notebook).count
         let questions = notebook.entries.reduce(0) { $0 + ($1.chapter?.openQuestions.count ?? 0) }
+        let inner = NotebookStore.shared.below(notebook.id).count
         VStack(alignment: .leading, spacing: 6) {
-            if notebook.entries.isEmpty, pages == 0 {
+            if notebook.entries.isEmpty, pages == 0, inner == 0 {
                 Text(notebook.countLabel)
             } else {
                 FlowLayout(spacing: 12) {
@@ -185,6 +205,7 @@ private struct NotebookFacts: View {
                     if sound > 0 { fact("clock", TimeFormat.human(sound), loc("Длительность \(TimeFormat.human(sound))")) }
                     if pages > 0 { fact("note.text", "\(pages)", loc("\(pages) заметок")) }
                     if tasks > 0 { fact("checklist", "\(tasks)", loc("\(tasks) открытых дел")) }
+                    if inner > 0 { fact("books.vertical", "\(inner)", loc("\(inner) блокнотов")) }
                     if questions > 0 { fact("questionmark.circle", "\(questions)", loc("\(questions) вопросов")) }
                 }
                 if !names.isEmpty { fact("person", names.prefix(3).joined(separator: ", ") + (names.count > 3 ? " +\(names.count - 3)" : ""), names.joined(separator: ", ")).lineLimit(1) }
@@ -328,12 +349,18 @@ struct QuestionBlock: View {
 /// The whole notebook as one Markdown file.
 @MainActor
 enum NotebookExporter {
+    /// `recordings` may be all there are: those of the notebook and of the ones in it are taken from them.
     static func markdown(_ n: Notebook, _ recordings: [Recording]) -> String {
+        ([n] + NotebookStore.shared.below(n.id)).map { part($0, $0.id == n.id ? n.name : NotebookStore.shared.label($0.id), recordings) }.joined(separator: "\n\n")
+    }
+
+    private static func part(_ n: Notebook, _ name: String, _ all: [Recording]) -> String {
         // What is locked does not leave this way.
         let pages = Set(n.notes?.map(\.note) ?? []), notes = NotesStore.shared.plain.filter { pages.contains($0.id) }.map { "# \(NotesStore.shared.title($0.id))\n\n" + ($0.text?.body ?? "") }
-        guard n.isLife else { return "# \(n.name)\n\n" + (recordings.map { MarkdownExporter.markdown(for: $0) } + notes).joined(separator: "\n\n---\n\n") }
+        let inside = Set(n.entries.map(\.recording)), recordings = all.filter { inside.contains($0.id) }
+        guard n.isLife else { return "# \(name)\n\n" + (recordings.map { MarkdownExporter.markdown(for: $0) } + notes).joined(separator: "\n\n---\n\n") }
         let byID = Dictionary(recordings.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        return "# \(n.name)\n\n" + (n.chapters.compactMap { e -> String? in
+        return "# \(name)\n\n" + (n.chapters.compactMap { e -> String? in
             guard let c = e.chapter, let r = byID[e.recording] else { return nil }
             return "## \(r.title)\n\n" + (c.time.isEmpty ? "" : "*\(c.time.capitalizedFirst)*\n\n") + c.text
         } + notes).joined(separator: "\n\n")

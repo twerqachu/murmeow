@@ -161,6 +161,7 @@ extension FolderPlace: TextPlace {
 @MainActor
 final class SyncTests: XCTestCase {
     func testTheWordsOfRecordingsGoOnlyWhenAskedFor() async throws {
+        let own = UserDefaults.standard.bool(forKey: "sync.neon.texts")
         (FolderPlace.said, FolderPlace.sent) = ([:], 0)
         let a = try Device(try folder()), one = try a.add("one"), two = try a.add("two")
         try a.add("nothing said")
@@ -198,7 +199,7 @@ final class SyncTests: XCTestCase {
         a.sync.takesTexts = false
         await a.run()
         XCTAssertEqual(FolderPlace.said, [:])
-        XCTAssertFalse(UserDefaults.standard.bool(forKey: "sync.neon.texts"), "the user's own switch is not touched")
+        XCTAssertEqual(UserDefaults.standard.bool(forKey: "sync.neon.texts"), own, "the user's own switch is not touched")
     }
 
     /// A device with a library of its own and the folder both see.

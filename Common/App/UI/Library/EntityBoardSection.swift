@@ -4,20 +4,24 @@ import SwiftUI
 struct SoonSection: View {
     var days: [EntityBoard.Day]
     @State private var all = false
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        // Large text needs the whole width: the day goes above the words.
+        let large = textSize.isAccessibilitySize
+        let row = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 14))
         if !days.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 SectionTitle(title: loc("Скоро"), symbol: "").padding(.bottom, 4)
                 ForEach(all ? days : Array(days.prefix(4))) { d in
                     NavigationLink { RecordingPage(id: d.quote.recording) } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: 14) {
+                        row {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(day(d.day)).font(.subheadline.weight(.semibold))
                                 Text(d.day.formatted(.dateTime.day().month(.abbreviated).locale(LibraryIndex.locale))).font(.caption).foregroundStyle(.secondary)
                             }
-                            .frame(width: 82, alignment: .leading)
-                            Text(d.quote.text).font(.reading).lineSpacing(2).lineLimit(3)
+                            .frame(width: large ? nil : 82, alignment: .leading)
+                            Text(d.quote.text).font(.reading).lineSpacing(2).lineLimit(large ? 6 : 3)
                         }
                         .multilineTextAlignment(.leading)
                         .padding(.vertical, 11)

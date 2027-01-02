@@ -12,6 +12,7 @@ struct RecordingFacts: View {
                 origin
                 HStack(spacing: 14) { details }
             }
+            VStack(alignment: .leading, spacing: 6) { origin; details }
         }
         .font(.footnote.monospacedDigit())
         .foregroundStyle(.secondary)

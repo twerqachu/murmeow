@@ -20,6 +20,9 @@ struct Correction: Codable, Hashable, Identifiable {
     var textTo: String?
     /// Only for this recording; nil means everywhere.
     var recordingID: UUID?
+
+    /// `textTo`, unless the word is one like "я". Such a rule may have been kept by an older version.
+    var fixInText: String? { CorrectionBook.isPronoun(from) ? nil : textTo }
 }
 
 /// Everything the user has corrected. Applied to every new analysis, so a mistake the
@@ -33,6 +36,14 @@ struct CorrectionBook: Codable {
         s.trimmingCharacters(in: CharacterSet(charactersIn: "# \n\t")).lowercased().replacingOccurrences(of: "ё", with: "е")
     }
 
+    /// "Я → Дима" is right about who that is, but in the text it would put a name for every "я" of the library.
+    static func isPronoun(_ s: String) -> Bool { pronouns.contains(key(s)) }
+    private static let pronouns = Set("""
+    я меня мне мной мною ты тебя тебе тобой тобою он его него ему нему им ним нем она ее нее ей ней ею нею оно мы нас нам нами вы вас вам вами \
+    они их них ими ними себя себе собой мой моя мое мои твой твоя твое твои наш наша наше наши ваш ваша ваше ваши свой своя свое свои кто что это \
+    i me my mine myself you your yours he him his she her hers it its we us our ours they them their theirs who this that
+    """.split(whereSeparator: \.isWhitespace).map(String.init))
+
     // MARK: Learning
 
     mutating func add(_ new: Correction) {
@@ -42,6 +53,7 @@ struct CorrectionBook: Codable {
         let from = Self.key(new.from)
         guard !from.isEmpty, new.to?.isEmpty != true else { return }
         // "Олег → Олег Петров" would grow with every pass over the text.
+        new.textTo = new.fixInText
         if let t = new.textTo, Self.fix(t, from: new.from, to: t) != t { new.textTo = nil }
 
         if new.recordingID == nil {
@@ -79,6 +91,11 @@ struct CorrectionBook: Codable {
 
     mutating func remove(_ id: UUID) { items.removeAll { $0.id == id } }
 
+    /// People the user has taken out of this recording, or out of all.
+    func gone(from recording: UUID) -> [String] {
+        items.filter { $0.field == .entity && $0.to == nil && ($0.recordingID == nil || $0.recordingID == recording) && PersonName.isKnown(PersonName.base($0.from)) }.map { PersonName.base($0.from) }
+    }
+
     // MARK: Applying
 
     private func find(_ field: CorrectionField, _ name: String, _ recording: UUID?) -> Correction? {
@@ -114,7 +131,7 @@ struct CorrectionBook: Codable {
         }
         a.tags = names(.tag, a.tags, recording)
         a.sentiment.emotions = names(.emotion, a.sentiment.emotions, recording)
-        for c in textFixes { a.replaceText { Self.fix($0, from: c.from, to: c.textTo!) } }
+        for c in items where c.recordingID == nil || c.recordingID == recording { if let to = c.fixInText { a.replaceText { Self.fix($0, from: c.from, to: to) } } }
     }
 
     private func names(_ field: CorrectionField, _ list: [String], _ recording: UUID?) -> [String] {
@@ -122,7 +139,7 @@ struct CorrectionBook: Codable {
         return list.compactMap { resolve(field, $0, in: recording)?.name }.filter { seen.insert(Self.key($0)).inserted }
     }
 
-    private var textFixes: [Correction] { items.filter { $0.textTo != nil && $0.recordingID == nil } }
+    private var textFixes: [Correction] { items.filter { $0.fixInText != nil && $0.recordingID == nil } }
 
     func fixed(_ s: String) -> String { textFixes.reduce(s) { Self.fix($0, from: $1.from, to: $1.textTo!) } }
 
@@ -133,10 +150,11 @@ struct CorrectionBook: Codable {
     // MARK: For the model
 
     /// Past mistakes as examples. A name goes in only when this transcript has it: a small model retells the rest.
-    func promptHints(for text: String, limit: Int = 12) -> String {
+    /// What was said about this very recording goes in whatever its text is.
+    func promptHints(for text: String, recording: UUID? = nil, limit: Int = 12) -> String {
         let text = Self.key(text)
-        let ranked = items.filter { $0.recordingID == nil && $0.field != .emotion }
-            .map { c in (c, text.contains(Self.key(c.from)) || c.to.map { text.contains(Self.key($0)) } == true) }
+        let ranked = items.filter { ($0.recordingID == nil || $0.recordingID == recording) && $0.field != .emotion }
+            .map { c in (c, c.recordingID != nil || text.contains(Self.key(c.from)) || c.to.map { text.contains(Self.key($0)) } == true) }
             .filter { $0.1 || $0.0.field == .tag }
             .sorted { ($0.1 ? 1 : 0, $0.0.date) > ($1.1 ? 1 : 0, $1.0.date) }
             .prefix(limit).map(\.0)

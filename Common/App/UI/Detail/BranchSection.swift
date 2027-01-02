@@ -10,7 +10,7 @@ struct BranchSection: View {
 
     var body: some View {
         let found = replies.compactMap { r in r.replyTo.map { Branch.Reply(id: r.id, to: $0, date: r.createdAt) } }
-        let branch = Branch(from: root(found), replies: found, open: app.openQuestion(about:))
+        let branch = Branch(from: root(found), replies: found, adding: recording.transcriptData == nil ? nil : recording.id, open: app.openQuestion(about:))
         if branch.rows.count > 1 {
             VStack(alignment: .leading, spacing: 16) {
                 SectionTitle(title: loc("Вопросы и дополнения"), symbol: "")
@@ -75,6 +75,7 @@ private struct BranchRow: View {
                 // Elsewhere it is only shown: it is asked on the page it is about.
                 if q.recording == current { AnswerField(question: q).id(q.id) }
             }
+        case .add(let id): if let r = app.recording(id) { AddContext(recording: r) }
         case .answer(let id, let q):
             if let r = app.recording(id) {
                 page(id) {
@@ -115,14 +116,14 @@ private struct BranchRow: View {
     private var isFilled: Bool {
         switch row.kind {
         case .start, .answer: true
-        case .question, .open: false
+        case .question, .open, .add: false
         }
     }
 
     private var isCurrent: Bool {
         switch row.kind {
         case .start(let id), .answer(let id, _): id == current
-        case .question, .open: false
+        case .question, .open, .add: false
         }
     }
 
@@ -151,6 +152,27 @@ private struct BranchRow: View {
                 if !isFilled { ctx.fill(rect(x(row.lane) - 3, y - 3, 6, 6), with: .color(Theme.paper)) }
             }
         }
+    }
+}
+
+/// Says more about a recording than was said in it: in writing or by voice, whenever it comes to mind.
+private struct AddContext: View {
+    var recording: Recording
+    @Environment(AppModel.self) private var app
+    @State private var writing = false
+    @State private var speaking = false
+
+    var body: some View {
+        Button { writing = true } label: { Label("Добавить контекст", systemImage: "plus").font(.subheadline.weight(.medium)).contentShape(.rect) }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            // Their own, so that they also open over a recording that is itself in a sheet.
+            .sheet(isPresented: $writing, onDismiss: { speaking = app.voiceReply != nil }) { ReplySheet(target: .context(of: recording)) }
+            #if os(iOS)
+            .fullScreenCover(isPresented: $speaking, onDismiss: { app.voiceReply = nil }) { RecorderView() }
+            #else
+            .sheet(isPresented: $speaking, onDismiss: { app.voiceReply = nil }) { RecorderView().frame(width: 520, height: 680) }
+            #endif
     }
 }
 

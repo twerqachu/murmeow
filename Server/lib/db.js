@@ -72,6 +72,11 @@ CREATE TABLE IF NOT EXISTS murmeow.tokens (
   created TIMESTAMPTZ NOT NULL DEFAULT now(),
   used TIMESTAMPTZ
 );
+-- Browsers that are signed in. Only the hash of the cookie is kept, see auth.js.
+CREATE TABLE IF NOT EXISTS murmeow.sessions (
+  hash TEXT PRIMARY KEY,
+  expires TIMESTAMPTZ NOT NULL
+);
 -- What the user opened to others by a link. "data" is sealed with a key that is only in the link, after the #.
 CREATE TABLE IF NOT EXISTS murmeow.shares (
   id UUID PRIMARY KEY,

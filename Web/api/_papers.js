@@ -18,8 +18,33 @@ export function idOf(p) {
   const h = crypto.createHash("sha256").update(`murmeow-notebook:${p.normalize("NFC").toLowerCase()}`).digest("hex").toUpperCase();
   return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20, 32)].join("-");
 }
+const same = (a, b) => String(a).toUpperCase() === String(b).toUpperCase();
+/** The notebook one lies in, as `Notebook.places`: its own id or none is the shelf, and so is a ring. */
+export function around(books, n) {
+  const up = (x) => (x.parent && !same(x.parent, x.id) && books.find((b) => same(b.id, x.parent))) || null, first = up(n), seen = new Set([first]);
+  for (let x = first; x; seen.add(x)) { x = up(x); if (x === n) return null; if (seen.has(x)) break; }
+  return first;
+}
+/** Its name with those around it: "Дом / Сад". */
+export const full = (books, n) => { const up = around(books, n); return up ? `${full(books, up)} / ${n.name}` : n.name; };
 /** The notebook a path of documents belongs to. */
-export const at = (books, p) => books.find((b) => b.id.toUpperCase() === idOf(p)) ?? books.find((b) => path(b.name).toLowerCase() === path(p).toLowerCase());
+export const at = (books, p) => books.find((b) => same(b.id, idOf(p))) ?? books.find((b) => path(full(books, b)).toLowerCase() === path(p).toLowerCase());
+/** "Дом / Сад", of which nobody has said where it lies, goes into "Дом" where there is one, as `NotebookStore.nested`. Only for looking: the app writes it down. */
+export function nest(books) {
+  const parts = (n) => path(n.name).split("/");
+  for (const n of books.filter((b) => !b.parent && parts(b).length > 1).sort((a, b) => parts(a).length - parts(b).length)) {
+    const all = parts(n);
+    for (let k = all.length - 1; k > 0; k--) {
+      const up = at(books, all.slice(0, k).join("/"));
+      if (!up || up === n) continue;
+      n.parent = up.id;
+      if (!around(books, n)) { delete n.parent; continue; }
+      n.name = all.slice(k).join(" / ");
+      break;
+    }
+  }
+  return books;
+}
 /** The same from nothing. */
 export const fresh = (p, created = now()) => ({ id: idOf(p), name: p.split("/").join(" / "), isLife: false, created, entries: [], notes: [] });
 

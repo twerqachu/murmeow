@@ -191,3 +191,152 @@ final class FeelTests: XCTestCase {
         for f in swipes { XCTAssertLessThan(f.duration, 0.2, f.name) }
     }
 }
+
+final class NameProofTests: XCTestCase {
+    private let spoken = "Сегодня приходил Андрей, Андрей Клюев. Хочу, чтобы запомнилось. Милы посидели, поговорили, работа, Дима и вот это всё. Потом сходили в зал."
+    private let people = ["Андрей Клюев", "Дима"]
+
+    func testAMisheardWordIsNobody() {
+        XCTAssertEqual(NameProof.doubtful(in: spoken, people: people).map(\.name), ["Мила"])
+        XCTAssertEqual(NameProof.strangers(in: "Андрей встретился с Димой и Милой, они посидели вместе.", heard: spoken, people: people), ["Мила"])
+        XCTAssertEqual(NameProof.strangers(in: "Дмитрий и Андрей Клюев сходили в зал. Вера в себя.", heard: spoken, people: people), [])
+        // Heard in the middle of a sentence, she is there whatever the list of names says.
+        XCTAssertEqual(NameProof.strangers(in: "Автор видел Милу.", heard: "Вчера видел Милу в зале.", people: []), [])
+    }
+
+    func testAGenitiveDoesNothingInThePlural() {
+        XCTAssertEqual(NameProof.misheard(in: spoken, heard: spoken), ["Мила"])
+        XCTAssertEqual(NameProof.misheard(in: "Был в гостях. Милы хорошо посидели.", heard: ""), ["Мила"])
+        for s in ["Маше позвонили вечером.", "Вику встретили у школы.", "Кати не было дома.", "Марии подарили цветы.", "Мила пришла, посидели.", "Саши нет, решили без него."] {
+            XCTAssertEqual(NameProof.misheard(in: s, heard: s), [], s)
+        }
+    }
+
+    func testSomebodyIsTakenOutOfASentence() {
+        XCTAssertEqual(NameProof.without("Мила", in: "Андрей встретился с Димой и Милой, они посидели вместе."), "Андрей встретился с Димой, они посидели вместе.")
+        XCTAssertEqual(NameProof.without("Мила", in: "Мила и Дима сходили в зал."), "Дима сходили в зал.")
+        XCTAssertEqual(NameProof.without("Мила", in: "Сходили в зал. Мила осталась дома."), "Сходили в зал.")
+        XCTAssertEqual(NameProof.without("Мила", in: "Миланский вокзал и Дима."), "Миланский вокзал и Дима.")
+    }
+
+    func testWhoWasNotThere() {
+        XCTAssertEqual(NameProof.denied(in: "Милы там не было", heard: spoken), ["Мила"])
+        XCTAssertEqual(NameProof.denied(in: "Это не Мила, а Миша. Мы были втроём.", heard: spoken), ["Мила"])
+        XCTAssertEqual(NameProof.denied(in: "С нами был ещё Миша, не хотел уходить.", heard: spoken), [])
+    }
+
+    func testAnEditTeaches() {
+        let was = ["Андрей встретился с Димой и Милой, они посидели вместе и пошли в зал.", "Совместное времяпровождение с Димой и Милой."]
+        let gone = SummaryLesson(was: was, now: ["Андрей встретился с Димой, они посидели вместе и пошли в зал.", "Совместное времяпровождение с Димой."], heard: spoken)
+        XCTAssertEqual(gone.gone, ["Мила"])
+        XCTAssertFalse(gone.isRewritten)
+        let other = SummaryLesson(was: was, now: was.map { $0.replacingOccurrences(of: "Милой", with: "Мишей") }, heard: spoken)
+        XCTAssertEqual(other.renamed, [.init(from: "Мила", to: "Миша")])
+        // Дима was there; leaving him out is a matter of taste.
+        XCTAssertEqual(SummaryLesson(was: ["Андрей и Дима сходили в зал."], now: ["Андрей сходил в зал."], heard: spoken).gone, [])
+    }
+
+    func testTasteNeedsMoreThanOneShortLine() {
+        let long = "Автор встретился с Андреем, они посидели вместе, поговорили о работе и затем отправились в зал."
+        let own = OwnSummary(tldr: "Мы с Андреем сходили в зал.", summary: [], modelTldr: long, modelSummary: [])
+        XCTAssertNil(SummaryTaste([own]).most)
+        XCTAssertTrue(SummaryTaste([own]).firstPerson)
+        XCTAssertEqual(SummaryTaste([own, own]).most, 6)
+        XCTAssertTrue(SummaryTaste([own, own], since: .now.addingTimeInterval(60)).isEmpty)
+    }
+
+    func testAPronounIsNeverReplacedInTheText() throws {
+        let text = "Я не знаю, зачем я живу."
+        var t = Transcript(engineName: "", modelID: "", language: "ru", segments: [.init(start: 0, end: 2, text: text)])
+        // Kept by an older version, so not by way of `add`.
+        let old = Correction(field: .entity, from: "Я", to: "Дима", textTo: "Дима"), book = CorrectionBook([old])
+        book.apply(to: &t)
+        XCTAssertEqual(t.segments[0].text, text)
+        XCTAssertEqual(book.fixed(text), text)
+        XCTAssertEqual(book.resolve(.entity, "я", in: nil)?.name, "Дима")
+        var new = CorrectionBook()
+        new.add(old)
+        XCTAssertEqual(new.items.map(\.textTo), [nil])
+        new.add(Correction(field: .entity, from: "Алег", to: "Олег", textTo: "Олег"))
+        XCTAssertEqual(new.fixed("Я видел Алега."), "Я видел Олега.")
+    }
+
+    func testARuleForOneRecordingStaysThere() {
+        let here = UUID()
+        let book = CorrectionBook([Correction(field: .entity, from: "Мила", to: nil, recordingID: here)])
+        XCTAssertTrue(book.promptHints(for: spoken, recording: here).contains("Мила"))
+        XCTAssertEqual(book.promptHints(for: spoken, recording: UUID()), "")
+        XCTAssertEqual(book.gone(from: here), ["Мила"])
+        XCTAssertEqual(book.gone(from: UUID()), [])
+    }
+
+    func testAPlaceForMoreEndsTheBranch() {
+        let a = UUID(), b = UUID(), to = ReplyTarget(recordingID: a, kind: .context, text: "context", sourceTitle: "")
+        XCTAssertEqual(Branch(from: a, replies: [], adding: a) { _ in nil }.rows.map(\.kind), [.start(a), .add(a)])
+        let rows = Branch(from: a, replies: [.init(id: b, to: to, date: .now)], adding: b) { _ in nil }.rows
+        XCTAssertEqual(rows.map(\.kind), [.start(a), .question(to), .answer(b, to: to), .add(b)])
+        XCTAssertEqual(rows.map(\.lane), [0, 1, 1, 2])
+    }
+
+    func testOwnWordsOutliveANewAnalysis() throws {
+        var a = try JSONDecoder().decode(RecordingAnalysis.self, from: Data(#"{"title":"T","tldr":"Старое","summary":[],"sentiment":{"score":0,"label":"","emotions":[]},"importance":5,"people":[],"keyMoments":[],"actionItems":[],"tags":[],"perspectives":[],"modelName":"m","createdAt":0,"language":"ru"}"#.utf8))
+        XCTAssertNil(a.own)
+        a.keep(OwnSummary(tldr: "Моё", summary: ["Раз"], modelTldr: "Старое", modelSummary: []))
+        let back = try JSONDecoder().decode(RecordingAnalysis.self, from: JSONEncoder().encode(a))
+        XCTAssertEqual(back.tldr, "Моё")
+        XCTAssertEqual(back.own?.modelTldr, "Старое")
+    }
+}
+
+final class CatalogTests: XCTestCase {
+    /// What a repository holds may be changed by whoever owns it; a commit may not.
+    func testEveryModelIsPinned() throws {
+        for m in ModelCatalog.speech + ModelCatalog.tinyPacks + ModelCatalog.language + ModelCatalog.image where m.repo != nil {
+            XCTAssertNotNil(m.revision?.wholeMatch(of: /[0-9a-f]{40}/), m.id)
+            if m.tokenizerRepo != nil { XCTAssertNotNil(m.tokenizerRevision?.wholeMatch(of: /[0-9a-f]{40}/), m.id) }
+            if m.runtime == .llamaCpp { XCTAssertNotNil(m.sha256?.wholeMatch(of: /[0-9a-f]{64}/), m.id) }
+        }
+    }
+}
+
+@MainActor
+final class RereadingTests: XCTestCase {
+    func testReadingGoesOnWhereItStopped() {
+        let l = EntityLearner.shared, ids = (0..<3).map { _ in UUID() }
+        l.startReading()
+        XCTAssertFalse(l.hasRead)
+        l.markRead([ids[0]]); l.markRead([ids[1]])
+        XCTAssertEqual(l.readSoFar, Set(ids.prefix(2)))
+        l.markRead()
+        XCTAssertTrue(l.hasRead)
+        XCTAssertEqual(l.readSoFar, [])
+        l.markRead([ids[2]]); l.startReading()
+        XCTAssertFalse(l.hasRead)
+        XCTAssertEqual(l.readSoFar, [])
+    }
+
+    func testABoardCutShortIsNotShownAsWhole() async {
+        let s = EntityBoard.Source(id: UUID(), title: "a", date: .now, transcript: nil, entities: [.init(kind: .person, name: "Марина", detail: "")], key: 1)
+        XCTAssertEqual(EntityBoard([s]).things.map(\.name), ["Марина"])
+        let t = Task { while !Task.isCancelled { await Task.yield() }; return EntityBoard([s]) }
+        t.cancel()
+        let cut = await t.value
+        XCTAssertTrue(cut.things.isEmpty && cut.parts.isEmpty)
+    }
+
+    func testARecordingReadElsewhereIsTheSame() throws {
+        let r = Recording(title: "a", duration: 5, source: .recorded)
+        r.transcript = Transcript(engineName: "x", modelID: "x", language: "ru", segments: [.init(start: 0, end: 5, text: "Я завтра пришлю Марине договор. Олег позвонит.")])
+        let p = Promise(mine: true, person: "Марина", text: "Пришлю договор", due: nil, quote: "Я завтра пришлю Марине договор.")
+        let no = Promise(mine: true, person: "Олег", text: "Нет", due: nil, quote: "Олег позвонит.")
+        r.promises = [p, no]
+        r.updateState(no) { $0.rating = -1 }
+        let key = r.graphKey, g = RawRecording(r).graphSource
+        XCTAssertEqual(g.promises.map(\.promise.id), [p.id])
+        XCTAssertEqual(g.promises.map(\.open), [true])
+        XCTAssertEqual(g.sentences.count, 2)
+        r.updateState(p) { $0.done = true }
+        XCTAssertNotEqual(r.graphKey, key)
+        XCTAssertEqual(RawRecording(r).graphSource.promises.map(\.open), [false])
+    }
+}

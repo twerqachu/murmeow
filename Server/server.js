@@ -14,7 +14,9 @@ const pages = Object.fromEntries(fs.readdirSync(dir).filter((f) => TYPES[path.ex
 pages["/"] = pages["/index.html"];
 
 const server = http.createServer(async (req, res) => {
-  const { pathname } = new URL(req.url, "http://localhost");
+  // "GET //" is no address, and an error thrown here would end the whole server.
+  let pathname;
+  try { ({ pathname } = new URL(req.url, "http://localhost")); } catch { res.statusCode = 400; return res.end("Bad address"); }
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "no-referrer");
   res.setHeader("Content-Security-Policy", "default-src 'self'; img-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");

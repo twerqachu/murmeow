@@ -126,6 +126,19 @@ test("the page signs in, searches, changes and deletes", async () => {
   assert.equal((await page("GET", `recording?id=${id}`)).status, 404);
 });
 
+test("signing out ends the session itself, and only that one", async () => {
+  const signIn = async () => (await fetch(base + "login", { method: "POST", body: JSON.stringify({ key: KEY }) })).headers.get("set-cookie").split(";")[0];
+  const as = (Cookie, m, p) => fetch(base + p, { method: m, headers: { Cookie, "X-Murmeow": "1" } });
+  const [a, b] = [await signIn(), await signIn()];
+  assert.equal((await as(a, "GET", "look")).status, 200);
+  const out = await as(a, "POST", "logout");
+  assert.match(out.headers.get("set-cookie"), /^murmeow=; .*Max-Age=0/);
+  assert.equal((await as(a, "GET", "look")).status, 401);
+  assert.equal((await as(b, "GET", "look")).status, 200);
+  await (await db()).query("UPDATE murmeow.sessions SET expires = now() - interval '1 second'");
+  assert.equal((await as(b, "GET", "look")).status, 401);
+});
+
 test("papers keep their versions", async () => {
   const q = "paper?shelf=Notebooks&key=K", paper = { version: 1, modified: 5, value: b64({ id: "K", name: "Trip", entries: [] }) };
   const { version } = await (await call("PUT", q, paper, { "X-Seen": "0" })).json();
@@ -228,6 +241,13 @@ test("somebody who has not signed in cannot send much", async () => {
     assert.equal((await fetch(base + p, { method: "POST", body: "null" })).status, p === "login" ? 401 : 404, p);
   }
   assert.equal((await fetch(base + "login", { method: "POST", body: JSON.stringify({ key: KEY }) })).status, 200);
+});
+
+test("a notebook in another one is named in full", async () => {
+  const a = crypto.randomUUID().toUpperCase(), b = crypto.randomUUID().toUpperCase();
+  for (const [id, name, parent] of [[a, "Дом", a], [b, "Сад", a]]) assert.equal((await call("PUT", `paper?shelf=Notebooks&key=${id}`, { version: 1, modified: 5, value: b64({ id, name, parent, entries: [] }) }, { "X-Seen": "0" })).status, 200);
+  const { notebooks } = await (await call("GET", "shelves")).json();
+  assert.deepEqual([a, b].map((id) => notebooks.find((n) => n.id === id).name), ["Дом", "Дом / Сад"]);
 });
 
 test("a notebook names its notes", async () => {

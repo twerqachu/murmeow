@@ -146,7 +146,7 @@ final class FolderSync {
     func connect(client: String, refresh: String) async throws {
         let k = GoogleKeys(client: client, refresh: refresh)
         let who = try await DrivePlace(root: root) { try await k.key(fresh: $0) }.owner().email
-        Keychain.save(refresh, for: Self.driveSecret)
+        try Keychain.save(refresh, for: Self.driveSecret)
         UserDefaults.standard.set(who, forKey: Self.driveKey)
         (driveOwner, keys, error) = (who, k, nil)
     }
@@ -173,7 +173,7 @@ final class FolderSync {
     func connect(neon pasted: String) async throws {
         let a = try NeonPlace.Account(pasted)
         _ = try await NeonPlace.revision(a)
-        Keychain.save(a.connection, for: Self.neonSecret)
+        try Keychain.save(a.connection, for: Self.neonSecret)
         (base, error) = (a, nil)
     }
 
@@ -189,13 +189,13 @@ final class FolderSync {
         let a = ServerPlace.Account(address: try ServerPlace.address(address), key: key.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !a.key.isEmpty else { throw ServerPlace.Failure.key }
         _ = try await ServerPlace.revision(a)
-        keep(try await ServerPlace.exchange(a, name: Self.deviceName))
+        try keep(await ServerPlace.exchange(a, name: Self.deviceName))
         error = nil
     }
 
-    private func keep(_ a: ServerPlace.Account) {
+    private func keep(_ a: ServerPlace.Account) throws {
+        try Keychain.save(a.key, for: Self.secret)
         UserDefaults.standard.set(a.address, forKey: Self.serverKey)
-        Keychain.save(a.key, for: Self.secret)
         account = a
     }
 
@@ -238,14 +238,14 @@ final class FolderSync {
             // The server forgets this device as well, when it can be reached.
             if ServerPlace.isToken(a.key) { Task { _ = try? await ServerPlace.ask(a, "DELETE", "token") } }
             UserDefaults.standard.removeObject(forKey: Self.serverKey)
-            Keychain.save("", for: Self.secret)
+            try? Keychain.save("", for: Self.secret)
             account = nil
         } else if driveOwner != nil {
             UserDefaults.standard.removeObject(forKey: Self.driveKey)
-            Keychain.save("", for: Self.driveSecret)
+            try? Keychain.save("", for: Self.driveSecret)
             (driveOwner, keys) = (nil, nil)
         } else if base != nil {
-            Keychain.save("", for: Self.neonSecret)
+            try? Keychain.save("", for: Self.neonSecret)
             base = nil
             // Another database has to be asked for anew.
             takesTexts = false
@@ -337,7 +337,7 @@ final class FolderSync {
             guard isOn else { return }
             do {
                 // Connected before devices had tokens of their own.
-                if self.place == nil, let a = account, !ServerPlace.isToken(a.key) { keep(try await ServerPlace.exchange(a, name: Self.deviceName)) }
+                if self.place == nil, let a = account, !ServerPlace.isToken(a.key) { try keep(await ServerPlace.exchange(a, name: Self.deviceName)) }
                 let place = try makePlace()
                 error = nil
                 do { try await pass(place, context, busy, allowDeletions, remove) } catch { await place.close(); throw error }

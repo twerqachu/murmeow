@@ -1,20 +1,32 @@
 import SwiftUI
 
-struct SummarySection: View {
+/// What the recording is about and what is to be done come first, then `extras` (the picture, the questions, the notebooks),
+/// and the details last.
+struct SummarySection<Extras: View>: View {
     @Bindable var recording: Recording
     var tint: Color
+    var rewrite: () -> Void
+    @ViewBuilder var extras: Extras
     @Environment(AudioPlayer.self) private var player
     @Environment(AppModel.self) private var app
     @State private var newTag = ""
+    @Environment(\.dynamicTypeSize) private var textSize
+    @ScaledMetric(relativeTo: .caption) private var tagWidth = 90
+    @ScaledMetric(relativeTo: .subheadline) private var timeWidth = 44
     private var style: StyleStore { .shared }
 
     var body: some View {
         if let a = recording.analysis {
             VStack(alignment: .leading, spacing: 30) {
-                if !a.summary.isEmpty { bullets(a) }
+                VStack(alignment: .leading, spacing: 14) {
+                    if !a.summary.isEmpty { bullets(a) }
+                    Button(action: rewrite) { Label("Исправить содержание", systemImage: "pencil").font(.subheadline).foregroundStyle(.secondary).contentShape(.rect) }
+                        .buttonStyle(.plain)
+                }
                 promises
                 if !a.actionItems.isEmpty && !style.isHidden(.tasks) && Blocks.shared.tasks { tasks(loc("Задачи"), kind: .action, items: a.actionItems) }
                 if !a.followUps.isEmpty && !style.isHidden(.followUps) && Blocks.shared.tasks { tasks(loc("Фоллоуапы"), kind: .followUp, items: a.followUps) }
+                extras
                 if !a.keyMoments.isEmpty && !style.isHidden(.moments) { moments(a) }
                 if !a.entities.isEmpty && !style.isHidden(.entities) { entities(a) }
                 if !style.isHidden(.tags) { tags(a) }
@@ -23,6 +35,7 @@ struct SummarySection: View {
         } else {
             promises
             CallToAction(recording: recording, tint: tint)
+            extras
         }
     }
 
@@ -33,7 +46,7 @@ struct SummarySection: View {
             SectionTitle(title: loc("Главное"), symbol: "")
             ForEach(a.summary, id: \.self) { item in
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text("—").foregroundStyle(.tertiary)
+                    Text("—").foregroundStyle(.secondary)
                     LinkedText(item).font(.reading).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -60,8 +73,8 @@ struct SummarySection: View {
     }
 
     private func tasks(_ title: String, kind: ItemKind, items: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionTitle(title: title, symbol: "")
+        VStack(alignment: .leading, spacing: 0) {
+            SectionTitle(title: title, symbol: "").padding(.bottom, 4)
             ForEach(items, id: \.self) { TaskRow(recording: recording, kind: kind, text: $0) }
         }
     }
@@ -75,7 +88,9 @@ struct SummarySection: View {
                     Text(m.time.map { TimeFormat.short($0) } ?? "—")
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(.secondary)
-                        .frame(width: 44, alignment: .leading)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .frame(minWidth: timeWidth, alignment: .leading)
                     LinkedText(m.text).font(.reading).multilineTextAlignment(.leading).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                 }
@@ -95,11 +110,13 @@ struct SummarySection: View {
         return VStack(alignment: .leading, spacing: 14) {
             SectionTitle(title: loc("Сущности"), symbol: "")
             ForEach(groups, id: \.0) { kind, items in
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                // Beside large names there is no room for the word.
+                let row = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+                row {
                     Text(kind.title)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .frame(width: 120, alignment: .leading)
+                        .frame(minWidth: 120, maxWidth: textSize.isAccessibilitySize ? nil : 120, alignment: .leading)
                     FlowLayout(spacing: 6) {
                         ForEach(items) { e in
                             RemovableChip(text: e.name, help: e.detail.isEmpty ? nil : e.detail, onEdit: { app.correcting = target(e) }) {
@@ -122,7 +139,7 @@ struct SummarySection: View {
                 TextField("добавить", text: $newTag)
                     .textFieldStyle(.plain)
                     .font(.caption)
-                    .frame(width: 90)
+                    .frame(width: tagWidth)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
                     .overlay(Capsule(style: .circular).strokeBorder(Theme.outline, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))

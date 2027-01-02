@@ -19,6 +19,12 @@ struct AnalysisOptions {
     var entityHead: EntityModel.Head?
     /// What the user has said about names.
     var confirmedNames: [String: EntityModel.Kind] = [:]
+    /// What the user has said about this recording since: as true as the recording itself.
+    var added: [String] = []
+    /// People the user has said were not there.
+    var gone: [String] = []
+    /// The summary in the user's own words.
+    var own: OwnSummary?
 }
 
 /// Turns a transcript into a `RecordingAnalysis` with any `LLMEngine`.
@@ -39,17 +45,35 @@ enum AnalysisService {
             return cleanThink(note)
         }
 
-        progress(0.75, .read, loc("Читаю запись"))
         // Names get a question of their own; in one answer with everything else a small model is careless about them.
         let spoken = transcript.plainText
         let russian = matchesLanguage(spoken, code: "ru")
         let english = !russian && English.speaks(spoken)
         let asksNames = (russian || english) && engine.readsNames
-        let system = systemPrompt(language: language, perspectives: options.perspectives, names: !asksNames, tasks: !asksNames) + options.corrections
+        let told = options.added.joined(separator: "\n"), heard = told.isEmpty ? spoken : spoken + "\n" + told
+        let gone = options.gone + NameProof.denied(in: told, heard: spoken) + (russian ? NameProof.misheard(in: spoken, heard: heard) : [])
+        // Before anything is written: a word that is no name must not become somebody in the summary.
+        var named: [RecordingAnalysis.Entity] = [], hints = ""
+        if asksNames {
+            progress(0.68, .entities, loc("Ищу людей, места и даты"))
+            // Without an answer the names both checks are sure of are still there.
+            let found = (try? await NameReader.read(heard, engine: engine)) ?? []
+            try Task.checkCancellation()
+            named = NameReader.settle(found, in: heard, model: EntityModel.shared, head: options.entityHead)
+            named.removeAll { e in e.kind == .person && gone.contains { CorrectionBook.key($0) == CorrectionBook.key(e.name) } }
+            if russian {
+                for d in NameProof.doubtful(in: spoken, people: named.filter { $0.kind == .person }.map(\.name)) { hints += "\n\"\(d.word)\" in the transcript is a misheard word, not a person: there is no \(d.name) in it." }
+            }
+        }
+        for n in gone { hints += "\nThere was no \(n): never write this name." }
+        progress(0.75, .read, loc("Читаю запись"))
+        let system = systemPrompt(language: language, perspectives: options.perspectives, names: !asksNames, tasks: !asksNames) + options.corrections + hints
             + (options.guidance.isEmpty || options.perspectives.isEmpty ? "" : "\nOnly for \(options.perspectives.map { "\"\($0.rawValue)\"" }.joined(separator: ", ")): \(options.guidance)")
         let user = options.memory + "Recording length: \(TimeFormat.short(duration)).\nTranscript:\n\(material)"
+            + (told.isEmpty ? "" : "\n\nThe user added this about the recording later. It is true, and where it differs from the transcript it is right:\n" + told)
+            + (options.own.map { "\n\nThe user has written what this recording says in their own words, and they are right:\n" + ([$0.tldr] + $0.summary).joined(separator: "\n") } ?? "")
             // Small models follow what they read last.
-            + (options.memory.isEmpty ? "" : "\n\nEnd of transcript. Describe only what is said in it. People, companies, plans and dates that appear only in the background notes must not be in your answer.")
+            + (options.memory.isEmpty ? "" : "\n\nEnd of transcript. Describe only what is said in it\(told.isEmpty ? "" : " and in what the user added"). People, companies, plans and dates that appear only in the background notes must not be in your answer.")
         let obj = try await engine.analyze(system: system, user: user) { p in
             let (kind, label) = step(p.field)
             progress(min(0.98, 0.75 + Double(p.tokens) / 1400 * 0.23), kind, label)
@@ -69,16 +93,12 @@ enum AnalysisService {
             }
         }
         // What isn't in the recording was made up or leaked from the background notes.
-        result.entities.removeAll { !isMentioned($0.name, in: spoken) }
-        result.people.removeAll { !isMentioned($0.name, in: spoken) }
+        result.entities.removeAll { !isMentioned($0.name, in: heard) }
+        result.people.removeAll { !isMentioned($0.name, in: heard) }
         // Deterministic second pass: Apple's NaturalLanguage tagger catches names the
         // small model skipped. Only adds, never removes.
         if asksNames {
-            progress(0.88, .entities, loc("Ищу людей, места и даты"))
-            // Without an answer the names both checks are sure of are still there.
-            let found = (try? await NameReader.read(spoken, engine: engine)) ?? []
-            try Task.checkCancellation()
-            result.entities = NameReader.settle(found, in: spoken, model: EntityModel.shared, head: options.entityHead).map { e in
+            result.entities = named.map { e in
                 var e = e
                 e.kind = options.confirmedNames[CorrectionBook.key(e.name)] ?? e.kind
                 return e
@@ -116,6 +136,8 @@ enum AnalysisService {
             for e in EntityTagger.entities(in: spoken) where !result.entities.contains(where: { sharesWord($0.name, e.name) }) { result.entities.append(e) }
         }
         result.settleNames()
+        result.entities.removeAll { CorrectionBook.isPronoun($0.name) }
+        if !gone.isEmpty { result.entities.removeAll { e in e.kind == .person && gone.contains { CorrectionBook.key($0) == CorrectionBook.key(e.name) } } }
         // Timestamps past the end are hallucinated.
         result.keyMoments = result.keyMoments.map { m in
             var m = m
@@ -136,6 +158,11 @@ enum AnalysisService {
                 user: material, json: false, maxTokens: 260, onProgress: { _ in })
             let cleaned = text.map { cleanThink($0) } ?? ""
             if !cleaned.isEmpty, Self.matchesLanguage(cleaned, code: code) { result.perspectives.append(.init(kind: kind, text: cleaned)) }
+        }
+        // Told or not, a small model sometimes brings in somebody else. The list of names is checked above, the sentences here.
+        if russian || !gone.isEmpty {
+            func strangers() -> [String] { NameProof.strangers(in: result.prose, heard: heard, people: result.entities.filter { $0.kind == .person }.map(\.name), denied: gone) }
+            result.leaveOut(strangers())
         }
         result.perspectives.sort { a, b in
             RecordingAnalysis.PerspectiveKind.allCases.firstIndex(of: a.kind)! < RecordingAnalysis.PerspectiveKind.allCases.firstIndex(of: b.kind)!

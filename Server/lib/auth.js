@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 
-const DAYS = 90;
+/** How long a browser stays signed in. */
+export const DAYS = 90;
 const NAME = "murmeow";
 
 function key() {
@@ -21,7 +22,10 @@ export { same };
 
 export const isKey = (k) => typeof k === "string" && same(k, key());
 
-const sign = (until) => crypto.createHmac("sha256", key()).update(`session:${until}`).digest("hex");
+/** A browser that signed in has a cookie nobody can guess. As with tokens only its hash is kept, so signing out ends it for
+    good, and a new key ends all of them. */
+export const newSession = () => crypto.randomBytes(32).toString("base64url");
+export const hashSession = (s) => crypto.createHmac("sha256", key()).update(`session:${s}`).digest("hex");
 
 function cookie(req) {
   for (const p of (req.headers.cookie ?? "").split(";")) {
@@ -35,24 +39,23 @@ function cookie(req) {
 export const newToken = () => `mt_${crypto.randomBytes(32).toString("base64url")}`;
 export const hashToken = (t) => crypto.createHmac("sha256", key()).update(`token:${t}`).digest("hex");
 
-/** Who asks: `{ kind: "key" | "token" | "web", rights: "full" | "read", id }`, or null. `find` looks a token up by its hash.
-    A new key signs everyone out: the cookie is signed with it. */
-export async function who(req, find) {
+/** Who asks: `{ kind: "key" | "token" | "web", rights: "full" | "read", id }`, or null. `findToken` and `findSession`
+    look one up by its hash. */
+export async function who(req, findToken, findSession) {
   const bearer = /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1]?.trim();
   if (bearer) {
     if (bearer.startsWith("mt_")) {
-      const t = await find(hashToken(bearer));
+      const t = await findToken(hashToken(bearer));
       return t ? { kind: "token", rights: t.rights, id: t.id } : null;
     }
     return isKey(bearer) ? { kind: "key", rights: "full" } : null;
   }
-  const [until, mark] = (cookie(req) ?? "").split(".");
-  if (!until || !mark || !(Number(until) > Date.now()) || !same(mark, sign(until))) return null;
-  return { kind: "web", rights: "full" };
+  const c = cookie(req), hash = c && hashSession(c);
+  return hash && (await findSession(hash)) ? { kind: "web", rights: "full", session: hash } : null;
 }
 
-export function session(req, on) {
+/** `value` is a new session, or nothing to take the cookie away. */
+export function sessionCookie(req, value) {
   const secure = req.socket?.encrypted || String(req.headers["x-forwarded-proto"] ?? "").split(",")[0] === "https";
-  const until = Date.now() + DAYS * 864e5;
-  return `${NAME}=${on ? `${until}.${sign(until)}` : ""}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${on ? DAYS * 86400 : 0}${secure ? "; Secure" : ""}`;
+  return `${NAME}=${value ?? ""}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${value ? DAYS * 86400 : 0}${secure ? "; Secure" : ""}`;
 }

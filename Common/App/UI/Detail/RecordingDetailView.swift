@@ -10,13 +10,6 @@ enum DetailTab: String, CaseIterable, Identifiable {
         case .transcript: loc("Текст")
         }
     }
-    var symbol: String {
-        switch self {
-        case .summary: "list.bullet.rectangle"
-        case .insights: "bubble.left.and.bubble.right"
-        case .transcript: "doc.text"
-        }
-    }
 }
 
 struct RecordingDetailView: View {
@@ -41,6 +34,7 @@ struct RecordingDetailView: View {
     /// A notebook it lies in, tapped.
     @State private var shelf: NotebookRef?
     @State private var renaming = false
+    @State private var rewriting = false
     @State private var newTitle = ""
     @State private var confirmDelete = false
 
@@ -60,7 +54,6 @@ struct RecordingDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 hero
-                if !StyleStore.shared.isHidden(.picture), recording.transcript != nil { PictureSection(recording: recording) }
                 if let stage = processing.stage(for: recording.id) {
                     ProcessingCard(stage: stage, tint: tint)
                 } else if processing.needsLanguageModel.contains(recording.id) {
@@ -74,15 +67,18 @@ struct RecordingDetailView: View {
                 if Blocks.shared.questions, recording.speaker == nil, app.unknownVoices.contains(recording.id) { SpeakerPicker(recording: recording).glassCard() }
                 ReminderInvitation(recording: recording.id)
                 ForEach(ReminderStore.shared.upcoming(for: recording.id)) { ReminderRow(reminder: $0) }
-                BranchSection(recording: recording)
-                NotebookShelf(recording: recording) { shelf = $0 }
-                IconTabs(items: tabs, selection: $tab, symbol: \.symbol, title: \.title)
+                WordTabs(items: tabs, selection: $tab, title: \.title)
                     .id("tabs")
                     .onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).minY < 0 } action: { tabsAbove = $0 }
 
                 TabSwipe(items: tabs, selection: $tab, isLocked: editing) {
                     switch tab {
-                    case .summary: SummarySection(recording: recording, tint: tint)
+                    case .summary:
+                        SummarySection(recording: recording, tint: tint, rewrite: { rewriting = true }) {
+                            if !StyleStore.shared.isHidden(.picture), recording.transcript != nil { PictureSection(recording: recording) }
+                            BranchSection(recording: recording)
+                            NotebookShelf(recording: recording) { shelf = $0 }
+                        }
                     case .insights: InsightsSection(recording: recording)
                     case .transcript: TranscriptSection(recording: recording, tint: tint, showRetranscribe: $showRetranscribe, editing: $editing)
                     }
@@ -146,6 +142,7 @@ struct RecordingDetailView: View {
         .sheet(isPresented: $showMarkdown, onDismiss: { opened = afterSheet ?? opened; afterSheet = nil }) {
             MarkdownPreviewSheet(recording: recording) { afterSheet = $0; showMarkdown = false }
         }
+        .sheet(isPresented: $rewriting) { SummaryEditSheet(recording: recording) }
         .alert("Название", isPresented: $renaming) {
             TextField("Название", text: $newTitle)
             Button("Сохранить") {
@@ -191,8 +188,7 @@ struct RecordingDetailView: View {
                 .onTapGesture { newTitle = recording.title; renaming = true }
             if let tldr = recording.analysis?.tldr, !tldr.isEmpty {
                 LinkedText(tldr)
-                    .font(.system(size: 17 * StyleStore.shared.style.textScale, design: StyleStore.shared.style.font.design))
-                    .foregroundStyle(.secondary)
+                    .font(.reading)
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -246,6 +242,8 @@ struct RecordingDetailView: View {
                 .disabled(recording.transcript == nil)
             Button { showMarkdown = true } label: { Label("Просмотр Markdown", systemImage: "text.document") }
             Button { newTitle = recording.title; renaming = true } label: { Label("Переименовать", systemImage: "pencil") }
+            Button { rewriting = true } label: { Label("Исправить содержание", systemImage: "text.badge.checkmark") }
+                .disabled(recording.analysis == nil)
             Divider()
             Button(role: .destructive) { confirmDelete = true } label: { Label("Удалить", systemImage: "trash") }
         } label: {

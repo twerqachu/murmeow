@@ -5,7 +5,7 @@ import SwiftData
 /// `Murmur -MurmurMemoryBench in.json -MurmurBenchModel <gguf> -MurmurBenchPart k/n -MurmurBenchOut out.json`
 /// Analyses saved transcripts the way the app does and quits. Nothing is stored.
 enum MemoryBench {
-    private struct In: Codable { var id: UUID; var title: String; var date: Double; var speaker: String?; var t: Transcript? }
+    private struct In: Codable { var id: UUID; var title: String; var date: Double; var speaker: String?; var t: Transcript?; var added: [String]?; var gone: [String]? }
     private struct Row: Codable { var id: UUID; var seconds: Double; var a: RecordingAnalysis?; var candidates: [String]; var promises: [String]; var strict: [String]; var memory: String }
 
     /// `-MurmurLibraryBench a.m4a|b.m4a`: in a home of its own with a copy of a library, what the first launch tidies up,
@@ -21,11 +21,12 @@ enum MemoryBench {
             }
         }
         show("before")
-        app.findMissingPromises()
+        await app.findMissingPromises()
         show("after")
         await app.listenToAll()
         for r in all() { print("[Bench] voice", r.title.prefix(40), r.speakerRaw ?? "-", VoiceStore.shared.isGuessed(r.id) ? "guessed" : "", app.unknownVoices.contains(r.id) ? "ASK" : "") }
         app.rebuildGraph(all())
+        await app.graphReady()
         for q in app.moreQuestions { print("[Bench] ask", q.kind, q.text, "«\(q.evidence?.quote.prefix(90) ?? "")»") }
         let n = all().count
         await app.importFiles(files.split(separator: "|").map { URL(fileURLWithPath: String($0)) })
@@ -77,7 +78,7 @@ enum MemoryBench {
                 continue
             }
             let a = d.bool(forKey: "MurmurBenchDry") ? nil : try? await AnalysisService.analyze(transcript: t, duration: t.segments.last?.end ?? 0, engine: engine, options: .init(
-                perspectives: [.psychologist, .doctor, .interlocutor], outputLanguage: "ru", memory: memory, said: said, speaker: speaker, unwanted: FeedbackLog.rejectedTasks(), guidance: profile.guidance), progress: { _, _, _ in })
+                perspectives: [.psychologist, .doctor, .interlocutor], outputLanguage: "ru", memory: memory, said: said, speaker: speaker, unwanted: FeedbackLog.rejectedTasks(), guidance: profile.guidance, added: r.added ?? [], gone: r.gone ?? []), progress: { _, _, _ in })
             func promises(_ strict: Bool) -> [String] {
                 PromiseFinder.find(in: t, speaker: speaker ?? .me, said: said, people: a?.people.map(\.name) ?? (d.string(forKey: "MurmurBenchPeople") ?? "").split(separator: ",").map(String.init), strict: strict).map { "\($0.who): \($0.text)" }
             }

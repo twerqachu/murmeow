@@ -75,6 +75,8 @@ struct EntityBoard: Sendable {
         let stems = library.filter { alias[$0.key] == nil }.mapValues { EntityModel.words($0.name).first.map { [name = $0.name] r in Self.stem(String(name[r])) } ?? "" }
 
         for s in sources.sorted(by: { $0.date > $1.date }) {
+            // What has been read so far is in `parts`; the rest of the board is not finished.
+            if Task.isCancelled { return }
             let mine = Set(s.entities.map { CorrectionBook.key($0.name) }.map { alias[$0] ?? $0 })
             var part = old[s.id].flatMap { $0.key == s.key ? $0 : nil }
             let has = part?.stems ?? Self.stems(s)
